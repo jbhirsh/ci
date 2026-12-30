@@ -98,10 +98,12 @@ export function parseUpload(comment: Comment, login: string): Upload | null {
   return { id: comment.id, nodeId: comment.node_id, bot: must(m[1]), sha: must(m[2]), section };
 }
 
+type Part = { key: string; kind: string; state?: string; text: string };
+
 /**
  * A section's parts, in order, or none when it has no part line.
  */
-function partsOf(section: string): { key: string; kind: string; state?: string; text: string }[] {
+function partsOf(section: string): Part[] {
   const parts: { key: string; kind: string; state?: string; lines: string[] }[] = [];
   let any = false;
   for (const line of section.split('\n')) {
@@ -162,24 +164,6 @@ function writeSection(body: string, bot: string, section: string) {
   // and change the next run.
   let out = blocks.write(body, bot, '');
   const slots = placedSlots(out, bot);
-  /**
-   * The tables of one screen, or of the screens no slot took.
-   */
-  const tables = (takes: (p: { state?: string }) => boolean) => ({
-    big: table(
-      has('header:big'),
-      parts.filter((p) => p.kind === 'big' && takes(p)).map((p) => p.text),
-    ),
-    minor: table(
-      has('header:minor'),
-      parts.filter((p) => p.kind === 'minor' && takes(p)).map((p) => p.text),
-    ),
-    // A screen's rows (its sizes) are one screen; a part with no state holds
-    // one screen a row.
-    minorScreens: parts
-      .filter((p) => p.kind === 'minor' && takes(p))
-      .reduce((n, p) => n + (p.state === undefined && has('header:minor') ? p.text.split('\n').length : 1), 0),
-  });
   /** Parts whole screens (ci#225) have no header; an older section's rows are by state, as they were. */
   const whole = !has('header:big') && !has('header:minor');
   const base = (state: string) => state.replace(/-(dark|light)$/i, '');
@@ -191,7 +175,7 @@ function writeSection(body: string, bot: string, section: string) {
   const slotOf = (state: string | undefined) =>
     state !== undefined && (slots.has(state) || (whole && (slots.has(`${state}-dark`) || slots.has(`${state}-light`))));
   for (const state of slots) {
-    const mine = tables((p) => owns(state, p));
+    const mine = tables(parts, (p) => owns(state, p));
     const text = [
       ...parts.filter((p) => p.kind === 'screen' && owns(state, p)).map((p) => p.text),
       mine.big,
@@ -200,24 +184,47 @@ function writeSection(body: string, bot: string, section: string) {
     out = blocks.write(out, `${bot}:${state}`, text.filter(Boolean).join('\n\n'));
   }
   if (parts.length === 0) return blocks.write(out, bot, section);
-  const left = tables((p) => !slotOf(p.state));
-  const fold = parts.find((p) => p.kind === 'fold:open' || p.kind === 'fold:closed');
+  const left = tables(parts, (p) => !slotOf(p.state));
   // What's left for the bot's block: the heading and the rows no slot took.
   // With slots in the description, say they're waiting for a place.
   const waiting = slots.size > 0 && (left.big || left.minor) ? '_Not placed under a change yet._' : '';
-  const rest = [
-    ...parts
-      .filter((p) => ['head', 'rest'].includes(p.kind) || (p.kind === 'screen' && !slotOf(p.state)))
-      .map((p) => p.text),
-    waiting,
-    left.big,
-    fold && !parts.some((p) => p.kind === 'minor')
-      ? `${fold.text}: none`
-      : left.minor && fold
-        ? `<details${fold.kind === 'fold:open' ? ' open' : ''}><summary>${fold.text}: ${left.minorScreens} screen${left.minorScreens === 1 ? '' : 's'}</summary>\n\n${left.minor}\n\n</details>`
-        : left.minor,
-  ];
-  return blocks.write(out, bot, rest.filter(Boolean).join('\n\n'));
+  const own = parts
+    .filter((p) => ['head', 'rest'].includes(p.kind) || (p.kind === 'screen' && !slotOf(p.state)))
+    .map((p) => p.text);
+  return blocks.write(out, bot, [...own, waiting, left.big, minorFold(parts, left)].filter(Boolean).join('\n\n'));
+}
+
+/** The minor screens left over, under their fold when the section has one. */
+function minorFold(parts: Part[], { minor, minorScreens }: { minor: string; minorScreens: number }) {
+  const fold = parts.find((p) => p.kind === 'fold:open' || p.kind === 'fold:closed');
+  if (!fold) return minor;
+  if (!parts.some((p) => p.kind === 'minor')) return `${fold.text}: none`;
+  if (!minor) return minor;
+  const open = fold.kind === 'fold:open' ? ' open' : '';
+  const count = `${minorScreens} screen${minorScreens === 1 ? '' : 's'}`;
+  return `<details${open}><summary>${fold.text}: ${count}</summary>\n\n${minor}\n\n</details>`;
+}
+
+/** The tables of one screen, or of the screens no slot took. */
+function tables(parts: Part[], takes: (p: { state?: string }) => boolean) {
+  const has = (kind: string) => parts.find((p) => p.kind === kind)?.text ?? '';
+  const of = (kind: string) => parts.filter((p) => p.kind === kind && takes(p));
+  return {
+    big: table(
+      has('header:big'),
+      of('big').map((p) => p.text),
+    ),
+    minor: table(
+      has('header:minor'),
+      of('minor').map((p) => p.text),
+    ),
+    // A screen's rows (its sizes) are one screen; a part with no state holds
+    // one screen a row.
+    minorScreens: of('minor').reduce(
+      (n, p) => n + (p.state === undefined && has('header:minor') ? p.text.split('\n').length : 1),
+      0,
+    ),
+  };
 }
 
 /**

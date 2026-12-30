@@ -95,35 +95,44 @@ const QUOTED = /"(?:\\.|[^"\\])*"|'(?:''|[^'])*'(?!')/y;
  * only where a value can start, so an apostrophe in plain words doesn't.
  */
 function flowDepthAfter(line: string, depth: number): number | null {
-  let start = true;
-  let keyed = false;
+  const flow = { depth, start: true, keyed: false };
   for (let i = 0; i < line.length; i += 1) {
     const c = must(line[i]);
-    const spaceNext = /\s/.test(line[i + 1] ?? ' ');
-    if (start && (c === '"' || c === "'")) {
+    if (flow.start && (c === '"' || c === "'")) {
       QUOTED.lastIndex = i;
       if (!QUOTED.test(line)) return null;
       i = QUOTED.lastIndex - 1;
-      start = false;
+      flow.start = false;
     } else if (c === '#' && /\s/.test(line[i - 1] ?? ' ')) {
       break;
-    } else if (start && (c === '&' || c === '!')) {
+    } else if (flow.start && (c === '&' || c === '!')) {
       while (!/\s/.test(line[i + 1] ?? ' ')) i += 1;
-    } else if ((c === '[' || c === '{') && start) {
-      depth += 1;
-    } else if (c === ',' && depth > 0) {
-      start = true;
-    } else if ((c === ']' || c === '}') && depth > 0) {
-      depth -= 1;
-      start = false;
-      keyed = false;
-    } else if (c === ':' && (depth > 0 || (spaceNext && !keyed))) {
-      [start, keyed] = [true, true];
-    } else if (!/\s/.test(c)) {
-      start = start && (c === '-' || c === '?') && spaceNext;
+    } else {
+      take(flow, c, /\s/.test(line[i + 1] ?? ' '));
     }
   }
-  return depth;
+  return flow.depth;
+}
+
+/** Where a YAML line has got to: its bracket depth, and whether a value or a key may come next. */
+type Flow = { depth: number; start: boolean; keyed: boolean };
+
+/** Moves `flow` past a character that opens no quote, comment or tag. */
+function take(flow: Flow, c: string, spaceNext: boolean) {
+  if ((c === '[' || c === '{') && flow.start) {
+    flow.depth += 1;
+  } else if (c === ',' && flow.depth > 0) {
+    flow.start = true;
+  } else if ((c === ']' || c === '}') && flow.depth > 0) {
+    flow.depth -= 1;
+    flow.start = false;
+    flow.keyed = false;
+  } else if (c === ':' && (flow.depth > 0 || (spaceNext && !flow.keyed))) {
+    flow.start = true;
+    flow.keyed = true;
+  } else if (!/\s/.test(c)) {
+    flow.start = flow.start && (c === '-' || c === '?') && spaceNext;
+  }
 }
 
 const indentOf = (line: string) => line.length - line.trimStart().length;

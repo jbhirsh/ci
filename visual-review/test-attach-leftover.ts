@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { partMarker } from '../describe/describe.ts';
-import type { Handoff } from './review.ts';
+import type { Handoff } from './review-types.ts';
 
 export const REPO = 'jbhirsh/app';
 

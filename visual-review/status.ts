@@ -136,6 +136,21 @@ export function readMark(
  */
 export type Approval = 'ticked' | 'open' | 'missing';
 
+/** Where a comment, a fenced block or an inline span that opens here ends, and whether it is hidden. */
+function tokenAt(text: string, mark: string, open: number): { end: number; hidden: boolean } {
+  const end = open + mark.length;
+  if (mark === '<!--') {
+    const close = text.indexOf('-->', open + 4);
+    return { end: close === -1 ? text.length : close + 3, hidden: true };
+  }
+  if (mark.length >= 3 && text.includes('```', end)) return { end: text.indexOf('```', end) + 3, hidden: true };
+  // an inline span: its closing run is as long, on the same line
+  const line = text.indexOf('\n', end);
+  const rest = text.slice(end, line === -1 ? text.length : line);
+  const close = [...rest.matchAll(/`+/g)].find((c) => c[0].length === mark.length);
+  return { end: close ? end + close.index + close[0].length : end, hidden: false };
+}
+
 /**
  * Blanks HTML comments and code fences, keeping positions. An unclosed comment hides the rest; a
  * `<!--` in code is text. By hand: CodeQL flags a comment regexp.
@@ -147,22 +162,7 @@ export function blanked(text: string) {
   let from = 0;
   for (let m = token.exec(text); m; m = token.exec(text)) {
     const open = m.index;
-    let end = open + m[0].length;
-    let hidden = false;
-    if (m[0] === '<!--') {
-      const close = text.indexOf('-->', open + 4);
-      end = close === -1 ? text.length : close + 3;
-      hidden = true;
-    } else if (m[0].length >= 3 && text.includes('```', end)) {
-      end = text.indexOf('```', end) + 3;
-      hidden = true;
-    } else {
-      // an inline span: its closing run is as long, on the same line
-      const line = text.indexOf('\n', end);
-      const rest = text.slice(end, line === -1 ? text.length : line);
-      const close = [...rest.matchAll(/`+/g)].find((c) => c[0].length === m[0].length);
-      if (close) end += close.index + close[0].length;
-    }
+    const { end, hidden } = tokenAt(text, m[0], open);
     if (hidden) {
       out += text.slice(from, open) + blank(text.slice(open, end));
       from = end;
@@ -279,6 +279,87 @@ function screens(n: number): string {
   return `${n} screen${n === 1 ? '' : 's'}`;
 }
 
+type Changed = Extract<Result, { kind: 'compared' }>;
+
+/** The status of a run with no screenshots to compare yet: waiting, or no reference, or a failed job. */
+function noShotsStatus(result: Result): Status | undefined {
+  switch (result.kind) {
+    case 'waiting':
+      return { state: 'pending', description: `Waiting for main's screenshots of ${result.base.slice(0, 7)}` };
+    case 'no-reference':
+      return {
+        state: 'failure',
+        // A hand run on main makes shots as a push run does, fixing even commits with no push run.
+        // It runs main's head, so only while main is at the base. Later, update the branch.
+        description: clip(
+          `${noReference(result.base)} run ${result.workflow} by hand (Actions → Run workflow) while main is at ${result.base.slice(0, 7)}, or update this PR's branch`,
+        ),
+      };
+    case 'job-failed':
+      return { state: 'failure', description: clip(`No screenshots: ${result.job} failed`) };
+    case 'compared':
+    case 'no-shots':
+      return undefined;
+  }
+}
+
+/** A screenshot nobody could review: taller than a screen, or a new screen with no phone shot. */
+function shotProblem(result: Result): Status | undefined {
+  if (result.kind !== 'compared') return undefined;
+  if (result.tall?.length) {
+    // A capture of a whole scrolling page (ci#247): never a screen anyone reviews.
+    const [first, ...rest] = result.tall;
+    return {
+      state: 'failure',
+      description: clip(
+        `${must(first).split('/').pop()}${rest.length ? ` and ${rest.length} more are` : ' is'} taller than one screen: capture one screen, not the whole page`,
+      ),
+    };
+  }
+  if (!result.noPhone?.length) return undefined;
+  // A new screen shot on a desktop only (ci#257): the phone is shown first, so it is never left out.
+  const [first, ...rest] = result.noPhone;
+  return {
+    state: 'failure',
+    description: clip(
+      `No phone shot of ${first}${rest.length ? ` and ${rest.length} more new screens` : ''}: take each new screen on a phone too`,
+    ),
+  };
+}
+
+/** What a change still needs before it passes: nothing for a bot with auto-merge off, else a tick. */
+function untickedStatus(changed: Changed, pull: Pull, tag: string): Status | undefined {
+  const n = screens(changed.screens);
+  if (pull.bot) {
+    if (!pull.autoMerge) return { state: 'success', description: `${n} changed: see the table${tag}` };
+    return {
+      state: 'failure',
+      description: `${n} changed, and this PR merges itself. Turn auto-merge off to look${tag}`,
+    };
+  }
+  if (pull.approval === 'ticked') return undefined;
+  return {
+    state: 'failure',
+    description:
+      pull.approval === 'open'
+        ? `${n} changed: tick "Screens approved" in the Checklist once you've looked at them${tag}`
+        : `${n} changed: add the "Screens approved" box to the Checklist${tag}`,
+  };
+}
+
+const unchangedStatus = (result: Result): Status => ({
+  state: 'success',
+  description: result.kind === 'no-shots' ? 'No screens taken' : 'No visual changes',
+});
+
+/** Approved screens, what coverage says, or both. */
+function passedStatus(changed: { screens: number } | null, cov: Coverage | undefined, tag: string): Status {
+  const what = cov ? `${cov.what}` : '';
+  if (!changed) return { state: 'success', description: `${what}${tag}` };
+  const said = what ? `; ${what}` : '';
+  return { state: 'success', description: `${screens(changed.screens)} changed, approved${said}${tag}` };
+}
+
 /**
  * The status for a head. review.ts unticks the box on a new head, so what merges
  * was approved. The same change and pictures (rebase.ts) keep it.
@@ -298,94 +379,21 @@ export function status({
    */
   shown: number;
 }): Status {
-  switch (result.kind) {
-    case 'waiting':
-      return {
-        state: 'pending',
-        description: `Waiting for main's screenshots of ${result.base.slice(0, 7)}`,
-      };
-    case 'no-reference':
-      return {
-        state: 'failure',
-        // A hand run on main makes shots as a push run does, fixing even commits with no push run.
-        // It runs main's head, so only while main is at the base. Later, update the branch.
-        description: clip(
-          `${noReference(result.base)} run ${result.workflow} by hand (Actions → Run workflow) while main is at ${result.base.slice(0, 7)}, or update this PR's branch`,
-        ),
-      };
-    case 'job-failed':
-      return {
-        state: 'failure',
-        description: clip(`No screenshots: ${result.job} failed`),
-      };
-    case 'compared':
-    case 'no-shots':
-      break;
-  }
-  if (result.kind === 'compared' && result.tall?.length) {
-    // A capture of a whole scrolling page (ci#247): never a screen anyone reviews.
-    const [first, ...rest] = result.tall;
-    return {
-      state: 'failure',
-      description: clip(
-        `${must(first).split('/').pop()}${rest.length ? ` and ${rest.length} more are` : ' is'} taller than one screen: capture one screen, not the whole page`,
-      ),
-    };
-  }
-  if (result.kind === 'compared' && result.noPhone?.length) {
-    // A new screen shot on a desktop only (ci#257): the phone is shown first, so it is never left out.
-    const [first, ...rest] = result.noPhone;
-    return {
-      state: 'failure',
-      description: clip(
-        `No phone shot of ${first}${rest.length ? ` and ${rest.length} more new screens` : ''}: take each new screen on a phone too`,
-      ),
-    };
-  }
+  const early = noShotsStatus(result) ?? shotProblem(result);
+  if (early) return early;
   const cov = pull.bot ? undefined : pull.coverage;
   const changed = result.kind === 'compared' && result.screens > 0 ? result : null;
-  if (!changed && !cov) {
-    return {
-      state: 'success',
-      description: result.kind === 'no-shots' ? 'No screens taken' : 'No visual changes',
-    };
-  }
+  if (!changed && !cov) return unchangedStatus(result);
   // `+t`: a person's changed screens, with nothing for coverage to judge
   const tickOnly = Boolean(changed) && !pull.bot && !cov;
   // with no changed screen the check's own hash marks the head, and it asks something
   const tag = ` ${mark(changed ? changed.fingerprint : (cov as Coverage).hash, shown, tickOnly, changed?.main)}`;
-  if (changed) {
-    const n = screens(changed.screens);
-    if (pull.bot) {
-      if (!pull.autoMerge) return { state: 'success', description: `${n} changed: see the table${tag}` };
-      return {
-        state: 'failure',
-        description: `${n} changed, and this PR merges itself. Turn auto-merge off to look${tag}`,
-      };
-    }
-    if (pull.approval !== 'ticked') {
-      return {
-        state: 'failure',
-        description:
-          pull.approval === 'open'
-            ? `${n} changed: tick "Screens approved" in the Checklist once you've looked at them${tag}`
-            : `${n} changed: add the "Screens approved" box to the Checklist${tag}`,
-      };
-    }
-  }
+  const open = changed && untickedStatus(changed, pull, tag);
+  if (open) return open;
   if (cov?.blocked) {
-    return {
-      state: 'failure',
-      description: `${clip(cov.blocked, MAX_DESCRIPTION - tag.length)}${tag}`,
-    };
+    return { state: 'failure', description: `${clip(cov.blocked, MAX_DESCRIPTION - tag.length)}${tag}` };
   }
-  const what = cov ? `${cov.what}` : '';
-  return {
-    state: 'success',
-    description: changed
-      ? `${screens(changed.screens)} changed, approved${what ? `; ${what}` : ''}${tag}`
-      : `${what}${tag}`,
-  };
+  return passedStatus(changed, cov, tag);
 }
 
 /**

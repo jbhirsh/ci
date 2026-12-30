@@ -1,7 +1,8 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parts } from '../lib/test-parts.ts';
-import { bodyProblems, holdsText, maskFences, renderedLines, revisionsPair } from './body.ts';
+import { bodyProblems, maskFences, renderedLines, revisionsPair } from './body.ts';
+import { holdsText } from './tables.ts';
 
 const GOOD = [
   '## Goal',
@@ -378,33 +379,29 @@ describe('renderedLines against its old scans (property)', () => {
     }
     return -1;
   };
+  /** A code span or comment at `at`: what stands for it, and where the text goes on. */
+  const spanAt = (text: string, at: number): [string, number] => {
+    let n = 0;
+    while (text[at + n] === '`') n++;
+    const close = findRun(text, at + n, n);
+    if (close === -1) return [text.slice(at, at + n), at + n];
+    return [text.slice(at, close + n).replace(/[^\n]/g, ''), close + n];
+  };
+  const commentAt = (text: string, at: number): [string, number] => {
+    const end = text.indexOf('-->', at + 4);
+    if (end === -1) return ['<', at + 1];
+    return [text.slice(at, end + 3).replace(/[^\n]/g, ''), end + 3];
+  };
   const withoutSpans = (paragraph: string[]) => {
     const text = paragraph.join('\n');
     let out = '';
     for (let at = 0; at < text.length;) {
-      if (text[at] === '`') {
-        let n = 0;
-        while (text[at + n] === '`') n++;
-        const close = findRun(text, at + n, n);
-        if (close === -1) {
-          out += text.slice(at, at + n);
-          at += n;
-        } else {
-          out += text.slice(at, close + n).replace(/[^\n]/g, '');
-          at = close + n;
-        }
-      } else if (text.startsWith('<!--', at)) {
-        const end = text.indexOf('-->', at + 4);
-        if (end === -1) {
-          out += '<';
-          at += 1;
-        } else {
-          out += text.slice(at, end + 3).replace(/[^\n]/g, '');
-          at = end + 3;
-        }
-      } else {
-        out += text[at++];
-      }
+      let kept = text[at];
+      let next = at + 1;
+      if (text[at] === '`') [kept, next] = spanAt(text, at);
+      else if (text.startsWith('<!--', at)) [kept, next] = commentAt(text, at);
+      out += kept;
+      at = next;
     }
     return out.split('\n');
   };
@@ -421,46 +418,51 @@ describe('renderedLines against its old scans (property)', () => {
     }
     return out;
   };
-  const reference = (
-    body: string,
-    {
-      keepTools = false,
-      onBlock,
-    }: { keepTools?: boolean; onBlock?: (key: string, inner: string[], at: number) => void } = {},
-  ) => {
+  type Options = { keepTools?: boolean; onBlock?: (key: string, inner: string[], at: number) => void };
+  /** The last line of the fence opened by `opening`. */
+  const fenceEnd = (lines: string[], i: number, opening: string) => {
+    i++;
+    while (i < lines.length && !/^ {0,3}(`{3,}|~{3,}) *$/.exec(lines[i])?.[1].startsWith(opening)) i++;
+    return i;
+  };
+  /** A tool's closed block opening at `i`: its key and closing line. */
+  const toolAt = (lines: string[], i: number) => {
+    const tool = TOOL_START.exec(lines[i]);
+    if (!tool) return null;
+    const end = `<!-- /${tool[1]} -->`;
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() !== end) j++;
+    return j < lines.length ? { key: tool[1], end: j } : null;
+  };
+  /** The comment line opening at `i`: its last line, and what follows its close there. */
+  const commentLine = (lines: string[], i: number) => {
+    const from = lines[i].indexOf('<!--') + 4;
+    let j = i;
+    while (j < lines.length && !lines[j].includes('-->', j === i ? from : 0)) j++;
+    const rest = j < lines.length ? lines[j].slice(lines[j].indexOf('-->', j === i ? from : 0) + 3) : '';
+    return { end: j, rest };
+  };
+  const reference = (body: string, { keepTools = false, onBlock }: Options = {}) => {
     const lines = body.replace(/\r\n?/g, '\n').split('\n');
     const kept: string[] = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       const fence = FENCE.exec(line);
+      const tool = fence ? null : toolAt(lines, i);
       if (fence) {
-        i++;
-        while (i < lines.length && !/^ {0,3}(`{3,}|~{3,}) *$/.exec(lines[i])?.[1].startsWith(fence[1])) i++;
+        i = fenceEnd(lines, i, fence[1]);
         kept.push('');
-        continue;
+      } else if (tool) {
+        onBlock?.(tool.key, lines.slice(i + 1, tool.end), kept.length);
+        i = tool.end;
+        kept.push(keepTools ? `@@tool:${tool.key}@@` : '');
+      } else if (/^ {0,3}<!--/.test(line)) {
+        const comment = commentLine(lines, i);
+        i = comment.end;
+        kept.push(comment.rest);
+      } else {
+        kept.push(keepTools ? line.replaceAll('@@', '@ @') : line);
       }
-      const tool = TOOL_START.exec(line);
-      if (tool) {
-        const end = `<!-- /${tool[1]} -->`;
-        let j = i + 1;
-        while (j < lines.length && lines[j].trim() !== end) j++;
-        if (j < lines.length) {
-          onBlock?.(tool[1], lines.slice(i + 1, j), kept.length);
-          i = j;
-          kept.push(keepTools ? `@@tool:${tool[1]}@@` : '');
-          continue;
-        }
-      }
-      if (/^ {0,3}<!--/.test(line)) {
-        let j = i;
-        while (j < lines.length && !lines[j].includes('-->', j === i ? line.indexOf('<!--') + 4 : 0)) j++;
-        const rest =
-          j < lines.length ? lines[j].slice(lines[j].indexOf('-->', j === i ? line.indexOf('<!--') + 4 : 0) + 3) : '';
-        i = j;
-        kept.push(rest);
-        continue;
-      }
-      kept.push(keepTools ? line.replaceAll('@@', '@ @') : line);
     }
     return inline(kept);
   };

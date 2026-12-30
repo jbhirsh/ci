@@ -81,6 +81,32 @@ export function tallShots(changes: Change[]) {
   return changes.filter((c) => c.size && c.size.height > c.size.width * MAX_SHOT_ASPECT).map((c) => c.file);
 }
 
+const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+
+/** How a shot both sides have changed, or null within the ratio. */
+function changedShot(
+  file: string,
+  { a, b }: { a: Buffer; b: Buffer },
+  { ratio, minor, pixels }: { ratio: number; minor: number; pixels: Pixels },
+): Change | null {
+  // Most shots are untouched, and decoding and re-encoding them is where the time goes.
+  if (a.equals(b)) return null;
+  const d = diff(a, b, pixels, { withImage: true, maskBelow: minor });
+  if (d.ratio <= ratio) return null;
+  // Where a small change is comes with the first pass, but only for one.
+  const look = d.mask ? lookAt(d.mask, d.width ?? 0, d.height ?? 0) : null;
+  return {
+    file,
+    kind: 'changed',
+    ratio: d.ratio,
+    after: sha(b),
+    size: sizeOf(b),
+    ...(d.image ? { diff: d.image } : {}),
+    ...(d.resized ? { resized: true } : {}),
+    ...(look ? { look } : {}),
+  };
+}
+
 /**
  * The PR's shots against main's.
  *
@@ -109,7 +135,6 @@ export function compareShots({
     if (!bytes.subarray(0, 8).equals(PNG)) throw new Error(`${file} is not a PNG`);
     return bytes;
   };
-  const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
   const changes: Change[] = [];
   for (const file of [...new Set([...main, ...pr])].sort()) {
     if (!pr.includes(file)) {
@@ -121,23 +146,8 @@ export function compareShots({
       changes.push({ file, kind: 'added', after: sha(b), size: sizeOf(b) });
       continue;
     }
-    const a = read(before, file);
-    // Most shots are untouched, and decoding and re-encoding them is where the time goes.
-    if (a.equals(b)) continue;
-    const d = diff(a, b, pixels, { withImage: true, maskBelow: minor });
-    if (d.ratio <= ratio) continue;
-    // Where a small change is comes with the first pass, but only for one.
-    const look = d.mask ? lookAt(d.mask, d.width ?? 0, d.height ?? 0) : null;
-    changes.push({
-      file,
-      kind: 'changed',
-      ratio: d.ratio,
-      after: sha(b),
-      size: sizeOf(b),
-      ...(d.image ? { diff: d.image } : {}),
-      ...(d.resized ? { resized: true } : {}),
-      ...(look ? { look } : {}),
-    });
+    const found = changedShot(file, { a: read(before, file), b }, { ratio, minor, pixels });
+    if (found) changes.push(found);
   }
   return changes;
 }

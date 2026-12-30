@@ -22,72 +22,71 @@ const BESIDE_GAP = 24;
 /** How far apart the left edges of one column's items may be (a shifted item is still in its column). */
 const COLUMN_SLACK = 12;
 
+/** The pieces that hold more than a label, such as a card with a picture or several lines. They aren't buttons. */
+function holdersOf(screen: Screen): Set<string | undefined> {
+  const words = new Map<string | undefined, number>();
+  for (const i of screen.items) if (i.kind === 'text') words.set(i.container, (words.get(i.container) ?? 0) + 1);
+  return new Set([
+    ...screen.items
+      .filter((i) => i.container !== i.id && (i.kind === 'image' || i.kind === 'control' || i.kind === 'box'))
+      .map((i) => i.container),
+    ...[...words].filter(([, n]) => n > 1).map(([id]) => id),
+  ]);
+}
+
+/** Whether `b` stands close after `a` on the same line, neither a field. */
+function besides(a: Item, b: Item): boolean {
+  const gap = b.box.x - (a.box.x + a.box.w);
+  const overlap = Math.min(a.box.y + a.box.h, b.box.y + b.box.h) - Math.max(a.box.y, b.box.y);
+  const sameRow = overlap >= Math.min(a.box.h, b.box.h) / 2;
+  // a field (an input, a textarea) is not a button: a button is not held to its height
+  return gap >= 0 && gap <= BESIDE_GAP && sameRow && !a.field && !b.field;
+}
+
+/** How two buttons beside each other differ in height, text size or weight. */
+function unlike(a: Item, b: Item): Finding[] {
+  const out: Finding[] = [];
+  if ((a.group === undefined || a.group !== b.group) && Math.abs(a.box.h - b.box.h) > SIZE_LIMIT) {
+    out.push(
+      make(
+        b,
+        'same-size',
+        `${b.label} is ${ratio(b.box.h, a.box.h, 'taller', 'shorter')} than ${a.label} beside it`,
+        `height ${num(b.box.h)}px against ${num(a.box.h)}px (limit ${SIZE_LIMIT}px)`,
+        a,
+      ),
+    );
+  }
+  return [...out, ...unlikeText(a, b)];
+}
+
+/** How their text differs. An icon button beside a text button shares its height, but has no text to compare. */
+function unlikeText(a: Item, b: Item): Finding[] {
+  if (!a.font || !b.font) return [];
+  if (Math.abs(a.font.size - b.font.size) > 0.5) {
+    const message = `${b.label} has ${ratio(b.font.size, a.font.size, 'bigger', 'smaller')} text than ${a.label} beside it`;
+    return [make(b, 'same-size', message, `text ${num(b.font.size)}px against ${num(a.font.size)}px`, a)];
+  }
+  // the chosen one of a set is bolder by design: only pieces alike in chosenness share a weight
+  if (Math.abs(a.font.weight - b.font.weight) < 100 || !a.current !== !b.current) return [];
+  const message = `${b.label} is ${b.font.weight > a.font.weight ? 'bolder' : 'lighter'} than ${a.label} beside it`;
+  return [make(b, 'same-size', message, `weight ${b.font.weight} against ${a.font.weight}`, a)];
+}
+
 /**
  * Side-by-side buttons in a row (Reset, Done) are one family whatever their classes: same height,
  * text size and weight. Different kinds (icon and text buttons) aren't compared.
  */
 export function buttonsBeside(screen: Screen): Finding[] {
   const out: Finding[] = [];
-  const stacks = new Map<string, Item[]>();
-  for (const it of screen.items) {
-    if (it.kind !== 'control' || !it.stack) continue;
-    stacks.set(it.stack, [...(stacks.get(it.stack) ?? []), it]);
-  }
-  // a control holding more than its label isn't a button: a card with picture, box, another control or several lines
-  const words = new Map<string | undefined, number>();
-  for (const i of screen.items) if (i.kind === 'text') words.set(i.container, (words.get(i.container) ?? 0) + 1);
-  const holders = new Set([
-    ...screen.items
-      .filter((i) => i.container !== i.id && (i.kind === 'image' || i.kind === 'control' || i.kind === 'box'))
-      .map((i) => i.container),
-    ...[...words].filter(([, n]) => n > 1).map(([id]) => id),
-  ]);
-  for (const all of stacks.values()) {
+  const holders = holdersOf(screen);
+  const controls = screen.items.filter((i) => i.kind === 'control');
+  for (const all of groups(controls, (i) => i.stack, 1)) {
     const row = [...all].sort((a, b) => a.box.x - b.box.x);
     for (let i = 1; i < row.length; i++) {
       const a = must(row[i - 1]);
       const b = must(row[i]);
-      const gap = b.box.x - (a.box.x + a.box.w);
-      const overlap = Math.min(a.box.y + a.box.h, b.box.y + b.box.h) - Math.max(a.box.y, b.box.y);
-      const sameRow = overlap >= Math.min(a.box.h, b.box.h) / 2;
-      // a field (an input, a textarea) is not a button: a button is not held to its height
-      if (gap < 0 || gap > BESIDE_GAP || !sameRow || a.field || b.field) continue;
-      if (holders.has(a.id) || holders.has(b.id)) continue;
-      if (a.group === undefined || a.group !== b.group) {
-        if (Math.abs(a.box.h - b.box.h) > SIZE_LIMIT)
-          out.push(
-            make(
-              b,
-              'same-size',
-              `${b.label} is ${ratio(b.box.h, a.box.h, 'taller', 'shorter')} than ${a.label} beside it`,
-              `height ${num(b.box.h)}px against ${num(a.box.h)}px (limit ${SIZE_LIMIT}px)`,
-              a,
-            ),
-          );
-      }
-      // an icon button beside a text button shares its height, but has no text to compare
-      if (!a.font || !b.font) continue;
-      if (Math.abs(a.font.size - b.font.size) > 0.5)
-        out.push(
-          make(
-            b,
-            'same-size',
-            `${b.label} has ${ratio(b.font.size, a.font.size, 'bigger', 'smaller')} text than ${a.label} beside it`,
-            `text ${num(b.font.size)}px against ${num(a.font.size)}px`,
-            a,
-          ),
-        );
-      // the chosen one of a set is bolder by design: only pieces alike in chosenness share a weight
-      else if (Math.abs(a.font.weight - b.font.weight) >= 100 && !a.current === !b.current)
-        out.push(
-          make(
-            b,
-            'same-size',
-            `${b.label} is ${b.font.weight > a.font.weight ? 'bolder' : 'lighter'} than ${a.label} beside it`,
-            `weight ${b.font.weight} against ${a.font.weight}`,
-            a,
-          ),
-        );
+      if (besides(a, b) && !holders.has(a.id) && !holders.has(b.id)) out.push(...unlike(a, b));
     }
   }
   return out;
@@ -96,6 +95,53 @@ export function buttonsBeside(screen: Screen): Finding[] {
 /** How far from the middle a row may sit and still count as centred in its box (px). */
 const CENTRED_ROW = 2;
 
+/** Where a row sits in the smallest painted box round it that is wider than the row itself. */
+function placeOf(screen: Screen, row: Item[]) {
+  const left = must(row[0]).box.x;
+  const right = must(row[row.length - 1]).box.x + must(row[row.length - 1]).box.w;
+  const top = Math.min(...row.map((i) => i.box.y));
+  const bottom = Math.max(...row.map((i) => i.box.y + i.box.h));
+  let box: Item | undefined;
+  for (const c of screen.items) {
+    if (c.kind !== 'box' || c.box.w <= right - left + 8) continue;
+    const b = c.box;
+    if (b.x > left + 1 || b.x + b.w < right - 1 || b.y > top + 1 || b.y + b.h < bottom - 1) continue;
+    if (!box || b.w * b.h < box.box.w * box.box.h) box = c;
+  }
+  if (!box) return undefined;
+  const before = left - box.box.x;
+  const after = box.box.x + box.box.w - right;
+  const where = Math.abs(before - after) <= 2 * CENTRED_ROW ? 'centred' : before < after ? 'left' : 'right';
+  return { where, before, after };
+}
+
+/** The rows of one name that sit unlike most of them. */
+function oddlyPlaced(screen: Screen, name: string, same: Item[][]): Finding[] {
+  const out: Finding[] = [];
+  const placed = same.flatMap((r) => {
+    const at = placeOf(screen, r);
+    return at ? [{ row: r, at }] : [];
+  });
+  const tally = new Map<string, number>();
+  for (const p of placed) tally.set(p.at.where, (tally.get(p.at.where) ?? 0) + 1);
+  if (tally.size < 2) return [];
+  // the way most of them sit is the way they should; a tie goes to the first one
+  const usual = must([...tally.entries()].sort((a, b) => b[1] - a[1])[0])[0];
+  const labels = name.split('|').join(' and ');
+  for (const p of placed) {
+    if (p.at.where === usual) continue;
+    out.push(
+      make(
+        must(p.row[0]),
+        'placed-alike',
+        `${labels} sit at the ${p.at.where === 'centred' ? 'middle' : p.at.where} here, but ${usual === 'centred' ? 'in the middle' : `at the ${usual}`} of their box in the other ${tally.get(usual)} place${tally.get(usual) === 1 ? '' : 's'}`,
+        `gap ${num(p.at.before)}px before and ${num(p.at.after)}px after the row, ${p.at.where}`,
+      ),
+    );
+  }
+  return out;
+}
+
 /**
  * The same row of named buttons must align alike everywhere: all centered, left or right. A row is
  * two or more `data-lint-key` controls on a line; same names make same rows. The box is the nearest
@@ -103,61 +149,41 @@ const CENTRED_ROW = 2;
  */
 export function placedAlike(screen: Screen): Finding[] {
   const rows = new Map<string, Item[][]>();
-  const stacks = new Map<string, Item[]>();
-  for (const it of screen.items) {
-    if (it.kind !== 'control' || !it.explicit || !it.key || !it.stack) continue;
-    stacks.set(it.stack, [...(stacks.get(it.stack) ?? []), it]);
-  }
-  for (const row of stacks.values()) {
-    if (row.length < 2) continue;
+  const named = screen.items.filter((i) => i.kind === 'control' && i.explicit && i.key);
+  for (const row of groups(named, (i) => i.stack, 2)) {
     const sorted = [...row].sort((a, b) => a.box.x - b.box.x);
     const name = sorted.map((i) => (i.key as string).replace(/#\d+$/, '')).join('|');
     rows.set(name, [...(rows.get(name) ?? []), sorted]);
   }
-  const out: Finding[] = [];
-  const placeOf = (row: Item[]) => {
-    const left = must(row[0]).box.x;
-    const right = must(row[row.length - 1]).box.x + must(row[row.length - 1]).box.w;
-    const top = Math.min(...row.map((i) => i.box.y));
-    const bottom = Math.max(...row.map((i) => i.box.y + i.box.h));
-    // the smallest painted box round the row that is wider than the row itself
-    let box: Item | undefined;
-    for (const c of screen.items) {
-      if (c.kind !== 'box' || c.box.w <= right - left + 8) continue;
-      const b = c.box;
-      if (b.x > left + 1 || b.x + b.w < right - 1 || b.y > top + 1 || b.y + b.h < bottom - 1) continue;
-      if (!box || b.w * b.h < box.box.w * box.box.h) box = c;
-    }
-    if (!box) return undefined;
-    const before = left - box.box.x;
-    const after = box.box.x + box.box.w - right;
-    const where = Math.abs(before - after) <= 2 * CENTRED_ROW ? 'centred' : before < after ? 'left' : 'right';
-    return { where, before, after };
-  };
-  for (const [name, same] of rows) {
-    const placed = same.flatMap((r) => {
-      const at = placeOf(r);
-      return at ? [{ row: r, at }] : [];
-    });
-    const tally = new Map<string, number>();
-    for (const p of placed) tally.set(p.at.where, (tally.get(p.at.where) ?? 0) + 1);
-    if (tally.size < 2) continue;
-    // the way most of them sit is the way they should; a tie goes to the first one
-    const usual = must([...tally.entries()].sort((a, b) => b[1] - a[1])[0])[0];
-    const labels = name.split('|').join(' and ');
-    for (const p of placed) {
-      if (p.at.where === usual) continue;
-      out.push(
-        make(
-          must(p.row[0]),
-          'placed-alike',
-          `${labels} sit at the ${p.at.where === 'centred' ? 'middle' : p.at.where} here, but ${usual === 'centred' ? 'in the middle' : `at the ${usual}`} of their box in the other ${tally.get(usual)} place${tally.get(usual) === 1 ? '' : 's'}`,
-          `gap ${num(p.at.before)}px before and ${num(p.at.after)}px after the row, ${p.at.where}`,
-        ),
-      );
-    }
+  return [...rows].flatMap(([name, same]) => oddlyPlaced(screen, name, same));
+}
+
+const span = (i: Item) => i.ink as Box;
+const overlapY = (a: Box, b: Box) => Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+
+/** Rows: an item joins the first row it shares at least half its height with. */
+function inRows(items: Item[]): Item[][] {
+  const rows: Item[][] = [];
+  for (const it of [...items].sort((a, b) => span(a).y - span(b).y)) {
+    const row = rows.find((r) => r.some((o) => overlapY(span(o), span(it)) >= Math.min(span(o).h, span(it).h) / 2));
+    if (row) row.push(it);
+    else rows.push([it]);
   }
-  return out;
+  return rows;
+}
+
+/** The row's items whose ink middle sits off the line of the others. */
+function offLine(row: Item[]): Finding[] {
+  const tall = Math.max(...row.map((i) => span(i).h));
+  const main = row.filter((i) => span(i).h * 2 >= tall);
+  const mid = must(main.map((i) => centreY(span(i))).sort((a, b) => a - b)[Math.floor(main.length / 2)]);
+  return main.flatMap((it) => {
+    const dy = centreY(span(it)) - mid;
+    if (Math.abs(dy) <= CENTRE_LIMIT) return [];
+    const message = `${it.label} is ${say(dy, 'higher', 'lower')} than the others beside it`;
+    const detail = `ink centre is ${num(dy)}px from the row's middle line (limit ${CENTRE_LIMIT}px)`;
+    return [make(it, 'aligned', message, detail)];
+  });
 }
 
 /**
@@ -165,42 +191,11 @@ export function placedAlike(screen: Screen): Finding[] {
  * height. Marks under half the tallest ink (dots, dashes) are exempt.
  */
 export function aligned(screen: Screen): Finding[] {
-  const out: Finding[] = [];
-  const byContainer = new Map<string, Item[]>();
-  for (const it of screen.items) {
-    // under a bar only where the page is scrolled to: its ink is partly the bar's
-    if (!it.ink || !it.container || !it.centres?.y || it.cutByScroll || it.underBar) continue;
-    byContainer.set(it.container, [...(byContainer.get(it.container) ?? []), it]);
-  }
-  const span = (i: Item) => i.ink as Box;
-  const overlap = (a: Box, b: Box) => Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-  for (const items of byContainer.values()) {
-    // rows: an item joins the first row it shares at least half its height with
-    const rows: Item[][] = [];
-    for (const it of [...items].sort((a, b) => span(a).y - span(b).y)) {
-      const row = rows.find((r) => r.some((o) => overlap(span(o), span(it)) >= Math.min(span(o).h, span(it).h) / 2));
-      if (row) row.push(it);
-      else rows.push([it]);
-    }
-    for (const row of rows) {
-      const tall = Math.max(...row.map((i) => span(i).h));
-      const main = row.filter((i) => span(i).h * 2 >= tall);
-      const mid = must(main.map((i) => centreY(span(i))).sort((a, b) => a - b)[Math.floor(main.length / 2)]);
-      for (const it of main) {
-        const dy = centreY(span(it)) - mid;
-        if (Math.abs(dy) <= CENTRE_LIMIT) continue;
-        out.push(
-          make(
-            it,
-            'aligned',
-            `${it.label} is ${say(dy, 'higher', 'lower')} than the others beside it`,
-            `ink centre is ${num(dy)}px from the row's middle line (limit ${CENTRE_LIMIT}px)`,
-          ),
-        );
-      }
-    }
-  }
-  return out;
+  // under a bar only where the page is scrolled to: its ink is partly the bar's
+  const inked = screen.items.filter((i) => i.ink && i.centres?.y && !i.cutByScroll && !i.underBar);
+  return groups(inked, (i) => i.container, 1)
+    .flatMap(inRows)
+    .flatMap(offLine);
 }
 
 export const groups = (items: Item[], key: (i: Item) => string | undefined, min = 3) => {
@@ -259,25 +254,28 @@ function groupsApart(all: Item[][]): Item[][] {
   return out;
 }
 
+/** Words wrapping to more lines make their control taller: only equal line counts share a height. */
+function byLineCount(items: Item[], dim: 'w' | 'h'): Iterable<Item[]> {
+  const counted = new Map<number, Item[]>();
+  for (const i of items) {
+    // and a box for several lines of typing is held only to the others like it
+    const n = dim === 'h' ? (i.multiline ? 0 : (i.lines ?? 1)) : 1;
+    counted.set(n, [...(counted.get(n) ?? []), i]);
+  }
+  return counted.values();
+}
+
 /** Same-kind items should be one width and one height, with exceptions marked. */
 export function sameSize(screen: Screen): Finding[] {
   const out: Finding[] = [];
   // a thin bar or rule (line, progress track, skeleton) is as long as drawn, not as neighbors
   const drawn = screen.items.filter((i) => !(i.kind === 'box' && Math.min(i.box.w, i.box.h) < THIN));
+  const pictures = new Set(screen.items.filter((i) => i.kind === 'image' && i.container).map((i) => i.container));
   for (const all of groupsApart(groups(drawn, (i) => i.group, 2))) {
-    for (const dim of ['w', 'h'] as const) {
-      // a pill is as wide as its words; a picture or cover as its shape. Only their heights are held
-      const pictures = new Set(screen.items.filter((i) => i.kind === 'image' && i.container).map((i) => i.container));
-      const wide = dim === 'w' ? all.filter((i) => !i.hugs && i.kind !== 'image' && !pictures.has(i.id)) : all;
-      // words wrapping to more lines make their control taller: only equal line counts share a height
-      const byLines = new Map<number, Item[]>();
-      for (const i of wide) {
-        // and a box for several lines of typing is held only to the others like it
-        const n = dim === 'h' ? (i.multiline ? 0 : (i.lines ?? 1)) : 1;
-        byLines.set(n, [...(byLines.get(n) ?? []), i]);
-      }
-      for (const g of byLines.values()) sameSizeOf(g, dim, out);
-    }
+    // a pill is as wide as its words; a picture or cover as its shape. Only their heights are held
+    const wide = all.filter((i) => !i.hugs && i.kind !== 'image' && !pictures.has(i.id));
+    for (const g of byLineCount(wide, 'w')) sameSizeOf(g, 'w', out);
+    for (const g of byLineCount(all, 'h')) sameSizeOf(g, 'h', out);
   }
   return out;
 }

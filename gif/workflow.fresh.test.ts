@@ -11,9 +11,13 @@ import { typescriptFor } from '../comment-only/git.ts';
 typescriptFor();
 
 let gif: typeof import('./workflow.ts');
+let changes: typeof import('./changes.ts');
+let runCheck: typeof import('./run-check.ts');
 beforeEach(async () => {
   vi.resetModules();
   gif = await import('./workflow.ts');
+  changes = await import('./changes.ts');
+  runCheck = await import('./run-check.ts');
 });
 
 const SHA = 'a'.repeat(40);
@@ -22,7 +26,7 @@ const manifest = (over: object) =>
 
 describe('a job that recorded', () => {
   const step = [{ name: 'Record the GIFs', conclusion: 'success' }];
-  const ran = (name: string) => gif.recordedBy([{ name, conclusion: 'success', steps: step }]);
+  const ran = (name: string) => runCheck.recordedBy([{ name, conclusion: 'success', steps: step }]);
 
   it.each(['Record the GIFs', 'gif / Record the GIFs', 'Record and Attach GIFs'])('is %s', (name) => {
     expect(ran(name)).toBe(true);
@@ -39,7 +43,7 @@ describe('a job that recorded', () => {
 describe('a scenario’s name', () => {
   it.each(['a', 'ab.c-d_e', '9x'])('takes %s', (name) => {
     expect(gif.readManifest(manifest({ recorded: [name] })).recorded).toEqual([name]);
-    expect(gif.changedScenarios([{ file: `s/${name}.ts`, removed: false }], 's', 'web')).toEqual([`s/${name}.ts`]);
+    expect(changes.changedScenarios([{ file: `s/${name}.ts`, removed: false }], 's', 'web')).toEqual([`s/${name}.ts`]);
   });
 
   it.each(['', '-a', '.a', 'a b', 'a/b', 'a--b', '!a', 'a!'])('refuses "%s"', (name) => {
@@ -47,7 +51,7 @@ describe('a scenario’s name', () => {
   });
 
   it('is its file’s', () => {
-    expect(gif.fileScenarioName('s/swipe.ts')).toBe('swipe');
+    expect(changes.fileScenarioName('s/swipe.ts')).toBe('swipe');
   });
 });
 

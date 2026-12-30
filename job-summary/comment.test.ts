@@ -86,6 +86,28 @@ const httpError = (status: number) =>
  * A fake GitHub: a run with its jobs, its pull requests and their comments,
  * and the artifacts its jobs left.
  */
+/** The pull request's comments: listed, added and edited; 404 for any other route. */
+function commentsRoute(
+  comments: { id: number; body: string; user: { login: string } }[],
+  { method, route, body }: { method: string; route: string; body: { body?: unknown } | undefined },
+) {
+  if (route.startsWith(`repos/${REPO}/issues/7/comments?`)) {
+    const page = Number(/[?&]page=(\d+)/.exec(route)?.[1]);
+    return page === 1 ? comments : [];
+  }
+  if (method === 'POST' && route === `repos/${REPO}/issues/7/comments`) {
+    comments.push({ id: 100 + comments.length, body: String(body?.body), user: { login: AUTHOR } });
+    return {};
+  }
+  const edit = /^repos\/.+\/issues\/comments\/(\d+)$/.exec(route);
+  if (method === 'PATCH' && edit) {
+    const c = comments.find((x) => x.id === Number(edit[1]));
+    if (c) c.body = String(body?.body);
+    return {};
+  }
+  throw httpError(404);
+}
+
 function fakeGitHub(
   opts: {
     workflow?: string;
@@ -133,25 +155,7 @@ function fakeGitHub(
     if (route === `repos/${REPO}/pulls/7`) {
       return 'pull' in opts ? opts.pull : { head: { sha: opts.prHead ?? HEAD } };
     }
-    if (route.startsWith(`repos/${REPO}/issues/7/comments?`)) {
-      const page = Number(/[?&]page=(\d+)/.exec(route)?.[1]);
-      return page === 1 ? comments : [];
-    }
-    if (method === 'POST' && route === `repos/${REPO}/issues/7/comments`) {
-      comments.push({
-        id: 100 + comments.length,
-        body: String(body?.body),
-        user: { login: AUTHOR },
-      });
-      return {};
-    }
-    const edit = /^repos\/.+\/issues\/comments\/(\d+)$/.exec(route);
-    if (method === 'PATCH' && edit) {
-      const c = comments.find((x) => x.id === Number(edit[1]));
-      if (c) c.body = String(body?.body);
-      return {};
-    }
-    throw httpError(404);
+    return commentsRoute(comments, { method, route, body });
   };
   const download: Download = (_runId, dir) => {
     const sections = opts.sections ?? {};

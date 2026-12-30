@@ -357,6 +357,71 @@ const positive = (text: string | undefined) => {
 
 const USAGE = 'Usage: sweep.ts plan [results] | config <out> | merge <dir> <count> <out>';
 
+type Sweep = {
+  root: string;
+  at: (file: string) => string;
+  settings: ReturnType<typeof readSettings>;
+  config: ReturnType<typeof readStrykerConfig>;
+};
+
+/** `plan`: splits the mutated files into shards, timed by the last results when given. */
+function planSweep({ root, at, settings, config, results }: Sweep & { results: string | undefined }) {
+  const tracked = gitIn(root)('ls-files', '-z').split('\0').filter(Boolean);
+  const { shards, fromResults } = plan({
+    tracked,
+    mutate: config.mutate,
+    results: results ? parseReport(readText(at(results))) : null,
+    lines: (file) => (readText(at(file)) ?? '').split('\n').length,
+    count: settings.sweep.shards,
+    cwd: root,
+    testsStatic: settings.sweep.ignoreStatic === false,
+  });
+  const table = shardTable(shards, fromResults, settings.sweep.ignoreStatic === false);
+  console.log(table);
+  for (const [i, { files }] of shards.entries()) console.log(`Shard ${i + 1}: ${files.join(', ')}`);
+  setOutput('matrix', JSON.stringify(shardMatrix(shards)));
+  setOutput('count', String(shards.length));
+  summary(`### Mutation sweep shards\n\n${table}`);
+  return 0;
+}
+
+/** `merge`: the shards' reports as one, scored; written only when every shard is there. */
+function mergeShards({
+  root,
+  at,
+  settings,
+  config,
+  expected,
+  dir,
+  out,
+}: Sweep & { expected: number; dir: string; out: string }) {
+  const reports: Report[] = [];
+  for (const shard of shardDirs(at(dir))) {
+    const report = parseReport(readText(path.join(at(dir), shard, 'stryker-incremental.json')));
+    if (report) reports.push(report);
+    else console.error(`No readable results from ${shard}.`);
+  }
+  const merged = mergeReports(reports, config, root);
+  const apart = settings.sweep.ignoreStatic === false;
+  const scored = apart ? staticPart(merged, false) : merged;
+  const threshold = settings.perFileThreshold;
+  const result = verdict({
+    found: reports.length,
+    expected,
+    counts: counts(allMutants(scored)),
+    breakAt: breakThreshold(config),
+    perFile: threshold === null ? null : judge(scored, null, threshold, root),
+    statics: apart ? counts(allMutants(staticPart(merged, true))) : null,
+  });
+  // Written only when complete: as main's baseline, a missing shard would make PRs re-test or
+  // misscore.
+  if (result.complete) write(at(out), JSON.stringify(merged));
+  console.log(result.summary);
+  setOutput('complete', String(result.complete));
+  summary(result.summary);
+  return result.pass ? 0 : 1;
+}
+
 /**
  * The command line. Returns the exit code.
  */
@@ -371,25 +436,7 @@ export function main(args: string[], root: string = appRoot()) {
     );
   }
   const at = (file: string) => path.resolve(root, file);
-  if (command === 'plan') {
-    const tracked = gitIn(root)('ls-files', '-z').split('\0').filter(Boolean);
-    const { shards, fromResults } = plan({
-      tracked,
-      mutate: config.mutate,
-      results: rest[0] ? parseReport(readText(at(rest[0]))) : null,
-      lines: (file) => (readText(at(file)) ?? '').split('\n').length,
-      count: settings.sweep.shards,
-      cwd: root,
-      testsStatic: settings.sweep.ignoreStatic === false,
-    });
-    const table = shardTable(shards, fromResults, settings.sweep.ignoreStatic === false);
-    console.log(table);
-    for (const [i, { files }] of shards.entries()) console.log(`Shard ${i + 1}: ${files.join(', ')}`);
-    setOutput('matrix', JSON.stringify(shardMatrix(shards)));
-    setOutput('count', String(shards.length));
-    summary(`### Mutation sweep shards\n\n${table}`);
-    return 0;
-  }
+  if (command === 'plan') return planSweep({ root, at, settings, config, results: rest[0] });
   if (command === 'config' && rest[0]) {
     const shard = shardConfig(config.raw, settings.sweep.ignoreStatic);
     write(at(rest[0]), `${JSON.stringify(shard, null, 2)}\n`);
@@ -397,31 +444,7 @@ export function main(args: string[], root: string = appRoot()) {
   }
   const expected = positive(rest[1]);
   if (command === 'merge' && rest[0] && expected !== null && rest[2]) {
-    const reports: Report[] = [];
-    for (const shard of shardDirs(at(rest[0]))) {
-      const report = parseReport(readText(path.join(at(rest[0]), shard, 'stryker-incremental.json')));
-      if (report) reports.push(report);
-      else console.error(`No readable results from ${shard}.`);
-    }
-    const merged = mergeReports(reports, config, root);
-    const apart = settings.sweep.ignoreStatic === false;
-    const scored = apart ? staticPart(merged, false) : merged;
-    const threshold = settings.perFileThreshold;
-    const result = verdict({
-      found: reports.length,
-      expected,
-      counts: counts(allMutants(scored)),
-      breakAt: breakThreshold(config),
-      perFile: threshold === null ? null : judge(scored, null, threshold, root),
-      statics: apart ? counts(allMutants(staticPart(merged, true))) : null,
-    });
-    // Written only when complete: as main's baseline, a missing shard would make PRs re-test or
-    // misscore.
-    if (result.complete) write(at(rest[2]), JSON.stringify(merged));
-    console.log(result.summary);
-    setOutput('complete', String(result.complete));
-    summary(result.summary);
-    return result.pass ? 0 : 1;
+    return mergeShards({ root, at, settings, config, expected, dir: rest[0], out: rest[2] });
   }
   console.error(USAGE);
   return 2;

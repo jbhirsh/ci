@@ -67,10 +67,7 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
   // the lint's pictures come from this file's page: opening one each took as long as the lint
   const shared = sharedOpen();
   const linting = (input: Parameters<typeof lintState>[0]) =>
-    lintState(input, (...args: Parameters<typeof capture>) => {
-      args[4] = shared;
-      return capture(...args);
-    });
+    lintState(input, (url, steps, options) => capture(url, steps, { ...options, open: shared }));
   // the screen under test is just past a phone's width, so it gets no harder conditions. It is no
   // wider, as the lint pictures it at 4x. Cases share it: opening one takes a fifth of a test's time.
   const fresh = sharedPage({ width: 501, height: 170 });
@@ -78,7 +75,7 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
     const screen = await fresh();
     await screen.setContent(lopsided(bar, position));
     const out = mkdtempSync(path.join(tmpdir(), 'vr-'));
-    const found = await lintVisualState(screen, 'card', out, async () => undefined, linting);
+    const found = await lintVisualState(screen, 'card', out, { received: async () => undefined, linting });
     return found ?? '';
   };
   // a browser's first lint also loads what every later one reuses

@@ -5,48 +5,67 @@
 //
 // Pure: a description in, what is wrong out. check-body.ts decides which PRs this holds (not closed
 // ones, Dependabot's or bots').
-
 import { HEADINGS } from './structure.ts';
 import { must } from '../lib/must.ts';
+import { revisionRows, revisionRowProblems, findRun } from './tables.ts';
 
 /** A tool's marker alone on its line: `<!-- x:y -->`, and `<!-- /x:y -->` ends its block. */
 const TOOL_START = /^ *<!-- ([a-z][a-z0-9-]*:[^\s<>]+) -->\s*$/;
+
 /** The headings a description may leave out, by their first name. */
 const OPTIONAL = ['Plan', 'Checklist', 'Revisions'];
+
 /** The goal's last words: an issue it closes or is part of, or that there is none. */
 const ISSUE =
   /\b(?:closes|part of)\s+\[?(?:(?:[\w.-]{1,100}\/[\w.-]{1,100})?#\d|https?:\/\/\S{1,200}\/issues\/\d)|\bno issues?\b/i;
+
 /** The description's example: a bold paragraph, as the template says. */
 const EXAMPLE = /^ {0,3}\*\*Example:?\*\*/m;
+
 /**
  * A Revisions first cell's opening with head `link` (pattern): bold pointer when current. The
  * tool's parser (pr-changes/revisions.ts) and the check build from these, so they accept the same
  * forms.
  */
 export const leadBold = (link: string) => `\\*\\*(?:👉 )?${link}\\*\\*`;
+
 export const leadPlain = (link: string) => link;
+
 /**
  * HTML table head link pattern for `where` (`owner/name`): commit link around short code sha. Group
  * 1 is the sha, group 2 its first seven, which the text repeats.
  */
 export const htmlLink = (where: string) =>
   `<a href="https://github\\.com/${where}/commit/(([0-9a-f]{7})[0-9a-f]{33})"><code>\\2</code></a>`;
+
 export const htmlLeadBold = (link: string) => `<b>(?:👉 )?${link}</b>`;
+
 export const htmlLeadPlain = (link: string) => link;
+
 /** A head link to a GitHub commit whose sha opens with the seven characters shown, capturing them. */
 const ANY_LINK = '\\[`([0-9a-f]{7})`\\]\\(https://github\\.com/[\\w.-]+/[\\w.-]+/commit/\\1[0-9a-f]{33}\\)';
+
 /** The current row in the two-column Markdown table: head link opens the first cell, then `(current)`. */
 const CURRENT_BOLD = new RegExp(`^\\|[ \\t]*${leadBold(ANY_LINK)} \\(current\\)`, 'm');
+
 const CURRENT_PLAIN = new RegExp(`^\\|[ \\t]*${leadPlain(ANY_LINK)} \\(current\\)`, 'm');
+
 /** The same in a summary: after `<summary>`, the head link, then `(current)`. */
 const SUMMARY_ROW = String.raw`^[ \t]*(?:<details\b[^>]*>\s*)?<summary>\s*`;
+
 /** The same in an earlier PR's HTML table: the row opens `<tr><td …>`. */
 const HTML_ROW = String.raw`^[ \t]*<tr><td\b[^>]*>[ \t]*`;
+
 const HTML_ANY = htmlLink('[\\w.-]+/[\\w.-]+');
+
 const CURRENT_HTML_BOLD = new RegExp(`${HTML_ROW}${htmlLeadBold(HTML_ANY)}\\s*\\(current\\)`, 'm');
+
 const CURRENT_HTML_PLAIN = new RegExp(`${HTML_ROW}${htmlLeadPlain(HTML_ANY)}\\s*\\(current\\)`, 'm');
+
 const CURRENT_SUMMARY_BOLD = new RegExp(`${SUMMARY_ROW}${htmlLeadBold(HTML_ANY)}\\s*\\(current\\)`, 'm');
+
 const CURRENT_SUMMARY_PLAIN = new RegExp(`${SUMMARY_ROW}${htmlLeadPlain(HTML_ANY)}\\s*\\(current\\)`, 'm');
+
 /** The old table: its Rev cell says `(current)`, the next cell is the head, whatever it holds. */
 const CURRENT_ROW_OLD = /^\|[^|\n[]*\(current\)[^|\n[]*\|([^|\n]*)\|/m;
 
@@ -55,6 +74,7 @@ const DETAILS_BOLD = new RegExp(
   String.raw`<details\b[^>]*>\s*<summary>\s*${htmlLeadBold(HTML_ANY)}[^\n]*?</summary>[\s\S]*?</details>`,
   'gi',
 );
+
 const DETAILS_PLAIN = new RegExp(
   String.raw`<details\b[^>]*>\s*<summary>\s*${htmlLeadPlain(HTML_ANY)}[^\n]*?</summary>[\s\S]*?</details>`,
   'gi',
@@ -135,154 +155,24 @@ function currentRevision(
  */
 const currentHead = (description: string) => currentRevision(description)?.head ?? null;
 
-/** A revision table's frame the changes tool writes, not author rows; revisions.ts reads it too. */
-export const TABLE_HEAD_LINE = /^\|\s*What changed\s*\|\s*Why\s*\|$/i;
-export const TABLE_RULE_LINE = /^\|(?:\s*:?-{3,}:?\s*\|)+$/;
-export const TABLE_EMPTY_LINE = /^\|(?:\s*\|)+$/;
-/** The revisions end marker, alone on a trimmed line. */
-const REVISIONS_END_ALONE = /^<!-- \/pr-changes:revisions -->$/;
-
-/** A line ending a revision's block: `</details>` alone, the next `<details>` or the end marker. */
-const blockEnds = (row: string) =>
-  row.toLowerCase() === '</details>' || /^<details\b/i.test(row) || REVISIONS_END_ALONE.test(row);
-
-/**
- * Rows of the revision summarized at `at`, read like the changes tool: `|` lines to `blockEnds`,
- * sans frame. Comment blocks are skipped. Null if the summary never closes.
- *
- * @param text the description, fenced code aside
- * @param at
- */
-function revisionRows(text: string, at: number): { rows: string[]; framed: boolean } | null {
-  const from = text.lastIndexOf('\n', at) + 1;
-  const lines = text.slice(from).split('\n');
-  // The summary may wrap: its rows start after the line that closes it.
-  let close = 0;
-  // Before the summary tag there is only `<details>`, with no `>` to close one.
-  while (!/<\/summary>/i.test(must(lines[close]))) {
-    close++;
-    if (close === lines.length || blockEnds(must(lines[close]).trim())) return null;
-  }
-  // A one-line block has no rows: the lines after it are another block's.
-  const oneLine = close === 0 && /^\s*<details\b/i.test(must(lines[0])) && /<\/details>\s*$/i.test(must(lines[0]));
-  const rows: string[] = [];
-  let head = false;
-  let rule = false;
-  let comment = false;
-  for (const raw of oneLine ? [] : lines.slice(close + 1)) {
-    const row = raw.trim();
-    if (blockEnds(row)) break;
-    if (comment || row.startsWith('<!--')) {
-      // A comment block ends on the line that holds its `-->`, which is the comment's too.
-      comment = !row.includes('-->', comment ? 0 : 4);
-      continue;
-    }
-    if (TABLE_HEAD_LINE.test(row)) head = true;
-    if (head && TABLE_RULE_LINE.test(row)) rule = true;
-    if (
-      row.startsWith('|') &&
-      !TABLE_HEAD_LINE.test(row) &&
-      !TABLE_RULE_LINE.test(row) &&
-      !TABLE_EMPTY_LINE.test(row)
-    ) {
-      rows.push(row);
-    }
-  }
-  return { rows, framed: head && rule };
-}
-
-/** A letter or a digit, of any script. */
-const LETTER = /[\p{L}\p{N}]/u;
-
-/**
- * Whether a cell shows text: a letter or digit outside comments, tags, entities, or in code.
- * Dashes, emoji, autolinks and `<img>` tags are empty. No backtracking patterns.
- */
-export function holdsText(cell: string) {
-  let out = '';
-  let code = '';
-  let tags = true;
-  let comments = true;
-  for (let i = 0; i < cell.length;) {
-    if (cell[i] === '`') {
-      let n = 0;
-      while (cell[i + n] === '`') n++;
-      const end = findRun(cell, i + n, n);
-      if (end !== -1) {
-        code += cell.slice(i + n, end);
-        i = end + n;
-      } else {
-        out += cell.slice(i, i + n);
-        i += n;
-      }
-      continue;
-    }
-    if (comments && cell.startsWith('<!--', i)) {
-      const end = cell.indexOf('-->', i + 4);
-      if (end !== -1) {
-        i = end + 3;
-        continue;
-      }
-      comments = false;
-    }
-    if (tags && cell[i] === '<' && /[A-Za-z/!?]/.test(cell[i + 1] ?? '')) {
-      const end = cell.indexOf('>', i + 1);
-      if (end !== -1) {
-        i = end + 1;
-        continue;
-      }
-      tags = false;
-    }
-    out += cell[i++];
-  }
-  return LETTER.test(code) || LETTER.test(out.replace(/&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]{1,31});/gi, ''));
-}
-
-/**
- * A row's What changed and Why cells, split at each `|` not written `\|`, as GitHub reads them.
- *
- * @param row a trimmed line starting `|`
- */
-const rowCells = (row: string): [string, string] => {
-  const parts = row.split(/(?<!\\)\|/);
-  return [parts[1] ?? '', parts[2] ?? ''];
-};
-
-/**
- * What is wrong with the current revision's rows, for `head`: none filled, or one half-filled
- * (ci#140). An empty row beside a filled one is fine.
- *
- * @param rows the revision's rows, its table's frame aside
- * @param head the PR's head sha
- */
-export function revisionRowProblems(rows: string[], head: string): string[] {
-  const sha = head.slice(0, 7);
-  const filled = rows.map((row) => rowCells(row).map(holdsText));
-  if (!filled.some(([what, why]) => what && why)) {
-    return [
-      `fill Revisions' current revision, \`${sha}\`: its table has no row with both cells filled. In the description, write one row for each change this push made, both cells in plain words, such as \`| The cap fails closed | It's the only paid API |\` (each row opens with \`|\`; write a pipe in a cell as \`\\|\`). Do it once this push's \`PR changes\` run has ended: a run still going can write an older copy over your edit`,
-    ];
-  }
-  const half = filled.filter(([what, why]) => what !== why).length;
-  if (half > 0) {
-    return [
-      `fill both cells of every row in Revisions' current revision, \`${sha}\`: ${half === 1 ? '1 row has' : `${half} rows have`} an empty What changed or Why`,
-    ];
-  }
-  return [];
-}
 /** A change's commit, as a link a reader sees. */
 const COMMIT = /\/commit\/[0-9a-f]{7,40}/;
+
 /** A change's slot, the pair the changes tool fills with its commit and files. */
 const CHANGE_SLOT = /^pr-changes:change:\d+$/;
+
 /** What the template's example change says. */
 const SAMPLE_HEADING = /^ {0,3}### +\d+\.[ \t]+The first change, as a goal\b/i;
+
 const SAMPLE_WHY = /^[ \t]*(?:(?:[-*]|\d+\.)[ \t]*)?Why this change\.[ \t\r]*$/im;
+
 /**
  * The plan table's template row: this PR's row with an empty "What", HTML or the older Markdown.
  */
 const SAMPLE_ROW = /<td>\s*<b>\s*<\/b>\s*<\/td>|^\|[^|\n]*\|\s*\*\*this PR\*\*\s*\|\s*\|/im;
+
 const BOX = /\[[ xX]\]\s*No visible UI change/i;
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 /** Whether `line` closes the fence `opener` opened: the same character, at least as long, nothing after. */
@@ -292,7 +182,9 @@ function closesFence(line: string, opener: string): boolean {
 
 /** The revisions marker pair: each marker is the whole of its line (spaces aside), a line ending allowed. */
 const REVISIONS_END = '<!-- /pr-changes:revisions -->';
+
 const REVISIONS_START_LINE = /^([ \t]*)<!-- pr-changes:revisions -->[ \t]*\r?$/gm;
+
 const REVISIONS_END_LINE = /^([ \t]*)<!-- \/pr-changes:revisions -->[ \t]*\r?$/gm;
 
 /**
@@ -363,6 +255,26 @@ function withoutFences(body: string | null | undefined) {
   return kept.join('\n');
 }
 
+/** The comment block that opens on line `i`: its last line, and what follows its `-->`. */
+function commentFrom(lines: string[], i: number) {
+  const open = must(lines[i]).indexOf('<!--') + 4;
+  const after = (j: number) => (j === i ? open : 0);
+  let end = i;
+  while (end < lines.length && !must(lines[end]).includes('-->', after(end))) end++;
+  const rest = end < lines.length ? must(lines[end]).slice(must(lines[end]).indexOf('-->', after(end)) + 3) : '';
+  return { end, rest };
+}
+
+/** The line that closes the fence opened at `start`, or past the last line. */
+function fenceEnd(lines: string[], start: number, mark: string): number {
+  let i = start + 1;
+  while (i < lines.length && !closesFence(must(lines[i]), mark)) i++;
+  return i;
+}
+
+/** A literal marker typed by hand is only text. */
+const plain = (line: string, keepTools: boolean) => (keepTools ? line.replaceAll('@@', '@ @') : line);
+
 /**
  * What a reader sees, as lines: fences, comment blocks, tools' marker blocks, code spans and inline
  * comments gone. Nothing backtracks. With `keepTools`, a tool's block stays as `@@tool:<key>@@`.
@@ -386,8 +298,7 @@ export function renderedLines(
     const line = must(lines[i]);
     const fence = FENCE.exec(line);
     if (fence) {
-      i++;
-      while (i < lines.length && !closesFence(must(lines[i]), must(fence[1]))) i++;
+      i = fenceEnd(lines, i, must(fence[1]));
       kept.push('');
       continue;
     }
@@ -403,18 +314,12 @@ export function renderedLines(
       }
     }
     if (/^ {0,3}<!--/.test(line)) {
-      let j = i;
-      while (j < lines.length && !must(lines[j]).includes('-->', j === i ? line.indexOf('<!--') + 4 : 0)) j++;
-      const rest =
-        j < lines.length
-          ? must(lines[j]).slice(must(lines[j]).indexOf('-->', j === i ? line.indexOf('<!--') + 4 : 0) + 3)
-          : '';
-      i = j;
-      kept.push(rest);
+      const comment = commentFrom(lines, i);
+      i = comment.end;
+      kept.push(comment.rest);
       continue;
     }
-    // A literal marker typed by hand is only text.
-    kept.push(keepTools ? line.replaceAll('@@', '@ @') : line);
+    kept.push(plain(line, keepTools));
   }
   return inline(kept);
 }
@@ -474,16 +379,9 @@ function withoutSpans(paragraph: string[]): string[] {
   let unclosed = false;
   for (let at = 0; at < text.length;) {
     if (text[at] === '`') {
-      let n = 0;
-      while (text[at + n] === '`') n++;
-      const close = findRun(text, at + n, n);
-      if (close === -1) {
-        out += text.slice(at, at + n);
-        at += n;
-      } else {
-        out += text.slice(at, close + n).replace(/[^\n]/g, '');
-        at = close + n;
-      }
+      const span = codeSpan(text, at);
+      out += span.out;
+      at = span.to;
     } else if (text.startsWith('<!--', at)) {
       const end = unclosed ? -1 : text.indexOf('-->', at + 4);
       if (end === -1) {
@@ -491,7 +389,7 @@ function withoutSpans(paragraph: string[]): string[] {
         out += '<';
         at += 1;
       } else {
-        out += text.slice(at, end + 3).replace(/[^\n]/g, '');
+        out += onlyNewlines(text.slice(at, end + 3));
         at = end + 3;
       }
     } else {
@@ -501,17 +399,16 @@ function withoutSpans(paragraph: string[]): string[] {
   return out.split('\n');
 }
 
-/**
- * Where a run of exactly `n` backticks starts, from `from`, or -1.
- */
-function findRun(text: string, from: number, n: number) {
-  for (let at = text.indexOf('`', from); at !== -1; at = text.indexOf('`', at)) {
-    let len = 0;
-    while (text[at + len] === '`') len++;
-    if (len === n) return at;
-    at += len;
-  }
-  return -1;
+const onlyNewlines = (text: string) => text.replace(/[^\n]/g, '');
+
+/** What a backtick run at `at` leaves: the newlines of the span it closes, or itself when unclosed. */
+function codeSpan(text: string, at: number) {
+  let n = 0;
+  while (text[at + n] === '`') n++;
+  const close = findRun(text, at + n, n);
+  if (close === -1) return { out: text.slice(at, at + n), to: at + n };
+  // The opening run goes too: it is no newline.
+  return { out: onlyNewlines(text.slice(at, close + n)), to: close + n };
 }
 
 /**
@@ -565,12 +462,16 @@ function planTableProblems(plan: string): string[] {
 
 /** A GIF's block: the tool wrote a recording for this scenario. */
 const GIF_KEY = /^pr-gif:/;
+
 /** A screen's slot, put under a change for visual review (never its main block). */
 const SLOT_KEY = /^describe:visual-review:/;
+
 /** A GIF still a local path: gh didn't attach it. */
 const LOCAL_GIF = /\]\(\.\/pr-gif\//;
+
 /** The first line of a block PR GIFs marked stale. */
 const STALE_BLOCK = /^\*\*Not updated for `[0-9a-f]{7,40}`: /;
+
 /** A numbered change's heading (from before the tool wrote each change's title). */
 const NUMBERED = /^ {0,3}### +(\d+)\.[ \t]+\S/;
 
@@ -596,40 +497,49 @@ function pictureProblems(
   const slot = changes ? blocks.find((b) => CHANGE_SLOT.test(b.key) && b.at > changes.line && b.at < end) : undefined;
   const first = Math.min(...[heading, slot?.at ?? -1].filter((at) => at !== -1), Infinity);
   const own = blocks.filter((b) => GIF_KEY.test(b.key) || SLOT_KEY.test(b.key));
-  for (const { key, inner, at } of own) {
-    const gif = GIF_KEY.test(key);
-    const what = gif ? 'GIF' : 'screen';
-    if (gif && inner.some((l) => LOCAL_GIF.test(l))) {
-      problems.push(
-        `the GIF for \`${key.slice(7)}\` didn't attach, so it is still a local path: re-run PR GIFs for it`,
-      );
-    }
-    if (gif && STALE_BLOCK.test(inner.find((l) => l.trim() !== '') ?? '')) {
-      problems.push(
-        `the GIF for \`${key.slice(7)}\` is marked "Not updated": its latest recording failed, so it shows old behaviour. Re-run PR GIFs for it`,
-      );
-    }
-    if (at < first || at >= end) {
-      problems.push(
-        `put the ${what} block \`${key}\` under the change it belongs to: add an empty \`<!-- ${key} -->\` and \`<!-- /${key} -->\` pair there (a ${what} at the top or the very end belongs to no change), then ${
-          gif
-            ? 'push or re-run PR GIFs: it moves its own block in (a block you attached by hand is left, so move that one yourself)'
-            : 'push: visual review fills it on its next run'
-        }`,
-      );
-    }
+  for (const block of own) {
+    problems.push(...blockProblems(block, { first, end }));
   }
-  const seen = new Set();
-  for (const { key } of own) {
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (own.filter((b) => b.key === key).length > 1) {
-      problems.push(
-        `keep one \`${key}\` block: it appears twice, and the tool fills only one of them (an empty pair next to the tool's own block is moved into on the next run of PR GIFs)`,
-      );
-    }
+  problems.push(...twiceProblems(own.map((b) => b.key)));
+  return problems;
+}
+
+/** What is wrong with one GIF or screen block: not attached, stale, or outside the change it shows. */
+function blockProblems(
+  { key, inner, at }: { key: string; inner: string[]; at: number },
+  { first, end }: { first: number; end: number },
+): string[] {
+  const problems: string[] = [];
+  const gif = GIF_KEY.test(key);
+  const what = gif ? 'GIF' : 'screen';
+  if (gif && inner.some((l) => LOCAL_GIF.test(l))) {
+    problems.push(`the GIF for \`${key.slice(7)}\` didn't attach, so it is still a local path: re-run PR GIFs for it`);
+  }
+  if (gif && STALE_BLOCK.test(inner.find((l) => l.trim() !== '') ?? '')) {
+    problems.push(
+      `the GIF for \`${key.slice(7)}\` is marked "Not updated": its latest recording failed, so it shows old behaviour. Re-run PR GIFs for it`,
+    );
+  }
+  if (at < first || at >= end) {
+    problems.push(
+      `put the ${what} block \`${key}\` under the change it belongs to: add an empty \`<!-- ${key} -->\` and \`<!-- /${key} -->\` pair there (a ${what} at the top or the very end belongs to no change), then ${
+        gif
+          ? 'push or re-run PR GIFs: it moves its own block in (a block you attached by hand is left, so move that one yourself)'
+          : 'push: visual review fills it on its next run'
+      }`,
+    );
   }
   return problems;
+}
+
+/** One problem for each block key that appears more than once. */
+function twiceProblems(keys: string[]): string[] {
+  return [...new Set(keys)]
+    .filter((key) => keys.filter((k) => k === key).length > 1)
+    .map(
+      (key) =>
+        `keep one \`${key}\` block: it appears twice, and the tool fills only one of them (an empty pair next to the tool's own block is moved into on the next run of PR GIFs)`,
+    );
 }
 
 /** What the PR event says about the PR's heads. */
@@ -664,6 +574,157 @@ function revisionsProblems(body: string | null | undefined, { pushed = false }: 
   return [];
 }
 
+/** Where each change under `## Changes` starts: its pair's number, or its numbered heading. */
+function changeStarts(kept: string[]) {
+  const headings: { at: number; n: number }[] = [];
+  const pairs: { at: number; n: number }[] = [];
+  kept.forEach((l, i) => {
+    const heading = NUMBERED.exec(l);
+    if (heading) headings.push({ at: i, n: Number(heading[1]) });
+    const slot = /^@@tool:pr-changes:change:([1-9]\d*)@@$/.exec(l);
+    if (slot) pairs.push({ at: i, n: Number(slot[1]) });
+  });
+  // A change starts at its pair, or at an older numbered heading above it matching the pair's
+  // number. A numbered sub-heading in a why (`### 1. Steps`) is no change. Without pairs, headings
+  // are the changes.
+  const starts = pairs.length
+    ? pairs.map(({ at, n }, i) => {
+        const lead = headings.findLast((h) => h.at < at && h.at > (pairs[i - 1]?.at ?? -1) && h.n === n);
+        return { from: lead?.at ?? at, n, led: lead !== undefined };
+      })
+    : headings.map(({ at, n }) => ({ from: at, n, led: true }));
+  return { pairs, starts };
+}
+
+type Block = { key: string; inner: string[]; at: number };
+
+/** What is wrong with change `n`: no commit, or a title with no why under it. */
+function changeProblem({
+  part,
+  n,
+  led,
+  filled,
+  slots,
+}: {
+  part: string[];
+  n: number;
+  led: boolean;
+  filled: boolean;
+  slots: number;
+}): string[] {
+  const problems: string[] = [];
+  if (!filled && !COMMIT.test(part.join('\n'))) {
+    problems.push(
+      slots > 0
+        ? `under change ${n}, its \`<!-- pr-changes:change:${n} -->\` pair is empty: the changes tool fills it with the commit and files on the next push, or link the commit yourself`
+        : `under change ${n}, add its commit: the empty marker pair \`<!-- pr-changes:change:${n} -->\` with \`<!-- /pr-changes:change:${n} -->\` (the changes tool fills it), or a link to the commit`,
+    );
+  }
+  // The tool writes the title; the why is the author's, under the pair.
+  if (!led && !part.some((l) => l.trim() !== '' && !l.startsWith('@@tool:'))) {
+    problems.push(
+      `under change ${n}, write why: bullets (or numbered steps) under its \`<!-- pr-changes:change:${n} -->\` pair, since the changes tool writes only the title, the commit and the files`,
+    );
+  }
+  return problems;
+}
+
+/** What is wrong with the changes listed under `## Changes`. */
+function changeProblems({
+  changes,
+  kept,
+  blocks,
+  base,
+}: {
+  changes: string[];
+  kept: string[];
+  blocks: Block[];
+  /** the line after the Changes heading */
+  base: number;
+}): string[] {
+  const problems: string[] = [];
+  const { pairs, starts } = changeStarts(kept);
+  starts.forEach(({ from, n, led }, i) => {
+    const to = starts[i + 1]?.from;
+    const slots = blocks.filter(
+      (b) => CHANGE_SLOT.test(b.key) && b.at >= base + from && b.at < base + (to ?? kept.length),
+    );
+    const filled = slots.some((b) => b.inner.join('').trim() !== '');
+    problems.push(...changeProblem({ part: kept.slice(from, to), n, led, filled, slots: slots.length }));
+  });
+  // With no heading numbers, the pair's number is the change's identity:
+  // the Nth commit goes in pair N.
+  if (starts.every((st) => !st.led) && pairs.some((pr, i) => pr.n !== i + 1)) {
+    problems.push(
+      `number the change pairs 1, 2, 3… in the order they appear (they are ${pairs.map((pr) => pr.n).join(', ')}): the changes tool puts the Nth commit in the pair numbered N`,
+    );
+  }
+  if (starts.length === 0) {
+    problems.push(
+      'under `## Changes`, add a change: an empty `<!-- pr-changes:change:1 -->` and `<!-- /pr-changes:change:1 -->` pair, each marker alone on its line (the changes tool writes its title, commit and files), then why in bullets under it',
+    );
+  }
+  if (changes.some((l) => SAMPLE_HEADING.test(l)) || SAMPLE_WHY.test(changes.join('\n'))) {
+    problems.push(
+      'replace the template\'s sample change (its "Why this change." line, or a heading `### 1. The first change, as a goal`) with your own',
+    );
+  }
+  return problems;
+}
+
+/** The visible thread and session lines a public description mustn't hold. */
+function attributionProblems(body: string | null | undefined): string[] {
+  const problems: string[] = [];
+  // Threads and sessions stay out of public descriptions (only the hidden
+  // attribution comment stays), so these lines fail.
+  (body ?? '').split('\n').forEach((text) => {
+    if (/^\s*_?Requested by\b/.test(text)) {
+      problems.push(
+        'remove the visible "Requested by … · project thread" line (keep only the hidden attribution comment)',
+      );
+    }
+    if (/https?:\/\/claude\.ai\/code\/(?:session_|project\/|[^\s)]*[?&]thread=)/.test(text)) {
+      problems.push('remove the claude.ai session or project-thread link (keep only the hidden attribution comment)');
+    }
+  });
+  return problems;
+}
+
+/** Headings missing, repeated or out of the template's order. */
+function orderProblems(found: { at: number }[]): string[] {
+  const problems: string[] = [];
+  HEADINGS.forEach((names, at) => {
+    const n = found.filter((f) => f.at === at).length;
+    const wanted = names.map((name) => `\`## ${name}\``).join(' or ');
+    if (n === 0 && !OPTIONAL.includes(must(names[0]))) problems.push(`add the heading ${wanted}`);
+    if (n > 1) problems.push(`keep one ${wanted} heading, not ${n}`);
+  });
+  // Text after Revisions is fine: visual review's fingerprint goes at the end.
+  if (found.some((f, i) => i > 0 && f.at < must(found[i - 1]).at)) {
+    problems.push("put the headings in the template's order: Goal, Plan, Changes, Checklist, Revisions");
+  }
+  return problems;
+}
+
+/** What is wrong with Revisions' current row, for the PR's head. */
+function currentRowProblems(body: string | null | undefined, head: string): string[] {
+  const current = currentRevision(withoutFences(body));
+  if (current && !current.head.toLowerCase().includes(head.slice(0, 7).toLowerCase())) {
+    return [
+      `update Revisions: its current row names another commit than this PR's head, \`${head.slice(0, 7)}\` (add a row for the head, or fix the row)`,
+    ];
+  }
+  if (!current?.rows) return [];
+  // Only a `<details>` revision naming the head: a stale one is the problem above.
+  const problems = revisionRowProblems(current.rows, head);
+  if (current.rows.length > 0 && !current.framed) {
+    problems.push(
+      `put the header \`| What changed | Why |\` and the rule \`| --- | --- |\` above the rows of Revisions' current revision, \`${head.slice(0, 7)}\`: without them GitHub shows the rows as plain text, not a table`,
+    );
+  }
+  return problems;
+}
+
 /**
  * What is wrong with a description, each as a sentence that says how to fix it.
  *
@@ -683,29 +744,8 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
     const name = headingText(text, 2);
     if (name !== null && place(name) !== -1) found.push({ at: place(name), line, name });
   });
-  const problems: string[] = [];
-  // Threads and sessions stay out of public descriptions (only the hidden
-  // attribution comment stays), so these lines fail.
-  (body ?? '').split('\n').forEach((text) => {
-    if (/^\s*_?Requested by\b/.test(text)) {
-      problems.push(
-        'remove the visible "Requested by … · project thread" line (keep only the hidden attribution comment)',
-      );
-    }
-    if (/https?:\/\/claude\.ai\/code\/(?:session_|project\/|[^\s)]*[?&]thread=)/.test(text)) {
-      problems.push('remove the claude.ai session or project-thread link (keep only the hidden attribution comment)');
-    }
-  });
-  HEADINGS.forEach((names, at) => {
-    const n = found.filter((f) => f.at === at).length;
-    const wanted = names.map((name) => `\`## ${name}\``).join(' or ');
-    if (n === 0 && !OPTIONAL.includes(must(names[0]))) problems.push(`add the heading ${wanted}`);
-    if (n > 1) problems.push(`keep one ${wanted} heading, not ${n}`);
-  });
-  // Text after Revisions is fine: visual review's fingerprint goes at the end.
-  if (found.some((f, i) => i > 0 && f.at < must(found[i - 1]).at)) {
-    problems.push("put the headings in the template's order: Goal, Plan, Changes, Checklist, Revisions");
-  }
+  const problems: string[] = attributionProblems(body);
+  problems.push(...orderProblems(found));
   /**
    * The lines under a heading, up to the next known one.
    */
@@ -733,65 +773,15 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
   problems.push(...pictureProblems(blocks, found, lines));
   const changesHeading = found.find((f) => f.at === 2);
   if (changesHeading) {
-    const changes = section(2);
-    const kept = section(2, withTools);
-    const headings: { at: number; n: number }[] = [];
-    const pairs: { at: number; n: number }[] = [];
-    kept.forEach((l, i) => {
-      const heading = NUMBERED.exec(l);
-      if (heading) headings.push({ at: i, n: Number(heading[1]) });
-      const slot = /^@@tool:pr-changes:change:([1-9]\d*)@@$/.exec(l);
-      if (slot) pairs.push({ at: i, n: Number(slot[1]) });
-    });
-    // A change starts at its pair, or at an older numbered heading above it matching the pair's
-    // number. A numbered sub-heading in a why (`### 1. Steps`) is no change. Without pairs, headings
-    // are the changes.
-    const starts = pairs.length
-      ? pairs.map(({ at, n }, i) => {
-          const lead = headings.findLast((h) => h.at < at && h.at > (pairs[i - 1]?.at ?? -1) && h.n === n);
-          return { from: lead?.at ?? at, n, led: lead !== undefined };
-        })
-      : headings.map(({ at, n }) => ({ from: at, n, led: true }));
     // `at` and the lines here index alike, from the line after the Changes heading.
-    const base = changesHeading.line + 1;
-    starts.forEach(({ from, n, led }, i) => {
-      const to = starts[i + 1]?.from;
-      const part = kept.slice(from, to);
-      const slots = blocks.filter(
-        (b) => CHANGE_SLOT.test(b.key) && b.at >= base + from && b.at < base + (to ?? kept.length),
-      );
-      const filled = slots.some((b) => b.inner.join('').trim() !== '');
-      if (!filled && !COMMIT.test(part.join('\n'))) {
-        problems.push(
-          slots.length > 0
-            ? `under change ${n}, its \`<!-- pr-changes:change:${n} -->\` pair is empty: the changes tool fills it with the commit and files on the next push, or link the commit yourself`
-            : `under change ${n}, add its commit: the empty marker pair \`<!-- pr-changes:change:${n} -->\` with \`<!-- /pr-changes:change:${n} -->\` (the changes tool fills it), or a link to the commit`,
-        );
-      }
-      // The tool writes the title; the why is the author's, under the pair.
-      if (!led && !part.some((l) => l.trim() !== '' && !l.startsWith('@@tool:'))) {
-        problems.push(
-          `under change ${n}, write why: bullets (or numbered steps) under its \`<!-- pr-changes:change:${n} -->\` pair, since the changes tool writes only the title, the commit and the files`,
-        );
-      }
-    });
-    // With no heading numbers, the pair's number is the change's identity:
-    // the Nth commit goes in pair N.
-    if (starts.every((st) => !st.led) && pairs.some((pr, i) => pr.n !== i + 1)) {
-      problems.push(
-        `number the change pairs 1, 2, 3… in the order they appear (they are ${pairs.map((pr) => pr.n).join(', ')}): the changes tool puts the Nth commit in the pair numbered N`,
-      );
-    }
-    if (starts.length === 0) {
-      problems.push(
-        'under `## Changes`, add a change: an empty `<!-- pr-changes:change:1 -->` and `<!-- /pr-changes:change:1 -->` pair, each marker alone on its line (the changes tool writes its title, commit and files), then why in bullets under it',
-      );
-    }
-    if (changes.some((l) => SAMPLE_HEADING.test(l)) || SAMPLE_WHY.test(changes.join('\n'))) {
-      problems.push(
-        'replace the template\'s sample change (its "Why this change." line, or a heading `### 1. The first change, as a goal`) with your own',
-      );
-    }
+    problems.push(
+      ...changeProblems({
+        changes: section(2),
+        kept: section(2, withTools),
+        blocks,
+        base: changesHeading.line + 1,
+      }),
+    );
   }
   const plan = section(1).join('\n');
   if (found.find((f) => f.at === 1)?.name === 'Plan') problems.push(...planTableProblems(plan));
@@ -800,20 +790,7 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
       "fill in or delete the plan table's template row, or delete the Plan section for a PR that isn't a step of a plan",
     );
   }
-  const current = head ? currentRevision(withoutFences(body)) : null;
-  if (head && current && !current.head.toLowerCase().includes(head.slice(0, 7).toLowerCase())) {
-    problems.push(
-      `update Revisions: its current row names another commit than this PR's head, \`${head.slice(0, 7)}\` (add a row for the head, or fix the row)`,
-    );
-  } else if (head && current?.rows) {
-    // Only a `<details>` revision naming the head: a stale one is the problem above.
-    problems.push(...revisionRowProblems(current.rows, head));
-    if (current.rows.length > 0 && !current.framed) {
-      problems.push(
-        `put the header \`| What changed | Why |\` and the rule \`| --- | --- |\` above the rows of Revisions' current revision, \`${head.slice(0, 7)}\`: without them GitHub shows the rows as plain text, not a table`,
-      );
-    }
-  }
+  if (head) problems.push(...currentRowProblems(body, head));
   problems.push(...revisionsProblems(body, event));
   if (BOX.test(lines.join('\n'))) {
     problems.push('delete the "No visible UI change" box: visual review decides whether a screen changed');

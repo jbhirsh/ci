@@ -103,7 +103,7 @@ describe('fitted', () => {
 
 describe('narrow with changed tests', () => {
   it('runs again what a changed test had killed, and keeps the rest', () => {
-    const kept = narrow(baseline, ['src/App.tsx'], '/repo', () => SOURCE, false, card);
+    const kept = narrow(baseline, ['src/App.tsx'], '/repo', { read: () => SOURCE, ignoresStatic: false, retest: card });
     expect(kept.files?.['src/App.tsx'].mutants?.map((m) => m.id)).toEqual(['b']);
   });
 });

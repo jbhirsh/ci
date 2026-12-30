@@ -6,17 +6,8 @@
 // The block is the author's to edit, so it is parsed, never trusted. Pure: texts in, texts out.
 // revisions-run.ts reads and writes GitHub.
 
-import {
-  htmlLeadBold,
-  htmlLeadPlain,
-  htmlLink,
-  leadBold,
-  leadPlain,
-  revisionsPair,
-  TABLE_EMPTY_LINE,
-  TABLE_HEAD_LINE,
-  TABLE_RULE_LINE,
-} from '../pr-template/body.ts';
+import { htmlLeadBold, htmlLeadPlain, htmlLink, leadBold, leadPlain, revisionsPair } from '../pr-template/body.ts';
+import { TABLE_EMPTY_LINE, TABLE_HEAD_LINE, TABLE_RULE_LINE } from '../pr-template/tables.ts';
 import { blocks, escape, ownBlock } from './changes.ts';
 import { must } from '../lib/must.ts';
 
@@ -344,17 +335,8 @@ export function summaryReader(where: string): (label: string) => Summary | null 
   };
 }
 
-/**
- * Reads the content between the block's markers: the tool's `<details>` blocks and earlier PRs'
- * shapes.
- * What the author typed is never destroyed.
- *
- * @param inner
- * @param repo `owner/name`: a head link must point here
- */
-export function parseTable(inner: string, repo: string): Table {
-  // The next write converts older shapes: ci#132's HTML, ci#126's two-column, the four-column. Remove
-  // those readers once no open PR holds one. Numbers count from the oldest.
+/** The patterns a row is read by, for one repo's links. */
+function shapesFor(repo: string) {
   // The repo goes into a pattern, so escape every special character, backslash included.
   const where = repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const link = `\\[\`([0-9a-f]{7})\`\\]\\(https://github\\.com/${where}/commit/([0-9a-f]{40})\\)`;
@@ -372,184 +354,240 @@ export function parseTable(inner: string, repo: string): Table {
     );
   const htmlBold = first(htmlLeadBold(html));
   const htmlPlain = first(htmlLeadPlain(html));
-  const readSummary = summaryReader(where);
-  const rows: Row[] = [];
-  const rest: string[] = [];
-  // What the old HTML table's rows hold, until the lines of a revision are all read.
-  const old: Map<Row, { what: string[]; why: string }> = new Map();
-  let omitted = 0;
-  let capped = 0;
-  // The revision the last row of the old HTML table opened, while the rows after it are its lines.
-  let open: string[] | null = null;
-  /** A line starting `|` read as one revision's row of the two-column or the old four-column shape, or null. */
-  const markdownRow = (line: string): Row | null => {
-    const c = cells(line);
-    // Two-column shape: the head link opens the first cell; all later
-    // cells are the Why (its pipes are author text).
-    const asBold = c.length >= 2 ? bold.exec(must(c[0])) : null;
-    const lead = asBold ?? (c.length >= 2 ? plain.exec(must(c[0])) : null);
-    if (lead && must(lead[2]).startsWith(must(lead[1]))) {
-      // Only a row written bold has its What unbolded: a plain row's What is as typed.
+  return { head, bold, plain, htmlBold, htmlPlain, readSummary: summaryReader(where) };
+}
+
+type Shapes = ReturnType<typeof shapesFor>;
+
+/** A line starting `|` read as one revision's row of the two-column or the old four-column shape, or null. */
+function markdownRow(line: string, { head, bold, plain }: Shapes): Row | null {
+  const c = cells(line);
+  // Two-column shape: the head link opens the first cell; all later
+  // cells are the Why (its pipes are author text).
+  const asBold = c.length >= 2 ? bold.exec(must(c[0])) : null;
+  const lead = asBold ?? (c.length >= 2 ? plain.exec(must(c[0])) : null);
+  if (lead && must(lead[2]).startsWith(must(lead[1]))) {
+    // Only a row written bold has its What unbolded: a plain row's What is as typed.
+    return {
+      rev: 0,
+      current: lead[3] !== undefined,
+      sha: must(lead[2]),
+      typed: [],
+      ...fromOld(markdownLines(lead[4] ?? '', asBold !== null), lineText(c.slice(1).join(' | ')), must(lead[2])),
+    };
+  }
+  if (c.length >= 4) {
+    // The old shape, Rev | Head | What changed | Why, the Why again the rest of the line.
+    c.push(c.splice(3).join(' | '));
+    const rev = REV.exec(must(c[0]));
+    const oldHead = rev ? head.exec(must(c[1])) : null;
+    if (rev && oldHead && must(oldHead[2]).startsWith(must(oldHead[1]))) {
       return {
-        rev: 0,
-        current: lead[3] !== undefined,
-        sha: must(lead[2]),
+        rev: Number(rev[1]),
+        current: rev[2] !== undefined,
+        sha: must(oldHead[2]),
         typed: [],
-        ...fromOld(markdownLines(lead[4] ?? '', asBold !== null), lineText(c.slice(1).join(' | ')), must(lead[2])),
+        ...fromOld(markdownLines(must(c[2]), false), lineText(must(c[3])), must(oldHead[2])),
       };
     }
-    if (c.length >= 4) {
-      // The old shape, Rev | Head | What changed | Why, the Why again the rest of the line.
-      c.push(c.splice(3).join(' | '));
-      const rev = REV.exec(must(c[0]));
-      const oldHead = rev ? head.exec(must(c[1])) : null;
-      if (rev && oldHead && must(oldHead[2]).startsWith(must(oldHead[1]))) {
-        return {
-          rev: Number(rev[1]),
-          current: rev[2] !== undefined,
-          sha: must(oldHead[2]),
-          typed: [],
-          ...fromOld(markdownLines(must(c[2]), false), lineText(must(c[3])), must(oldHead[2])),
-        };
-      }
-    }
-    return null;
-  };
-  const lines = inner.split(/\r?\n/);
-  // What the tool rewrites, so never keeps: the heading, an old table's
-  // header and rule, and an empty row.
-  const isFrame = (line: string) =>
-    line === HEADING || OLD_FRAME_LINE.test(line) || TABLE_RULE_LINE.test(line) || TABLE_EMPTY_LINE.test(line);
-  const keepLine = (line: string) =>
-    rest.push(
-      inert(line.replace(/[\u2028\u2029]/g, ' '))
-        .replace(STRUCTURAL, '&lt;')
-        .replace(/\(current\)/g, '(current\u200b)'),
-    );
-  for (let i = 0; i < lines.length; i++) {
-    const raw = must(lines[i]);
-    const line = raw.trim();
-    if (line === '') continue;
-    if (isFrame(line)) continue;
-    if (FRAME.test(line)) {
-      open = null;
-      continue;
-    }
-    const note = OMITTED.exec(line);
-    if (note) {
-      omitted += Number(note[1]);
-      open = null;
-      continue;
-    }
-    const cap = CAPPED.exec(line);
-    if (cap) {
-      capped += Number(cap[1]);
-      open = null;
-      continue;
-    }
-    const details = /^<details\b[^>]*>(.*)$/i.exec(line);
-    if (details) {
-      open = null;
-      // The block runs to the line that ends with `</details>`, or to the next block, or the end.
-      let end = i;
-      while (
-        end + 1 < lines.length &&
-        !(
-          must(lines[end]).trim().toLowerCase() === '</details>' ||
-          (end === i && /<\/details>\s*$/i.test(must(lines[end])))
-        ) &&
-        !/^\s*<details\b/i.test(must(lines[end + 1]))
-      ) {
-        end++;
-      }
-      const original = lines.slice(i, end + 1);
-      const block = [...original];
-      block[0] = must(details[1]);
-      const at = block.findIndex((l) => l.trim() !== '');
-      const label =
-        at === -1
-          ? ''
-          : must(block[at])
-              .trim()
-              .replace(/<\/details>$/i, '');
-      const s = readSummary(label);
-      if (s) {
-        const row: Row = {
-          rev: 0,
-          current: s.current,
-          sha: s.sha,
-          prev: s.from !== undefined && s.to === s.sha ? s.from : null,
-          note: s.note === undefined ? '' : lineText(s.note),
-          rows: [],
-          typed: [],
-        };
-        for (const l of block.slice(at + 1)) {
-          const t = l.trim().toLowerCase() === '</details>' ? '' : l.trim();
-          if (t === '' || TABLE_HEAD_LINE.test(t) || TABLE_RULE_LINE.test(t) || TABLE_EMPTY_LINE.test(t)) {
-            continue;
-          }
-          (t.startsWith('|') ? row.rows : row.typed).push(
-            t.startsWith('|') ? twoCells(defusedRow(lineText(t))) : defusedRow(lineText(t)),
-          );
-        }
-        rows.push(row);
-      } else {
-        // Not a revision: keep the opener and read on, leaving swallowed lines unchanged.
-        keepLine(line);
-        continue;
-      }
-      i = end;
-      continue;
-    }
-    if (line.startsWith('<tr')) {
-      // Old HTML rows run to `</tr>`, across blank lines, up to next row or tbody/table end.
-      let end = i;
-      let text = raw.trimEnd();
-      while (
-        !text.endsWith('</tr>') &&
-        end + 1 < lines.length &&
-        !/^\s*<(?:tr|\/?tbody|\/table)\b/i.test(must(lines[end + 1]))
-      ) {
-        end++;
-        text += `\n${must(lines[end]).trimEnd()}`;
-      }
-      const h = text.endsWith('</tr>') ? (htmlBold.exec(text) ?? htmlPlain.exec(text)) : null;
-      const more = MORE.exec(text);
-      if (h) {
-        const row: Row = {
-          rev: 0,
-          current: h[3] !== undefined,
-          sha: must(h[1]),
-          prev: null,
-          note: '',
-          rows: [],
-          typed: [],
-        };
-        // Blank lines in a cell were two paragraphs: kept as a break.
-        const why = must(h[4])
-          .trim()
-          .replace(/\r\n?|[\u2028\u2029]/g, '\n')
-          .replace(/\s+/g, (run) => (run.indexOf('\n') === run.lastIndexOf('\n') ? run : '<br><br>'));
-        const entry = { what: [] as string[], why: lineText(why) };
-        old.set(row, entry);
-        rows.push(row);
-        open = entry.what;
-        i = end;
-        continue;
-      }
-      if (more && open) {
-        const what = lineText(must(more[1]));
-        if (what !== '') open.push(what);
-        i = end;
-        continue;
-      }
-    }
-    open = null;
-    const row = line.startsWith('|') ? markdownRow(line) : null;
-    if (row) rows.push(row);
-    else keepLine(line);
   }
-  for (const [row, { what, why }] of old) Object.assign(row, fromOld(what, why, row.sha));
+  return null;
+}
+
+/** What reading the block has gathered so far. */
+type Scan = {
+  lines: string[];
+  shapes: Shapes;
+  rows: Row[];
+  rest: string[];
+  // What the old HTML table's rows hold, until the lines of a revision are all read.
+  old: Map<Row, { what: string[]; why: string }>;
+  omitted: number;
+  capped: number;
+  // The revision the last row of the old HTML table opened, while the rows after it are its lines.
+  open: string[] | null;
+};
+
+/** Whether a line is what the tool rewrites, so never keeps: heading, old header and rule, empty row. */
+const isFrame = (line: string) =>
+  line === HEADING || OLD_FRAME_LINE.test(line) || TABLE_RULE_LINE.test(line) || TABLE_EMPTY_LINE.test(line);
+
+function keepLine(scan: Scan, line: string) {
+  scan.rest.push(
+    inert(line.replace(/[\u2028\u2029]/g, ' '))
+      .replace(STRUCTURAL, '&lt;')
+      .replace(/\(current\)/g, '(current\u200b)'),
+  );
+}
+
+/** Takes a note of rows left out, adding its count; false when the line is none. */
+function takeCount(scan: Scan, line: string): boolean {
+  const note = OMITTED.exec(line);
+  if (note) scan.omitted += Number(note[1]);
+  const cap = note ? null : CAPPED.exec(line);
+  if (cap) scan.capped += Number(cap[1]);
+  return Boolean(note ?? cap);
+}
+
+/** The last line of a `<details>` opening at `i`: its closing line, the next block's, or the end. */
+function detailsEnd(lines: string[], i: number) {
+  let end = i;
+  while (
+    end + 1 < lines.length &&
+    !(
+      must(lines[end]).trim().toLowerCase() === '</details>' ||
+      (end === i && /<\/details>\s*$/i.test(must(lines[end])))
+    ) &&
+    !/^\s*<details\b/i.test(must(lines[end + 1]))
+  ) {
+    end++;
+  }
+  return end;
+}
+
+/** A revision's `<details>` block as its row, or null when it isn't one. `opener` is its first line's rest. */
+function detailsRow(original: string[], opener: string, { readSummary }: Shapes): Row | null {
+  const block = [...original];
+  block[0] = opener;
+  const at = block.findIndex((l) => l.trim() !== '');
+  const label =
+    at === -1
+      ? ''
+      : must(block[at])
+          .trim()
+          .replace(/<\/details>$/i, '');
+  const s = readSummary(label);
+  if (!s) return null;
+  const row: Row = {
+    rev: 0,
+    current: s.current,
+    sha: s.sha,
+    prev: s.from !== undefined && s.to === s.sha ? s.from : null,
+    note: s.note === undefined ? '' : lineText(s.note),
+    rows: [],
+    typed: [],
+  };
+  for (const l of block.slice(at + 1)) takeBlockLine(row, l);
+  return row;
+}
+
+function takeBlockLine(row: Row, l: string) {
+  const t = l.trim().toLowerCase() === '</details>' ? '' : l.trim();
+  if (t === '' || TABLE_HEAD_LINE.test(t) || TABLE_RULE_LINE.test(t) || TABLE_EMPTY_LINE.test(t)) return;
+  if (t.startsWith('|')) row.rows.push(twoCells(defusedRow(lineText(t))));
+  else row.typed.push(defusedRow(lineText(t)));
+}
+
+/** Reads the `<details>` at `i`: the line it ends on, or `i` when it is no revision and is kept. */
+function takeDetails(scan: Scan, i: number, opener: string): number {
+  scan.open = null;
+  const end = detailsEnd(scan.lines, i);
+  const row = detailsRow(scan.lines.slice(i, end + 1), opener, scan.shapes);
+  if (!row) {
+    // Not a revision: keep the opener and read on, leaving swallowed lines unchanged.
+    keepLine(scan, must(scan.lines[i]).trim());
+    return i;
+  }
+  scan.rows.push(row);
+  return end;
+}
+
+/** The old HTML row from line `i`, to its `</tr>`, the next row or the table's end. */
+function htmlRowAt(lines: string[], i: number) {
+  let end = i;
+  let text = must(lines[i]).trimEnd();
+  while (
+    !text.endsWith('</tr>') &&
+    end + 1 < lines.length &&
+    !/^\s*<(?:tr|\/?tbody|\/table)\b/i.test(must(lines[end + 1]))
+  ) {
+    end++;
+    text += `\n${must(lines[end]).trimEnd()}`;
+  }
+  return { text, end };
+}
+
+/** Starts the revision an old table's first row holds. */
+function openOldRow(scan: Scan, h: RegExpExecArray) {
+  const row: Row = {
+    rev: 0,
+    current: h[3] !== undefined,
+    sha: must(h[1]),
+    prev: null,
+    note: '',
+    rows: [],
+    typed: [],
+  };
+  // Blank lines in a cell were two paragraphs: kept as a break.
+  const why = must(h[4])
+    .trim()
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n')
+    .replace(/\s+/g, (run) => (run.indexOf('\n') === run.lastIndexOf('\n') ? run : '<br><br>'));
+  const entry = { what: [] as string[], why: lineText(why) };
+  scan.old.set(row, entry);
+  scan.rows.push(row);
+  scan.open = entry.what;
+}
+
+/** Reads the old table's row at `i`: its last line, or null when it isn't the table's. */
+function takeHtmlRow(scan: Scan, i: number): number | null {
+  const { text, end } = htmlRowAt(scan.lines, i);
+  const { htmlBold, htmlPlain } = scan.shapes;
+  const h = text.endsWith('</tr>') ? (htmlBold.exec(text) ?? htmlPlain.exec(text)) : null;
+  if (h) {
+    openOldRow(scan, h);
+    return end;
+  }
+  const more = MORE.exec(text);
+  if (!more || !scan.open) return null;
+  const what = lineText(must(more[1]));
+  if (what !== '') scan.open.push(what);
+  return end;
+}
+
+/** Reads the line at `i`, and returns the last line it took. */
+function takeLine(scan: Scan, i: number): number {
+  const line = must(scan.lines[i]).trim();
+  if (line === '' || isFrame(line)) return i;
+  if (FRAME.test(line) || takeCount(scan, line)) {
+    scan.open = null;
+    return i;
+  }
+  const details = /^<details\b[^>]*>(.*)$/i.exec(line);
+  if (details) return takeDetails(scan, i, must(details[1]));
+  const end = line.startsWith('<tr') ? takeHtmlRow(scan, i) : null;
+  if (end !== null) return end;
+  scan.open = null;
+  const row = line.startsWith('|') ? markdownRow(line, scan.shapes) : null;
+  if (row) scan.rows.push(row);
+  else keepLine(scan, line);
+  return i;
+}
+
+/**
+ * Reads the content between the block's markers: the tool's `<details>` blocks and earlier PRs'
+ * shapes.
+ * What the author typed is never destroyed.
+ *
+ * @param inner
+ * @param repo `owner/name`: a head link must point here
+ */
+export function parseTable(inner: string, repo: string): Table {
+  // The next write converts older shapes: ci#132's HTML, ci#126's two-column, the four-column. Remove
+  // those readers once no open PR holds one. Numbers count from the oldest.
+  const scan: Scan = {
+    lines: inner.split(/\r?\n/),
+    shapes: shapesFor(repo),
+    rows: [],
+    rest: [],
+    old: new Map(),
+    omitted: 0,
+    capped: 0,
+    open: null,
+  };
+  for (let i = 0; i < scan.lines.length; i++) i = takeLine(scan, i);
+  const { rows, rest, omitted, capped } = scan;
+  for (const [row, { what, why }] of scan.old) Object.assign(row, fromOld(what, why, row.sha));
   // New shapes number no rows: place from the oldest, keeping row 1 when
   // a note says some were left out.
   const gap = omitted + capped;

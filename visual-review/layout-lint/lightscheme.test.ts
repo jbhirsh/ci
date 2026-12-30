@@ -11,8 +11,8 @@ import { lintState } from './state.ts';
 /** The scheme a capture asked for, by each page it opened: the capture throws once asked, so nothing is measured. */
 async function schemesAsked(scheme?: 'light') {
   const seen: unknown[] = [];
-  const stopping = (async (...args: unknown[]) => {
-    seen.push(args[10]);
+  const stopping = (async (_url: string, _steps: unknown, options: { scheme?: string } = {}) => {
+    seen.push(options.scheme ?? 'dark');
     throw new Error('stop');
   }) as unknown as typeof capture;
   await expect(
@@ -34,7 +34,7 @@ async function schemesAsked(scheme?: 'light') {
 describe('a state in the light theme', () => {
   it('opens the build, the mock and main light, and a state with none dark', async () => {
     expect(await schemesAsked('light')).toEqual(['light', 'light', 'light']);
-    expect(await schemesAsked()).toEqual([undefined, undefined, undefined]);
+    expect(await schemesAsked()).toEqual(['dark', 'dark', 'dark']);
   });
 
   it('opens the browser page with the scheme the state names', async () => {
@@ -46,19 +46,33 @@ describe('a state in the light theme', () => {
         throw new Error('stop');
       },
     };
-    await expect(grab('http://x/', [], 40, 40, async () => browser)).rejects.toThrow('stop');
+    await expect(grab('http://x/', [], { width: 40, height: 40, open: async () => browser })).rejects.toThrow('stop');
     await expect(
-      grab('http://x/', [], 40, 40, async () => browser, undefined, false, undefined, false, undefined, 'light'),
+      grab('http://x/', [], {
+        width: 40,
+        height: 40,
+        open: async () => browser,
+        band: false,
+        keep: false,
+        scheme: 'light',
+      }),
     ).rejects.toThrow('stop');
     expect(asked).toEqual(['dark', 'light']);
   });
 
   it('reads a light state under a key of its own, and a dark one under the old key', () => {
     const dark = inventoryKey('a', [], 402, 874);
-    expect(inventoryKey('a', [], 402, 874, false, 'dark')).toBe(dark);
-    expect(inventoryKey('a', [], 402, 874, false, 'light')).not.toBe(dark);
+    expect(inventoryKey('a', [], 402, 874, { lenient: false, scheme: 'dark' })).toBe(dark);
+    expect(inventoryKey('a', [], 402, 874, { lenient: false, scheme: 'light' })).not.toBe(dark);
     expect(JSON.parse(dark)).toHaveLength(5);
-    expect(JSON.parse(inventoryKey('a', [], 402, 874, false, 'light'))).toEqual(['a', [], 402, 874, false, 'light']);
+    expect(JSON.parse(inventoryKey('a', [], 402, 874, { lenient: false, scheme: 'light' }))).toEqual([
+      'a',
+      [],
+      402,
+      874,
+      false,
+      'light',
+    ]);
   });
 
   it('takes dark or light in a manifest and refuses anything else', () => {

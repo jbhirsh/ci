@@ -32,7 +32,7 @@ export function sharedOpen(): () => Promise<Browser> {
   // The first capture starts the ink thread. The first shadow, round corner and icon make WebKit
   // compile what draws them. No test waits for either.
   beforeAll(async () => {
-    if (existsSync(webkit.executablePath())) await capture(READY, [], 402, 300, open, undefined, true);
+    if (existsSync(webkit.executablePath())) await capture(READY, [], { width: 402, height: 300, open, band: true });
   });
   return open;
 }
@@ -143,21 +143,18 @@ export function sharedCapture({ axeInWindow = false } = {}): (
     url,
     { steps = [], width = 402, height = 874, axe = false, scope, condition, ink = false, fits = false } = {},
   ) => {
-    const got = await capture(
-      url,
-      steps,
+    const got = await capture(url, steps, {
       width,
       height,
       open,
       scope,
-      true,
-      undefined,
-      false,
+      band: true,
+      keep: false,
       condition,
-      'dark',
+      scheme: 'dark',
       axe,
-      ink,
-    );
+      picture: ink,
+    });
     if (!ink) got.screen.items = got.screen.items.map(withoutInk);
     if (fits && (got.pageHeight ?? 0) > height)
       throw new Error(`the page is ${got.pageHeight}px tall, more than the ${height}px screen this test gives it`);

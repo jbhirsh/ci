@@ -70,6 +70,26 @@ function positive(flag: string, value: unknown, fallback: number | undefined) {
   return n;
 }
 
+/** Where to publish, if given: a folder name and a repository. */
+function checkWhere(dir: string | undefined, repo: string | undefined) {
+  if (dir !== undefined && (!/^[\w.-]+$/.test(dir) || /^\.+$/.test(dir))) {
+    throw new Error(`--dir is one folder name (letters, digits, . _ -), not ${dir}`);
+  }
+  if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('--repo must be owner/name');
+}
+
+/** Which sides to record, refusing flags that need both with only one. */
+function sides(values: Record<string, unknown>) {
+  const afterOnly = values['after-only'] === true;
+  const sideBySide = values['side-by-side'] === true;
+  if (afterOnly && sideBySide) throw new Error('--side-by-side needs a before: drop --after-only');
+  const beforeMayFail = values['before-may-fail'] === true;
+  if (beforeMayFail && (afterOnly || sideBySide)) {
+    throw new Error('--before-may-fail is for a separate before and after: drop the other');
+  }
+  return { afterOnly, sideBySide, beforeMayFail };
+}
+
 /**
  * Reads the command line (after node and the script). Throws, with the
  * usage, on anything it can't use. `appOptions` are the setup module's; one
@@ -100,18 +120,9 @@ export function parseOptions(
   };
   if (positionals.length !== 1) throw new Error(`one scenario, please\n${USAGE}`);
   const dir = str('dir');
-  if (dir !== undefined && (!/^[\w.-]+$/.test(dir) || /^\.+$/.test(dir))) {
-    throw new Error(`--dir is one folder name (letters, digits, . _ -), not ${dir}`);
-  }
   const repo = str('repo');
-  if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('--repo must be owner/name');
-  const afterOnly = values['after-only'] === true;
-  const sideBySide = values['side-by-side'] === true;
-  if (afterOnly && sideBySide) throw new Error('--side-by-side needs a before: drop --after-only');
-  const beforeMayFail = values['before-may-fail'] === true;
-  if (beforeMayFail && (afterOnly || sideBySide)) {
-    throw new Error('--before-may-fail is for a separate before and after: drop the other');
-  }
+  checkWhere(dir, repo);
+  const { afterOnly, sideBySide, beforeMayFail } = sides(values);
   if (values['no-push'] === true && dir === undefined) {
     throw new Error('--no-push is for publishing: give --dir too');
   }

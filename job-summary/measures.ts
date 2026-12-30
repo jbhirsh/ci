@@ -191,8 +191,18 @@ function placed(rows: Summary[]): Map<string, Part> {
   const total = rows.find((r) => r.phase === TOTAL);
   const end =
     browser?.responseStartMs === undefined ? undefined : browser.responseStartMs - (browser.requestStartMs ?? 0);
-  // Inside the server, from its start: at their own start, or one after
-  // another in header order.
+  const inside = offsetsInServer(rows);
+  const span =
+    total?.ms ??
+    Math.max(0, ...rows.flatMap((r) => (inside.has(r.phase) ? [(inside.get(r.phase) ?? 0) + drawnMs(r)] : [])));
+  const loaded = rows.find((r) => r.phase === LOADED);
+  // No browser row: the server follows loading the code, from 0. No response start: it stays at 0.
+  const server = end !== undefined ? Math.max(0, end - span) : browser === undefined ? (loaded?.ms ?? 0) : 0;
+  return new Map(rows.map((r) => [r.phase, { ...r, at: startOf(r, server, inside) }]));
+}
+
+/** Each server phase's start from the server's: its own, or one after another in header order. */
+function offsetsInServer(rows: Summary[]): Map<string, number> {
   const inside = new Map<string, number>();
   let next = 0;
   for (const r of rows) {
@@ -201,25 +211,15 @@ function placed(rows: Summary[]): Map<string, Part> {
     inside.set(r.phase, at);
     next = at + drawnMs(r);
   }
-  const span =
-    total?.ms ??
-    Math.max(0, ...rows.flatMap((r) => (inside.has(r.phase) ? [(inside.get(r.phase) ?? 0) + drawnMs(r)] : [])));
-  const loaded = rows.find((r) => r.phase === LOADED);
-  // No browser row: the server follows loading the code, from 0. No response start: it stays at 0.
-  const server = end !== undefined ? Math.max(0, end - span) : browser === undefined ? (loaded?.ms ?? 0) : 0;
-  const out = new Map<string, Part>();
-  for (const r of rows) {
-    const at =
-      r.phase === BROWSER
-        ? 0
-        : r.phase === TOTAL
-          ? server
-          : r.phase === LOADED
-            ? Math.max(0, server - r.ms)
-            : server + (inside.get(r.phase) ?? 0);
-    out.set(r.phase, { ...r, at });
-  }
-  return out;
+  return inside;
+}
+
+/** Where one row starts on the timeline, with the server at `server`. */
+function startOf(r: Summary, server: number, inside: Map<string, number>): number {
+  if (r.phase === BROWSER) return 0;
+  if (r.phase === TOTAL) return server;
+  if (r.phase === LOADED) return Math.max(0, server - r.ms);
+  return server + (inside.get(r.phase) ?? 0);
 }
 
 /**

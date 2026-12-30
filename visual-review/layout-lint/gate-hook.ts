@@ -76,17 +76,23 @@ export function verdict(input: string): Verdict {
     );
   const target = publishedPage(event.tool_name, event.tool_input ?? undefined);
   if (target === null) return { code: 0, message: '' };
-  if (typeof target !== 'string') {
-    // `publish_version` sends the html itself, with no folder for the gate to be read from
-    const marked = MARKER.exec(target.content);
-    if (!marked) return unmarked(hashOf(target.content));
-    return block(
-      must(marked[1]),
-      'a review page sent as text, so its gate cannot be read',
-      "publish it with `publish_files`, naming the page folder's index.html, so the gate beside it can be checked",
-    );
-  }
-  const file = target;
+  if (typeof target !== 'string') return sentAsText(target.content);
+  return fileVerdict(target);
+}
+
+/** `publish_version` sends the html itself, with no folder for the gate to be read from. */
+function sentAsText(content: string): Verdict {
+  const marked = MARKER.exec(content);
+  if (!marked) return unmarked(hashOf(content));
+  return block(
+    must(marked[1]),
+    'a review page sent as text, so its gate cannot be read',
+    "publish it with `publish_files`, naming the page folder's index.html, so the gate beside it can be checked",
+  );
+}
+
+/** A page published from a file, judged by the gate beside it. */
+function fileVerdict(file: string): Verdict {
   if (!/\.html?$/i.test(file) || !existsSync(file)) return { code: 0, message: '' };
   const dir = path.dirname(file);
   let page: string | undefined;
@@ -96,18 +102,29 @@ export function verdict(input: string): Verdict {
     return { code: 0, message: '' };
   }
   const gate = readGate(dir);
-  // An unmarked page beside a gate or lint results is hand-made: back to the generator.
-  if (!page) {
-    // a page that was linted clean, unchanged, is let through even beside a review page's results
-    if (stampOf(pageStampOf(file))?.clean) return unmarked(pageStampOf(file));
-    const results = existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('-lint.json'));
-    if (!gate && !results) return unmarked(pageStampOf(file));
-    return block(
-      '',
-      'a review page not made by the generator',
-      'make it with `node <ci clone>/visual-review/layout-lint/cli.ts page <dir>`: it checks the gate and marks the page',
-    );
-  }
+  if (!page) return handMade(file, dir, gate);
+  return gated(file, dir, { page, gate });
+}
+
+/** An unmarked page beside a gate or lint results is hand-made: back to the generator. */
+function handMade(file: string, dir: string, gate: ReturnType<typeof readGate>): Verdict {
+  // a page that was linted clean, unchanged, is let through even beside a review page's results
+  if (stampOf(pageStampOf(file))?.clean) return unmarked(pageStampOf(file));
+  const results = existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('-lint.json'));
+  if (!gate && !results) return unmarked(pageStampOf(file));
+  return block(
+    '',
+    'a review page not made by the generator',
+    'make it with `node <ci clone>/visual-review/layout-lint/cli.ts page <dir>`: it checks the gate and marks the page',
+  );
+}
+
+/** A generator's page is let out once for each round, and only while its passes are clean. */
+function gated(
+  file: string,
+  dir: string,
+  { page, gate }: { page: string; gate: ReturnType<typeof readGate> },
+): Verdict {
   if (!gate || gate.page !== page)
     return block(page, 'no gate.json beside it names this page', 'run the lint and make the page again');
   const stuck = problems(dir, gate, gate.kind);

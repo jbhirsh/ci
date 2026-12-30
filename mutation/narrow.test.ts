@@ -53,10 +53,10 @@ describe('narrow', () => {
     };
     const scope = ['src/a.ts', 'src/b.ts:1-13'];
     const ids = (out: ReturnType<typeof narrow>, file: string) => out.files?.[file].mutants?.map((m) => m.id);
-    const skips = narrow(swept, scope, '/repo', reads(thirteen), true);
+    const skips = narrow(swept, scope, '/repo', { read: reads(thirteen), ignoresStatic: true });
     expect(ids(skips, 'src/a.ts')).toEqual(['7', '8']);
     expect(ids(skips, 'src/b.ts')).toEqual(['7', '8']);
-    const tests = narrow(swept, scope, '/repo', reads(thirteen));
+    const tests = narrow(swept, scope, '/repo', { read: reads(thirteen) });
     expect(tests.files?.['src/a.ts']).toBe(swept.files['src/a.ts']);
     expect(ids(tests, 'src/b.ts')).toEqual(['5', '6', '7', '8', '9']);
   });
@@ -95,7 +95,7 @@ describe('narrow', () => {
         },
       },
     };
-    const out = narrow(lined, ['src/a.ts:4-5', 'src/a.ts:9-12'], '/repo', reads(thirteen));
+    const out = narrow(lined, ['src/a.ts:4-5', 'src/a.ts:9-12'], '/repo', { read: reads(thirteen) });
     expect(out.files?.['src/a.ts'].mutants?.map((m) => m.id)).toEqual(['first', 'last', 'second-range']);
     expect(out.files?.['src/a.ts'].language).toBe('typescript');
   });
@@ -103,14 +103,18 @@ describe('narrow', () => {
   it('copes with a report that has no files, or a file with no mutants', () => {
     expect(narrow({}, ['src/a.ts'], '/repo').files).toEqual({});
     expect(
-      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts'], '/repo', reads('x'), true).files?.['src/a.ts'].mutants,
+      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts'], '/repo', { read: reads('x'), ignoresStatic: true }).files?.[
+        'src/a.ts'
+      ].mutants,
     ).toEqual([]);
     expect(
-      narrow({ files: { 'src/a.ts': { source: 'x' } } }, ['src/a.ts:1-2'], '/repo', reads('x')).files?.['src/a.ts']
+      narrow({ files: { 'src/a.ts': { source: 'x' } } }, ['src/a.ts:1-2'], '/repo', { read: reads('x') }).files?.[
+        'src/a.ts'
+      ].mutants,
+    ).toEqual([]);
+    expect(
+      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts:1-2'], '/repo', { read: reads('x') }).files?.['src/a.ts']
         .mutants,
-    ).toEqual([]);
-    expect(
-      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts:1-2'], '/repo', reads('x')).files?.['src/a.ts'].mutants,
     ).toEqual([]);
   });
 
@@ -120,7 +124,7 @@ describe('narrow', () => {
     const before = ['a', 'b', '<svg style={{ overflow }}>', 'c'].join('\n');
     const now = ['a', 'b', '/**', ' * why', ' */', '<svg style={{ overflow }}>', 'c'].join('\n');
     const moved = { files: { 'src/Icons.tsx': { source: before, mutants: [at('svg', 3)] } } };
-    const out = narrow(moved, ['src/Icons.tsx:3-5'], '/repo', reads(now));
+    const out = narrow(moved, ['src/Icons.tsx:3-5'], '/repo', { read: reads(now) });
     expect(out.files?.['src/Icons.tsx'].mutants).toEqual([]);
   });
 
@@ -138,19 +142,19 @@ describe('narrow', () => {
       '</Icon>',
     ].join('\n');
     const copied = { files: { 'src/Icons.tsx': { source: before, mutants: [at('svg', 3)] } } };
-    const out = narrow(copied, ['src/Icons.tsx:2-4'], '/repo', reads(now));
+    const out = narrow(copied, ['src/Icons.tsx:2-4'], '/repo', { read: reads(now) });
     expect(out.files?.['src/Icons.tsx'].mutants).toEqual([]);
   });
 
   it('drops a mutant the diff slides down past an insertion that repeats the start', () => {
     const slid = { files: { 'src/a.ts': { source: 'x\ny', mutants: [at('x', 1)] } } };
-    expect(narrow(slid, ['src/a.ts:1-2'], '/repo', reads('x\nx\ny')).files?.['src/a.ts'].mutants).toEqual([]);
+    expect(narrow(slid, ['src/a.ts:1-2'], '/repo', { read: reads('x\nx\ny') }).files?.['src/a.ts'].mutants).toEqual([]);
   });
 
   it('keeps an in-range mutant above the first change, whatever the line endings', () => {
     const before = 'a\r\nb\r\nc';
     const kept = { files: { 'src/a.ts': { source: before, mutants: [at('b', 2), at('c', 3)] } } };
-    const out = narrow(kept, ['src/a.ts:2-3'], '/repo', reads('a\nb\nC'));
+    const out = narrow(kept, ['src/a.ts:2-3'], '/repo', { read: reads('a\nb\nC') });
     expect(out.files?.['src/a.ts'].mutants?.map((m) => m.id)).toEqual(['b']);
   });
 
@@ -159,11 +163,11 @@ describe('narrow', () => {
       files: { 'src/a.ts': { source, mutants: [at('1', 1)] } },
     });
     const read = vi.fn(reads('x'));
-    expect(narrow(one(undefined), ['src/a.ts:1-1'], '/r', read).files?.['src/a.ts'].mutants).toEqual([]);
+    expect(narrow(one(undefined), ['src/a.ts:1-1'], '/r', { read }).files?.['src/a.ts'].mutants).toEqual([]);
     expect(read).not.toHaveBeenCalled();
-    expect(narrow(one(42), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toEqual([]);
-    expect(narrow(one('x'), ['src/a.ts:1-1'], '/r', reads(null)).files?.['src/a.ts'].mutants).toEqual([]);
-    expect(narrow(one('x'), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toHaveLength(1);
+    expect(narrow(one(42), ['src/a.ts:1-1'], '/r', { read: reads('x') }).files?.['src/a.ts'].mutants).toEqual([]);
+    expect(narrow(one('x'), ['src/a.ts:1-1'], '/r', { read: reads(null) }).files?.['src/a.ts'].mutants).toEqual([]);
+    expect(narrow(one('x'), ['src/a.ts:1-1'], '/r', { read: reads('x') }).files?.['src/a.ts'].mutants).toHaveLength(1);
   });
 
   it('keeps no mutant whose location lacks its lines', () => {
@@ -175,7 +179,7 @@ describe('narrow', () => {
         },
       },
     };
-    expect(narrow(partial, ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toEqual([]);
+    expect(narrow(partial, ['src/a.ts:1-1'], '/r', { read: reads('x') }).files?.['src/a.ts'].mutants).toEqual([]);
   });
 
   it('reads the file now from the app checkout by default', () => {
@@ -217,7 +221,7 @@ describe('narrowFile', () => {
     };
     writeFileSync(file, JSON.stringify(lined));
     const log = vi.fn();
-    narrowFile(file, ['src/a.ts:1-3', 'src/b.ts'], cwd, log);
+    narrowFile(file, ['src/a.ts:1-3', 'src/b.ts'], cwd, { log });
     const narrowed = JSON.parse(readFileSync(file, 'utf8')) as {
       files: Record<string, { mutants: { id: string }[] }>;
       testFiles: unknown;
@@ -231,7 +235,7 @@ describe('narrowFile', () => {
   it('leaves a missing file missing', () => {
     const file = path.join(scratch(), 'none.json');
     const log = vi.fn();
-    narrowFile(file, ['a.ts'], '/repo', log);
+    narrowFile(file, ['a.ts'], '/repo', { log });
     expect(existsSync(file)).toBe(false);
     expect(log.mock.calls[0][0]).toMatch(/^No incremental file/);
   });
@@ -240,7 +244,7 @@ describe('narrowFile', () => {
     const file = path.join(scratch(), 'broken.json');
     writeFileSync(file, '{"files": {');
     const log = vi.fn();
-    narrowFile(file, ['a.ts'], '/repo', log);
+    narrowFile(file, ['a.ts'], '/repo', { log });
     expect(existsSync(file)).toBe(false);
     expect(log.mock.calls[0][0]).toMatch(/^Unreadable incremental file/);
   });
@@ -249,7 +253,7 @@ describe('narrowFile', () => {
     const file = path.join(scratch(), 'empty.json');
     writeFileSync(file, '{}');
     const log = vi.fn();
-    narrowFile(file, ['a.ts'], '/repo', log);
+    narrowFile(file, ['a.ts'], '/repo', { log });
     expect(log).toHaveBeenCalledWith("Kept 0 of 0 file(s) from the incremental file for this run's scope.");
   });
 });

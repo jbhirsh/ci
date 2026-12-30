@@ -4,7 +4,7 @@
 // equal to real git's.
 
 import { createHash } from 'node:crypto';
-import type { Git } from './sync.ts';
+import type { Git } from './git.ts';
 
 /** A file as a commit takes it: text or bytes, or with a mode of its own. */
 export type Entry = string | Buffer | { mode: string; content?: string | Buffer };
@@ -194,6 +194,62 @@ export function fakeGitWorld() {
     return found;
   };
 
+  const updateIndex = (here: Repo, flags: string[], words: string[]) => {
+    if (flags.includes('--force-remove')) {
+      here.index.delete(words[0]);
+      return '';
+    }
+    const [mode, sha, path] = words[0].split(',');
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw fail(`error: option 'cacheinfo' expects <mode>,<sha1>,<path>\n`);
+    here.index.set(path, { mode, sha });
+    return '';
+  };
+
+  /** ls-tree of a commit, whole or one path down it. */
+  const lsTree = (here: Repo, rest: string[]) => {
+    const tree = here.tree(here.resolve(rest[0]));
+    if (rest.length === 1) return lines(here.entries(tree).map((e) => `${e.mode} ${e.kind} ${e.sha}\t${e.name}`));
+    let found: { mode: string; kind: Kind; sha: string } | undefined;
+    for (const name of rest[2].split('/')) {
+      const inside = found === undefined ? tree : found.kind === 'tree' ? found.sha : undefined;
+      found = inside === undefined ? undefined : here.entries(inside).find((e) => e.name === name);
+      if (!found) return '';
+    }
+    return `${found?.mode} ${found?.kind} ${found?.sha}\t${rest[2]}\n`;
+  };
+
+  const diff = (here: Repo, flags: string[], words: string[]) => {
+    const [from, to] = words.map((name) => here.resolve(name));
+    return lines(
+      here.changes(from, to).map(([path, a, b]) => {
+        const linked = (file?: File) => file?.mode === '120000';
+        const letter = !a ? 'A' : !b ? 'D' : linked(a) !== linked(b) ? 'T' : 'M';
+        if (flags.includes('--name-status')) return `${letter}\t${path}`;
+        return `:${a?.mode ?? '000000'} ${b?.mode ?? '000000'} ${a?.sha ?? NONE} ${b?.sha ?? NONE} ${letter}\t${path}`;
+      }),
+    );
+  };
+
+  const push = (here: Repo, flags: string[], words: string[]) => {
+    const [url, spec] = words;
+    const there = repo(url);
+    const [sha, ref] = spec.split(':');
+    // A lease covers the ref it names. Any other ref only moves forward.
+    const flag = flags.find((f) => f.startsWith('--force-with-lease='));
+    const [leased, lease] = flag?.slice('--force-with-lease='.length).split(':') ?? [];
+    const old = there.refs.get(ref);
+    const covered = leased === ref;
+    const forward = !old || !sha || here.history(sha).includes(old);
+    if (covered ? (old ?? '') !== lease : !forward) {
+      const why = covered ? 'stale info' : 'non-fast-forward';
+      throw fail(` ! [rejected]        ${sha} -> ${ref} (${why})\n`);
+    }
+    there.take(here);
+    if (sha) there.refs.set(ref, sha);
+    else there.refs.delete(ref);
+    return '';
+  };
+
   /** git in a folder. It throws on a command it doesn't know. */
   const gitIn =
     (cwd: string): Git =>
@@ -232,16 +288,8 @@ export function fakeGitWorld() {
           return '';
         case 'hash-object':
           return `${here.put('blob', Buffer.from(input ?? ''))}\n`;
-        case 'update-index': {
-          if (flags.includes('--force-remove')) {
-            here.index.delete(words[0]);
-            return '';
-          }
-          const [mode, sha, path] = words[0].split(',');
-          if (!/^[0-9a-f]{40}$/.test(sha)) throw fail(`error: option 'cacheinfo' expects <mode>,<sha1>,<path>\n`);
-          here.index.set(path, { mode, sha });
-          return '';
-        }
+        case 'update-index':
+          return updateIndex(here, flags, words);
         case 'write-tree':
           return `${here.writeTree(here.index)}\n`;
         case 'commit-tree': {
@@ -249,19 +297,8 @@ export function fakeGitWorld() {
           const text = message.filter((part) => part !== '-m').join('\n\n');
           return `${here.writeCommit(tree, [parent], `${text}\n`, env)}\n`;
         }
-        case 'ls-tree': {
-          const tree = here.tree(here.resolve(rest[0]));
-          if (rest.length === 1) {
-            return lines(here.entries(tree).map((e) => `${e.mode} ${e.kind} ${e.sha}\t${e.name}`));
-          }
-          let found: { mode: string; kind: Kind; sha: string } | undefined;
-          for (const name of rest[2].split('/')) {
-            const inside = found === undefined ? tree : found.kind === 'tree' ? found.sha : undefined;
-            found = inside === undefined ? undefined : here.entries(inside).find((e) => e.name === name);
-            if (!found) return '';
-          }
-          return `${found?.mode} ${found?.kind} ${found?.sha}\t${rest[2]}\n`;
-        }
+        case 'ls-tree':
+          return lsTree(here, rest);
         case 'update-ref':
           if (flags.includes('-d')) here.refs.delete(words[0]);
           else here.refs.set(words[0], words[1]);
@@ -275,17 +312,8 @@ export function fakeGitWorld() {
           const had = new Set(here.history(from));
           return `${here.history(to).filter((sha) => !had.has(sha)).length}\n`;
         }
-        case 'diff': {
-          const [from, to] = words.map((name) => here.resolve(name));
-          return lines(
-            here.changes(from, to).map(([path, a, b]) => {
-              const linked = (file?: File) => file?.mode === '120000';
-              const letter = !a ? 'A' : !b ? 'D' : linked(a) !== linked(b) ? 'T' : 'M';
-              if (flags.includes('--name-status')) return `${letter}\t${path}`;
-              return `:${a?.mode ?? '000000'} ${b?.mode ?? '000000'} ${a?.sha ?? NONE} ${b?.sha ?? NONE} ${letter}\t${path}`;
-            }),
-          );
-        }
+        case 'diff':
+          return diff(here, flags, words);
         case 'log': {
           const [from, to] = words[0].split('..').map((name) => here.resolve(name));
           const had = new Set(here.history(from));
@@ -297,25 +325,8 @@ export function fakeGitWorld() {
             }),
           );
         }
-        case 'push': {
-          const [url, spec] = words;
-          const there = repo(url);
-          const [sha, ref] = spec.split(':');
-          // A lease covers the ref it names. Any other ref only moves forward.
-          const flag = flags.find((f) => f.startsWith('--force-with-lease='));
-          const [leased, lease] = flag?.slice('--force-with-lease='.length).split(':') ?? [];
-          const old = there.refs.get(ref);
-          const covered = leased === ref;
-          const forward = !old || !sha || here.history(sha).includes(old);
-          if (covered ? (old ?? '') !== lease : !forward) {
-            const why = covered ? 'stale info' : 'non-fast-forward';
-            throw fail(` ! [rejected]        ${sha} -> ${ref} (${why})\n`);
-          }
-          there.take(here);
-          if (sha) there.refs.set(ref, sha);
-          else there.refs.delete(ref);
-          return '';
-        }
+        case 'push':
+          return push(here, flags, words);
         default:
           throw new Error(`the fake git has no ${args.join(' ')}`);
       }

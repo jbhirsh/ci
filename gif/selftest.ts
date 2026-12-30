@@ -52,59 +52,75 @@ export async function selftest(root: string, log: (line: string) => void = conso
     return problems;
   }
   log(`gif: settings parse (source ${settings.source})`);
-  if (settings.source === 'ci-videos') {
-    // Its flows run on the app's CI: only check the watched folder
-    // (pr-gif-attach.yml) holds one.
-    if (settings.scenarios) {
-      if (!existsSync(path.join(root, settings.scenarios))) {
-        problems.push(`gif.scenarios: no folder ${settings.scenarios}`);
-      } else {
-        const flows = scenarioFiles(settings.scenarios, root, 'ci-videos');
-        if (flows.length === 0) problems.push(`gif.scenarios: no flow in ${settings.scenarios}`);
-        else log(`gif: ${flows.length} flow(s) in ${settings.scenarios}`);
-      }
-    }
-    return problems;
-  }
-
+  // A ci-videos app's flows run on its own CI: only the watched folder is checked.
+  if (settings.source === 'ci-videos') return flowProblems(root, settings.scenarios, log);
   if (settings.page) {
     if (statSync(path.join(root, settings.page), { throwIfNoEntry: false })?.isFile())
       log(`gif: page builder ${settings.page} is there`);
     else problems.push(`gif.page: no file ${settings.page}`);
   }
-  if (settings.setup) {
-    try {
-      const module = await loadModule(settings.setup, root);
-      const found = setupProblems(module.default);
-      problems.push(...found.map((p) => `${settings.setup}: ${p}`));
-      if (found.length === 0) log(`gif: setup module ${settings.setup} loads`);
-    } catch (error) {
-      problems.push(`${settings.setup}: ${error instanceof Error ? error.message : String(error)}`);
-    }
+  if (settings.setup) problems.push(...(await setupModuleProblems(root, settings.setup, log)));
+  if (settings.scenarios) problems.push(...(await loadProblems(root, settings.scenarios, log, problems.length === 0)));
+  problems.push(...(await playwrightProblems(root, log)));
+  return problems;
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** A ci-videos app's watched folder (pr-gif-attach.yml) must hold a flow. */
+function flowProblems(root: string, dir: string | undefined, log: (line: string) => void): string[] {
+  if (!dir) return [];
+  if (!existsSync(path.join(root, dir))) return [`gif.scenarios: no folder ${dir}`];
+  const flows = scenarioFiles(dir, root, 'ci-videos');
+  if (flows.length === 0) return [`gif.scenarios: no flow in ${dir}`];
+  log(`gif: ${flows.length} flow(s) in ${dir}`);
+  return [];
+}
+
+async function setupModuleProblems(root: string, file: string, log: (line: string) => void): Promise<string[]> {
+  try {
+    const module = await loadModule(file, root);
+    const found = setupProblems(module.default);
+    if (found.length === 0) log(`gif: setup module ${file} loads`);
+    return found.map((p) => `${file}: ${p}`);
+  } catch (error) {
+    return [`${file}: ${messageOf(error)}`];
   }
-  if (settings.scenarios) {
-    if (!existsSync(path.join(root, settings.scenarios))) {
-      problems.push(`gif.scenarios: no folder ${settings.scenarios}`);
-    } else {
-      let count = 0;
-      for (const file of scenarioFiles(settings.scenarios, root)) {
-        try {
-          const module = await loadModule(file, root);
-          if (!('default' in module)) {
-            log(`gif: ${file} is a helper (no default export)`);
-            continue;
-          }
-          const found = scenarioProblems(module.default);
-          problems.push(...found.map((p) => `${file}: ${p}`));
-          if (found.length === 0) count += 1;
-        } catch (error) {
-          problems.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
-      if (count === 0 && problems.length === 0) problems.push(`gif.scenarios: no scenario in ${settings.scenarios}`);
-      else log(`gif: ${count} scenario(s) in ${settings.scenarios} load`);
+}
+
+/** One scenario file's problems, and whether it is a scenario that loads. */
+async function scenarioFile(root: string, file: string, log: (line: string) => void) {
+  try {
+    const module = await loadModule(file, root);
+    if (!('default' in module)) {
+      log(`gif: ${file} is a helper (no default export)`);
+      return { found: [], loads: false };
     }
+    const found = scenarioProblems(module.default).map((p) => `${file}: ${p}`);
+    return { found, loads: found.length === 0 };
+  } catch (error) {
+    return { found: [`${file}: ${messageOf(error)}`], loads: false };
   }
+}
+
+/** Every scenario must load, and there must be one. `clean`: nothing else has gone wrong yet. */
+async function loadProblems(root: string, dir: string, log: (line: string) => void, clean: boolean): Promise<string[]> {
+  if (!existsSync(path.join(root, dir))) return [`gif.scenarios: no folder ${dir}`];
+  const problems: string[] = [];
+  let count = 0;
+  for (const file of scenarioFiles(dir, root)) {
+    const { found, loads } = await scenarioFile(root, file, log);
+    problems.push(...found);
+    if (loads) count += 1;
+  }
+  if (count === 0 && clean && problems.length === 0) return [`gif.scenarios: no scenario in ${dir}`];
+  log(`gif: ${count} scenario(s) in ${dir} load`);
+  return problems;
+}
+
+/** The app's Playwright must have WebKit and page.screencast. */
+async function playwrightProblems(root: string, log: (line: string) => void): Promise<string[]> {
+  const problems: string[] = [];
   try {
     const { webkit } = await appPlaywright(root);
     const version = playwrightVersion(root);
@@ -120,7 +136,7 @@ export async function selftest(root: string, log: (line: string) => void = conso
       log(`gif: the app's Playwright ${version.join('.')} resolves, with WebKit and page.screencast`);
     }
   } catch (error) {
-    problems.push(`Playwright: ${error instanceof Error ? error.message : String(error)}`);
+    problems.push(`Playwright: ${messageOf(error)}`);
   }
   return problems;
 }

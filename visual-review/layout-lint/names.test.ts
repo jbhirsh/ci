@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { namerOf, shorten } from './names.ts';
-import { failedText, unitsOf } from './page.ts';
+import { unitsOf } from './page-units.ts';
+import { failedText } from './page-failed.ts';
 import type { Row } from './report.ts';
 import type { Item, Screen } from './types.ts';
 

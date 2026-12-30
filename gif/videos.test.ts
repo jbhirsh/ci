@@ -38,6 +38,61 @@ const world = vi.hoisted(() => ({
   gifBytes: 6,
 }));
 
+const ok = (stdout: string | Buffer, stderr = '') => ({
+  status: 0,
+  stdout,
+  stderr,
+});
+
+function answerGh(args: string[]) {
+  const endpoint = args.find((a) => a.startsWith('repos/')) ?? '';
+  if (args.includes('POST')) {
+    if (world.dispatchError && args.includes('return_run_details=true')) {
+      return { status: 1, stdout: '', stderr: world.dispatchError };
+    }
+    return ok(args.includes('return_run_details=true') ? JSON.stringify({ workflow_run_id: 12 }) : '\n');
+  }
+  if (world.notFound[endpoint] > 0) {
+    world.notFound[endpoint] -= 1;
+    return { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' };
+  }
+  const zip = /actions\/artifacts\/(\d+)\/zip$/.exec(endpoint);
+  if (zip) return ok(Buffer.from(`zip ${zip[1]}`));
+  const key = Object.keys(world.api).find((k) => endpoint.startsWith(k));
+  if (!key) return { status: 1, stdout: '', stderr: `no answer for ${endpoint}` };
+  const value = world.api[key];
+  const next = Array.isArray(value) && value.length > 1 ? value.shift() : Array.isArray(value) ? value[0] : value;
+  return ok(JSON.stringify(next));
+}
+
+function answerUnzip(args: string[]) {
+  const into = args[args.indexOf('-d') + 1];
+  for (const name of world.videos[path.basename(into).split('-')[0]] ?? []) {
+    const file = path.join(into, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, 'video ');
+  }
+  return ok('');
+}
+
+function answerFfmpeg(args: string[]) {
+  if (args.includes('-filters')) return ok(world.drawtext ? ' T.C drawtext  V->V\n' : '');
+  if (args.some((a) => a.includes('showinfo'))) {
+    return ok(
+      '',
+      [
+        '[Parsed_showinfo_1 @ 0] n:0 pts:0 pts_time:0',
+        '[Parsed_showinfo_1 @ 0] n:1 pts:1 pts_time:2',
+        '[Parsed_showinfo_1 @ 0] n:2 pts:2 pts_time:4',
+      ].join('\n'),
+    );
+  }
+  const out = args.at(-1) ?? '';
+  if ([...world.failing].some((f) => out.endsWith(f))) return { status: 1, stdout: '', stderr: 'broken' };
+  writeFileSync(out, world.gifBytes === 6 ? 'GIF89a' : Buffer.alloc(world.gifBytes));
+  return ok('');
+}
+
 function answer(
   cmd: string,
   args: string[],
@@ -47,63 +102,15 @@ function answer(
   world.opts.push(opts);
   const custom = world.custom?.(cmd, args);
   if (custom) return custom;
-  const ok = (stdout: string | Buffer, stderr = '') => ({
-    status: 0,
-    stdout,
-    stderr,
-  });
   if (cmd === 'git') return ok('https://github.com/jbhirsh/sift.git\n');
-  if (cmd === 'gh') {
-    const endpoint = args.find((a) => a.startsWith('repos/')) ?? '';
-    if (args.includes('POST')) {
-      if (world.dispatchError && args.includes('return_run_details=true')) {
-        return { status: 1, stdout: '', stderr: world.dispatchError };
-      }
-      return ok(args.includes('return_run_details=true') ? JSON.stringify({ workflow_run_id: 12 }) : '\n');
-    }
-    if (world.notFound[endpoint] > 0) {
-      world.notFound[endpoint] -= 1;
-      return { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' };
-    }
-    const zip = /actions\/artifacts\/(\d+)\/zip$/.exec(endpoint);
-    if (zip) return ok(Buffer.from(`zip ${zip[1]}`));
-    const key = Object.keys(world.api).find((k) => endpoint.startsWith(k));
-    if (!key) return { status: 1, stdout: '', stderr: `no answer for ${endpoint}` };
-    const value = world.api[key];
-    const next = Array.isArray(value) && value.length > 1 ? value.shift() : Array.isArray(value) ? value[0] : value;
-    return ok(JSON.stringify(next));
-  }
-  if (cmd === 'unzip') {
-    const into = args[args.indexOf('-d') + 1];
-    for (const name of world.videos[path.basename(into).split('-')[0]] ?? []) {
-      const file = path.join(into, name);
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, 'video ');
-    }
-    return ok('');
-  }
+  if (cmd === 'gh') return answerGh(args);
+  if (cmd === 'unzip') return answerUnzip(args);
   if (cmd === 'ffprobe') {
     if (args.includes('stream=width,height')) return ok('60,60\n');
     if (args.includes('frame=pts_time')) return ok(world.frames.map((_, i) => `${i},`).join('\n'));
     return ok('10\n');
   }
-  if (cmd === 'ffmpeg') {
-    if (args.includes('-filters')) return ok(world.drawtext ? ' T.C drawtext  V->V\n' : '');
-    if (args.some((a) => a.includes('showinfo'))) {
-      return ok(
-        '',
-        [
-          '[Parsed_showinfo_1 @ 0] n:0 pts:0 pts_time:0',
-          '[Parsed_showinfo_1 @ 0] n:1 pts:1 pts_time:2',
-          '[Parsed_showinfo_1 @ 0] n:2 pts:2 pts_time:4',
-        ].join('\n'),
-      );
-    }
-    const out = args.at(-1) ?? '';
-    if ([...world.failing].some((f) => out.endsWith(f))) return { status: 1, stdout: '', stderr: 'broken' };
-    writeFileSync(out, world.gifBytes === 6 ? 'GIF89a' : Buffer.alloc(world.gifBytes));
-    return ok('');
-  }
+  if (cmd === 'ffmpeg') return answerFfmpeg(args);
   if (cmd === 'curl') return ok(world.curl);
   return { status: 127, stdout: '', stderr: `no ${cmd}` };
 }

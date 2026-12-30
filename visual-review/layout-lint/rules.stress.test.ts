@@ -63,10 +63,8 @@ describe('findingsOf with stressed screens', () => {
   const build = screen([]);
   it('adds what each condition broke, and nothing when no condition was measured', () => {
     const stress = [{ condition: 'text at 200%' as const, build: screen([clipped('t')]) }];
-    expect(findingsOf(build, undefined, undefined, false, undefined, stress).map((f) => f.rule)).toContain('stress');
-    expect(findingsOf(build, undefined, undefined, false, undefined, undefined).map((f) => f.rule)).not.toContain(
-      'stress',
-    );
-    expect(findingsOf(build, undefined, undefined, false, undefined, []).map((f) => f.rule)).not.toContain('stress');
+    expect(findingsOf(build, { drift: false, stress }).map((f) => f.rule)).toContain('stress');
+    expect(findingsOf(build, { drift: false }).map((f) => f.rule)).not.toContain('stress');
+    expect(findingsOf(build, { drift: false, stress: [] }).map((f) => f.rule)).not.toContain('stress');
   });
 });

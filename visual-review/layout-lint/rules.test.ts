@@ -247,7 +247,7 @@ describe('ratio and lint', () => {
     expect(findingsOf(screen([row, off]))[0].severity).toBe('fix');
     const marked = { ...off, ok: [{ rule: 'centred' as const, reason: 'optical' }] };
     expect(findingsOf(screen([row, marked]))[0].severity).toBe('deliberate');
-    expect(findingsOf(screen([row]), screen([row])).length).toBe(0);
+    expect(findingsOf(screen([row]), { mock: screen([row]) }).length).toBe(0);
   });
 
   it('runs every build rule', () => {

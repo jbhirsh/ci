@@ -12,7 +12,7 @@ describe('runLimited', () => {
 
   it('fails a run past its limit and says so', () => {
     let stuck = 0;
-    expect(runLimited('/bin/sh', ['-c', 'exec sleep 30'], process.env, 50, () => stuck++)).toBe(1);
+    expect(runLimited('/bin/sh', ['-c', 'exec sleep 30'], process.env, 50, { stuck: () => stuck++ })).toBe(1);
     expect(stuck).toBe(1);
   });
 
@@ -26,7 +26,7 @@ describe('runLimited', () => {
       asked = options;
       return { pid: run.pid, status: null, error: Object.assign(new Error(), { code: 'ETIMEDOUT' }) };
     }) as unknown as typeof spawnSync;
-    runLimited('cli', [], {}, 50, () => {}, timedOut);
+    runLimited('cli', [], {}, 50, { stuck: () => {}, spawn: timedOut });
     // closes only once the sleep, which holds the pipe too, has died
     await once(run, 'close');
     expect(asked).toMatchObject({ timeout: 50, killSignal: 'SIGKILL', detached: true });
@@ -34,7 +34,7 @@ describe('runLimited', () => {
 
   it('passes on the exit code of a run that ends by itself, saying nothing', () => {
     let stuck = 0;
-    expect(runLimited('/bin/sh', ['-c', 'exit 3'], process.env, undefined, () => stuck++)).toBe(3);
+    expect(runLimited('/bin/sh', ['-c', 'exit 3'], process.env, undefined, { stuck: () => stuck++ })).toBe(3);
     expect(stuck).toBe(0);
   });
 });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { areaDiffers, failedText, failHtml, listNames, nested, pageHtml, softer, unitsOf } from './page.ts';
-import type { PageState, Unit } from './page.ts';
+import { areaDiffers, failHtml, pageHtml, softer } from './page.ts';
+import { listNames, nested, unitsOf } from './page-units.ts';
+import { failedText } from './page-failed.ts';
+import type { PageState } from './page.ts';
+import type { Unit } from './page-units.ts';
 import type { Row } from './report.ts';
 import type { Check } from './rules.ts';
 import type { Json } from '../../lib/test-json.ts';

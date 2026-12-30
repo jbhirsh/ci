@@ -109,33 +109,35 @@ function outline(api: typeof ts, file: string, text: string, find: (to: string) 
   const bare = (what: string): Piece => ({ text: what, uses: [], loads: [] });
   for (const [environment] of text.matchAll(ENVIRONMENT)) top.runs.push(bare(environment));
 
-  const read = (statement: ts.Statement, scope: Scope) => {
-    if (api.isImportDeclaration(statement)) {
-      const from = target((statement.moduleSpecifier as ts.StringLiteral).text);
-      const clause = statement.importClause;
-      const bindings = clause?.namedBindings;
-      scope.runs.push({ what: clause ? '' : 'only', from });
-      if (clause?.name) scope.names.set(clause.name.text, { what: 'default', from });
-      if (bindings && api.isNamespaceImport(bindings)) scope.names.set(bindings.name.text, { what: '*', from });
-      if (bindings && api.isNamedImports(bindings))
-        for (const { name, propertyName } of bindings.elements)
-          scope.names.set(name.text, { what: (propertyName ?? name).text, from });
-      return;
-    }
+  const readImport = (statement: ts.ImportDeclaration, scope: Scope) => {
+    const from = target((statement.moduleSpecifier as ts.StringLiteral).text);
+    const clause = statement.importClause;
+    const bindings = clause?.namedBindings;
+    scope.runs.push({ what: clause ? '' : 'only', from });
+    if (clause?.name) scope.names.set(clause.name.text, { what: 'default', from });
+    if (bindings && api.isNamespaceImport(bindings)) scope.names.set(bindings.name.text, { what: '*', from });
+    if (bindings && api.isNamedImports(bindings))
+      for (const { name, propertyName } of bindings.elements)
+        scope.names.set(name.text, { what: (propertyName ?? name).text, from });
+  };
+  /** A suite's body read in a scope of its own; false when `statement` is no suite with one. */
+  const readSuite = (statement: ts.Statement, scope: Scope): boolean => {
     const call = api.isExpressionStatement(statement) ? statement.expression : null;
-    if (call && api.isCallExpression(call) && SUITE.test(root(api, call))) {
-      const body = call.arguments.find(
-        (arg): arg is ts.ArrowFunction | ts.FunctionExpression =>
-          api.isArrowFunction(arg) || api.isFunctionExpression(arg),
-      );
-      if (body && api.isBlock(body.body)) {
-        // the head's own names are followed as something the suite runs
-        const others = [call.expression, ...call.arguments.filter((arg) => arg !== body)].map(piece);
-        const inner = { head: body.parameters.map(print).join(), runs: others, names: new Map(), parent: scope };
-        body.body.statements.forEach((each) => read(each, inner));
-        return;
-      }
-    }
+    if (!call || !api.isCallExpression(call) || !SUITE.test(root(api, call))) return false;
+    const body = call.arguments.find(
+      (arg): arg is ts.ArrowFunction | ts.FunctionExpression =>
+        api.isArrowFunction(arg) || api.isFunctionExpression(arg),
+    );
+    if (!body || !api.isBlock(body.body)) return false;
+    // the head's own names are followed as something the suite runs
+    const others = [call.expression, ...call.arguments.filter((arg) => arg !== body)].map(piece);
+    const inner = { head: body.parameters.map(print).join(), runs: others, names: new Map(), parent: scope };
+    body.body.statements.forEach((each) => read(each, inner));
+    return true;
+  };
+  const read = (statement: ts.Statement, scope: Scope) => {
+    if (api.isImportDeclaration(statement)) return readImport(statement, scope);
+    if (readSuite(statement, scope)) return;
     const is = piece(statement);
     if (holdsTests(statement) && !api.isFunctionDeclaration(statement)) return void tests.push({ ...is, scope });
     if (api.isVariableStatement(statement)) {

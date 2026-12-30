@@ -5,7 +5,7 @@ import { foldUnder, syncBoxes } from '../lib/owner-box.ts';
 import { approvalOf } from '../visual-review/status.ts';
 import type { Exception } from './exceptions.ts';
 
-export const LABEL = 'Slow tests approved';
+const LABEL = 'Slow tests approved';
 
 /** Text of a test's name or reason that can't close the fold, open a comment or start code. */
 function plain(text: string) {

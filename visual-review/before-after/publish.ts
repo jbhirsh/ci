@@ -7,7 +7,7 @@ import path from 'node:path';
 import { PAGE_MARK, dayOf, pageLine, noPageLine } from '../table.ts';
 import { pageId } from '../record.ts';
 import { gifGroup, gifKey } from './gifs.ts';
-import type { Handoff, PageRequest } from '../review.ts';
+import type { Handoff, PageRequest } from '../review-types.ts';
 import type { Api } from '../../lib/comment.ts';
 
 /** Uploads one file as a run artifact, giving its id. */

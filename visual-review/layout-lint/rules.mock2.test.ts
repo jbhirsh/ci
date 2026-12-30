@@ -244,56 +244,59 @@ describe('matchesMock: one difference, in words', () => {
 });
 
 describe('matchesMock: place against the piece above', () => {
-  const at = (id: string, key: string, x: number, y: number, w = 100, h = 20, over: Partial<Item> = {}) =>
-    item({ id, key: `k:"${key}"`, label: key, box: { x, y, w, h }, ...over });
+  const at = (
+    id: string,
+    key: string,
+    { x, y, w = 100, h = 20, over = {} }: { x: number; y: number; w?: number; h?: number; over?: Partial<Item> },
+  ) => item({ id, key: `k:"${key}"`, label: key, box: { x, y, w, h }, ...over });
   it('judges the gap to the piece above, as the mock has it, and says which', () => {
-    const mock = scr(at('m1', 'A', 0, 0), at('m2', 'B', 0, 25));
-    const build = scr(at('b1', 'A', 0, 0), at('b2', 'B', 0, 40));
+    const mock = scr(at('m1', 'A', { x: 0, y: 0 }), at('m2', 'B', { x: 0, y: 25 }));
+    const build = scr(at('b1', 'A', { x: 0, y: 0 }), at('b2', 'B', { x: 0, y: 40 }));
     const f = matchesMock(mock, build);
     expect(f).toHaveLength(1);
     expect(f[0].item).toBe('b2');
     expect(f[0].measured).toBe("15px from the mock's place below A (limit 1px)");
     // the whole stack shifted down by 30: only the first moved by itself
     const shifted = matchesMock(
-      scr(at('m1', 'A', 0, 0), at('m2', 'B', 0, 25)),
-      scr(at('b1', 'A', 0, 30), at('b2', 'B', 0, 55)),
+      scr(at('m1', 'A', { x: 0, y: 0 }), at('m2', 'B', { x: 0, y: 25 })),
+      scr(at('b1', 'A', { x: 0, y: 30 }), at('b2', 'B', { x: 0, y: 55 })),
     );
     expect(shifted.map((x) => x.item)).toEqual(['b1']);
   });
   it('takes the nearest piece above that shares columns, in the page the same way, within the 1px', () => {
     const base = (over: Partial<Item>) =>
       matchesMock(
-        scr(at('m1', 'A', 0, 0), at('m2', 'B', 0, 25)),
-        scr(at('b1', 'A', 0, 0), at('b2', 'B', 0, 40, 100, 20, over)),
+        scr(at('m1', 'A', { x: 0, y: 0 }), at('m2', 'B', { x: 0, y: 25 })),
+        scr(at('b1', 'A', { x: 0, y: 0 }), at('b2', 'B', { x: 0, y: 40, w: 100, h: 20, over })),
       );
     expect(base({})[0].measured).toContain('below A');
     // a piece that is above by pinning is not above
     const pinned = matchesMock(
-      scr(at('m1', 'A', 0, 0, 100, 20, { pinned: 'top' }), at('m2', 'B', 0, 25)),
-      scr(at('b1', 'A', 0, 0, 100, 20, { pinned: 'top' }), at('b2', 'B', 0, 40)),
+      scr(at('m1', 'A', { x: 0, y: 0, w: 100, h: 20, over: { pinned: 'top' } }), at('m2', 'B', { x: 0, y: 25 })),
+      scr(at('b1', 'A', { x: 0, y: 0, w: 100, h: 20, over: { pinned: 'top' } }), at('b2', 'B', { x: 0, y: 40 })),
     );
     expect(pinned[0].measured).toBe("15px from the mock's place (limit 1px)");
     // side by side does not count as above
     const beside = matchesMock(
-      scr(at('m1', 'A', 200, 0), at('m2', 'B', 0, 25)),
-      scr(at('b1', 'A', 200, 0), at('b2', 'B', 0, 40)),
+      scr(at('m1', 'A', { x: 200, y: 0 }), at('m2', 'B', { x: 0, y: 25 })),
+      scr(at('b1', 'A', { x: 200, y: 0 }), at('b2', 'B', { x: 0, y: 40 })),
     );
     expect(beside[0].measured).toBe("15px from the mock's place (limit 1px)");
     // the nearest one above wins
     const three = matchesMock(
-      scr(at('m0', 'Z', 0, 0), at('m1', 'A', 0, 25), at('m2', 'B', 0, 50)),
-      scr(at('b0', 'Z', 0, 0), at('b1', 'A', 0, 25), at('b2', 'B', 0, 70)),
+      scr(at('m0', 'Z', { x: 0, y: 0 }), at('m1', 'A', { x: 0, y: 25 }), at('m2', 'B', { x: 0, y: 50 })),
+      scr(at('b0', 'Z', { x: 0, y: 0 }), at('b1', 'A', { x: 0, y: 25 }), at('b2', 'B', { x: 0, y: 70 })),
     );
     expect(three[0].measured).toBe("20px from the mock's place below A (limit 1px)");
     // one that overlaps by 1px still counts as above
     const touching = matchesMock(
-      scr(at('m1', 'A', 0, 0, 100, 26), at('m2', 'B', 0, 25)),
-      scr(at('b1', 'A', 0, 0, 100, 26), at('b2', 'B', 0, 40)),
+      scr(at('m1', 'A', { x: 0, y: 0, w: 100, h: 26 }), at('m2', 'B', { x: 0, y: 25 })),
+      scr(at('b1', 'A', { x: 0, y: 0, w: 100, h: 26 }), at('b2', 'B', { x: 0, y: 40 })),
     );
     expect(touching[0].measured).toContain('below A');
     const overlap = matchesMock(
-      scr(at('m1', 'A', 0, 0, 100, 27), at('m2', 'B', 0, 25)),
-      scr(at('b1', 'A', 0, 0, 100, 27), at('b2', 'B', 0, 40)),
+      scr(at('m1', 'A', { x: 0, y: 0, w: 100, h: 27 }), at('m2', 'B', { x: 0, y: 25 })),
+      scr(at('b1', 'A', { x: 0, y: 0, w: 100, h: 27 }), at('b2', 'B', { x: 0, y: 40 })),
     );
     expect(overlap[0].measured).toBe("15px from the mock's place (limit 1px)");
   });

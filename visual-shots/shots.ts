@@ -258,6 +258,78 @@ function join(root: string, s: Settings, from: string, count: number, env: Recor
   return `${taken} shot(s) from ${count} part(s)`;
 }
 
+/** Copies the shots, their sidecars and the layout record into `out`, with a manifest. */
+function collect(root: string, s: Settings, out: string, env: Record<string, string | undefined>) {
+  const files = shotsUnder(root, s.folders);
+  for (const file of files) copy(path.join(root, file), path.join(out, file));
+  // The coverage check's sidecars and the layout lint's record go beside the shots, paths kept.
+  // A PR's code wrote them, so they are read only as data.
+  for (const file of globSync(SIDECARS, { cwd: root })) copy(path.join(root, file), path.join(out, file));
+  // A run a PR's job started by hand (visual-shots/start) checks out the merge commit, like the
+  // PR's own run. So its shots are a pull request's.
+  const event = env.VISUAL_SHOTS_PR ? 'pull_request' : (env.GITHUB_EVENT_NAME ?? '');
+  const issue = mockupIssue(env.MOCKUP_ISSUE);
+  const patched = env.VISUAL_SHOTS_MOCKUP;
+  if (patched && String(issue) !== patched) {
+    throw new Error(
+      `this job applied a mockup patch for #${patched}, but visual-shots' mockup-issue is ${env.MOCKUP_ISSUE ? `'${env.MOCKUP_ISSUE}'` : 'empty'}: pass it the dispatch's mockup_issue, or visual review would take the mockup's shots for main's`,
+    );
+  }
+  const commits = commitsOf(root, event);
+  // Pictures reused from a PR's earlier run are still built on the main it was.
+  const base = env.VISUAL_SHOTS_BASE || commits.base;
+  const manifest: Manifest = parseManifest({
+    version: 1,
+    ...commits,
+    base,
+    // Main has since moved, so these files aren't the ones that were shot.
+    ...(base === commits.base && {
+      tree: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root, encoding: 'utf8' }).trim(),
+    }),
+    event,
+    mockupIssue: issue,
+    // Reused shots (reuse.ts) are as old as the run that took them.
+    taken: Number(env.VISUAL_SHOTS_TAKEN) || Date.now(),
+  });
+  writeFileSync(path.join(out, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+  if (issue === null) layoutList(root, env.LAYOUT_PASSED_OUT);
+  return `${files.length} shot(s) collected`;
+}
+
+/** Applies a plan's mockup patch to the checkout, on the default branch only. */
+function mockup(root: string, s: Settings, env: Record<string, string | undefined>) {
+  // A mockup's table goes to its issue, and visual-review takes only default-branch dispatches.
+  // Anything else would post nowhere, so it is refused before the build.
+  const issue = mockupIssue(env.MOCKUP_ISSUE);
+  if (issue === null) {
+    throw new Error("mockup_issue is required: the plan's issue, which the table goes on");
+  }
+  const defaultBranch = env.DEFAULT_BRANCH ?? '';
+  if (!defaultBranch || env.GITHUB_REF !== `refs/heads/${defaultBranch}`) {
+    const branch = defaultBranch || 'the default branch';
+    throw new Error(
+      `a mockup runs by hand on ${branch} only (this run is on ${env.GITHUB_REF || 'no ref'}): visual review takes no other branch's mockup, so run it again on ${branch}`,
+    );
+  }
+  const patch = decodePatch(env.MOCKUP_PATCH ?? '');
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'mockup-')), 'mockup.patch');
+  writeFileSync(file, patch);
+  const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  git(['apply', '--check', file]);
+  const problem = patchProblem({
+    files: numstatFiles(git(['apply', '--numstat', '-z', file])),
+    summary: git(['apply', '--summary', file]),
+    s,
+  });
+  if (problem) throw new Error(problem);
+  git(['apply', file]);
+  // For collect, in a later step of the job; run outside Actions (a test), nothing follows.
+  // collect refuses a patched job whose MOCKUP_ISSUE doesn't match: an issueless main hand run
+  // is main's reference.
+  if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VISUAL_SHOTS_MOCKUP=${issue}\n`);
+  return 'mockup patch applied';
+}
+
 /**
  * Run from the app's checkout. mockup reads MOCKUP_PATCH, MOCKUP_ISSUE, DEFAULT_BRANCH and
  * GITHUB_REF from env, never spliced into scripts. collect reads GITHUB_EVENT_NAME, MOCKUP_ISSUE,
@@ -278,73 +350,9 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
   }
   if (command === 'collect') {
     if (!out) throw new Error('usage: shots.ts collect <out dir>');
-    const files = shotsUnder(root, s.folders);
-    for (const file of files) copy(path.join(root, file), path.join(out, file));
-    // The coverage check's sidecars and the layout lint's record go beside the shots, paths kept.
-    // A PR's code wrote them, so they are read only as data.
-    for (const file of globSync(SIDECARS, { cwd: root })) copy(path.join(root, file), path.join(out, file));
-    // A run a PR's job started by hand (visual-shots/start) checks out the merge commit, like the
-    // PR's own run. So its shots are a pull request's.
-    const event = env.VISUAL_SHOTS_PR ? 'pull_request' : (env.GITHUB_EVENT_NAME ?? '');
-    const issue = mockupIssue(env.MOCKUP_ISSUE);
-    const patched = env.VISUAL_SHOTS_MOCKUP;
-    if (patched && String(issue) !== patched) {
-      throw new Error(
-        `this job applied a mockup patch for #${patched}, but visual-shots' mockup-issue is ${env.MOCKUP_ISSUE ? `'${env.MOCKUP_ISSUE}'` : 'empty'}: pass it the dispatch's mockup_issue, or visual review would take the mockup's shots for main's`,
-      );
-    }
-    const commits = commitsOf(root, event);
-    // Pictures reused from a PR's earlier run are still built on the main it was.
-    const base = env.VISUAL_SHOTS_BASE || commits.base;
-    const manifest: Manifest = parseManifest({
-      version: 1,
-      ...commits,
-      base,
-      // Main has since moved, so these files aren't the ones that were shot.
-      ...(base === commits.base && {
-        tree: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root, encoding: 'utf8' }).trim(),
-      }),
-      event,
-      mockupIssue: issue,
-      // Reused shots (reuse.ts) are as old as the run that took them.
-      taken: Number(env.VISUAL_SHOTS_TAKEN) || Date.now(),
-    });
-    writeFileSync(path.join(out, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
-    if (issue === null) layoutList(root, env.LAYOUT_PASSED_OUT);
-    return `${files.length} shot(s) collected`;
+    return collect(root, s, out, env);
   }
-  if (command === 'mockup') {
-    // A mockup's table goes to its issue, and visual-review takes only default-branch dispatches.
-    // Anything else would post nowhere, so it is refused before the build.
-    const issue = mockupIssue(env.MOCKUP_ISSUE);
-    if (issue === null) {
-      throw new Error("mockup_issue is required: the plan's issue, which the table goes on");
-    }
-    const defaultBranch = env.DEFAULT_BRANCH ?? '';
-    if (!defaultBranch || env.GITHUB_REF !== `refs/heads/${defaultBranch}`) {
-      const branch = defaultBranch || 'the default branch';
-      throw new Error(
-        `a mockup runs by hand on ${branch} only (this run is on ${env.GITHUB_REF || 'no ref'}): visual review takes no other branch's mockup, so run it again on ${branch}`,
-      );
-    }
-    const patch = decodePatch(env.MOCKUP_PATCH ?? '');
-    const file = path.join(mkdtempSync(path.join(tmpdir(), 'mockup-')), 'mockup.patch');
-    writeFileSync(file, patch);
-    const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
-    git(['apply', '--check', file]);
-    const problem = patchProblem({
-      files: numstatFiles(git(['apply', '--numstat', '-z', file])),
-      summary: git(['apply', '--summary', file]),
-      s,
-    });
-    if (problem) throw new Error(problem);
-    git(['apply', file]);
-    // For collect, in a later step of the job; run outside Actions (a test), nothing follows.
-    // collect refuses a patched job whose MOCKUP_ISSUE doesn't match: an issueless main hand run
-    // is main's reference.
-    if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VISUAL_SHOTS_MOCKUP=${issue}\n`);
-    return 'mockup patch applied';
-  }
+  if (command === 'mockup') return mockup(root, s, env);
   throw new Error('usage: shots.ts collect <out dir> | part <out dir> <n> | join <parts dir> <count> | mockup');
 }
 

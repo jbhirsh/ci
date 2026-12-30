@@ -45,6 +45,70 @@ export interface GraphQL {
 const empty = (v: unknown): boolean =>
   v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 
+/** The schema, and what the walk through the answers has met so far. */
+type Walk = {
+  gql: GraphQL;
+  schema: ReturnType<GraphQL['buildSchema']>;
+  selected: Set<string>;
+  filled: Set<string>;
+  enums: Set<string>;
+  seen: Set<string>;
+};
+type At = { type: TypeLike; data: unknown; fragments: Map<string, Node> };
+
+/** Records one selected field and its value, and walks into what it holds. */
+function walkField(w: Walk, node: Node, { type, data, fragments }: At): void {
+  const name = must(node.name).value;
+  const def = must(type.getFields?.bind(type))()[name];
+  if (!def) return;
+  const field = `${type.name}.${name}`;
+  const named = w.gql.getNamedType(def.type);
+  const value = (data as Record<string, unknown>)[node.alias?.value ?? name];
+  w.selected.add(field);
+  if (!empty(value)) w.filled.add(field);
+  if (w.gql.isEnumType(named)) {
+    w.enums.add(named.name);
+    for (const v of [value].flat()) if (typeof v === 'string') w.seen.add(`${named.name}.${v}`);
+  }
+  if (!node.selectionSet) return;
+  for (const item of [value].flat()) {
+    if (item && typeof item === 'object') walk(w, node.selectionSet.selections, { type: named, data: item, fragments });
+  }
+}
+
+/** Walks an inline fragment or a spread one over the same answer, on its own type. */
+function walkFragment(w: Walk, node: Node, at: At): void {
+  const frag = node.kind === 'InlineFragment' ? node : at.fragments.get(must(node.name).value);
+  if (!frag) return;
+  const on = frag.typeCondition ? w.schema.getType(frag.typeCondition.name.value) : at.type;
+  if (on) walk(w, must(frag.selectionSet).selections, { ...at, type: on });
+}
+
+/** Walks one selection set over its answer, following fragments. */
+function walk(w: Walk, selections: Node[], at: At): void {
+  for (const node of selections) {
+    if (node.kind === 'Field') {
+      walkField(w, node, at);
+    } else {
+      walkFragment(w, node, at);
+    }
+  }
+}
+
+/** Walks every operation of one answer's document over its data. */
+function walkAnswer(w: Walk, { query, data }: Answer): void {
+  if (!data || typeof data !== 'object') return;
+  const doc = w.gql.parse(query);
+  const fragments = new Map(
+    doc.definitions.filter((d) => d.kind === 'FragmentDefinition').map((d) => [must(d.name).value, d]),
+  );
+  for (const op of doc.definitions) {
+    if (op.kind !== 'OperationDefinition') continue;
+    const root = op.operation === 'mutation' ? w.schema.getMutationType() : w.schema.getQueryType();
+    if (root) walk(w, must(op.selectionSet).selections, { type: root, data, fragments });
+  }
+}
+
 /**
  * What the answers leave unshown, as findings.
  *
@@ -59,53 +123,9 @@ export function fixtureFindings(gql: GraphQL, sdl: string, answers: readonly Ans
   const enums = new Set<string>();
   const seen = new Set<string>();
 
-  const walk = (
-    selections: Node[],
-    type: TypeLike,
-    data: Record<string, unknown>,
-    fragments: Map<string, Node>,
-  ): void => {
-    for (const node of selections) {
-      if (node.kind === 'Field') {
-        const def = must(type.getFields?.bind(type))()[must(node.name).value];
-        const key = node.alias?.value ?? must(node.name).value;
-        if (!def) continue;
-        const field = `${type.name}.${must(node.name).value}`;
-        const named = gql.getNamedType(def.type);
-        const value = data[key];
-        selected.add(field);
-        if (!empty(value)) filled.add(field);
-        if (gql.isEnumType(named)) {
-          enums.add(named.name);
-          for (const v of [value].flat()) if (typeof v === 'string') seen.add(`${named.name}.${v}`);
-        }
-        if (node.selectionSet)
-          for (const item of [value].flat())
-            if (item && typeof item === 'object')
-              walk(node.selectionSet.selections, named, item as Record<string, unknown>, fragments);
-      } else if (node.kind === 'InlineFragment') {
-        const on = node.typeCondition ? schema.getType(node.typeCondition.name.value) : type;
-        if (on) walk(must(node.selectionSet).selections, on, data, fragments);
-      } else {
-        const frag = fragments.get(must(node.name).value);
-        const on = frag && schema.getType(must(frag.typeCondition).name.value);
-        if (frag && on) walk(must(frag.selectionSet).selections, on, data, fragments);
-      }
-    }
-  };
+  const seenBy: Walk = { gql, schema, selected, filled, enums, seen };
 
-  for (const { query, data } of answers) {
-    if (!data || typeof data !== 'object') continue;
-    const doc = gql.parse(query);
-    const fragments = new Map(
-      doc.definitions.filter((d) => d.kind === 'FragmentDefinition').map((d) => [must(d.name).value, d]),
-    );
-    for (const op of doc.definitions) {
-      if (op.kind !== 'OperationDefinition') continue;
-      const root = op.operation === 'mutation' ? schema.getMutationType() : schema.getQueryType();
-      if (root) walk(must(op.selectionSet).selections, root, data as Record<string, unknown>, fragments);
-    }
-  }
+  for (const answer of answers) walkAnswer(seenBy, answer);
 
   const findings: string[] = [];
   for (const field of [...selected].sort())

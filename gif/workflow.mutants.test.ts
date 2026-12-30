@@ -6,21 +6,11 @@ import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
-import {
-  automaticChange,
-  checkRun,
-  collectGifs,
-  main,
-  parseApiFiles,
-  parseInputs,
-  parseNameStatus,
-  readManifest,
-  recordRuns,
-  runEntry,
-  screenRun,
-} from './workflow.ts';
+import { automaticChange, collectGifs, main, parseInputs, readManifest, recordRuns, runEntry } from './workflow.ts';
+import { checkRun, screenRun } from './run-check.ts';
+import { parseApiFiles, parseNameStatus } from './changes.ts';
 import { recordedLine, withBlock } from './publish.ts';
-import type { Pull, WorkflowRun } from './workflow.ts';
+import type { Pull, WorkflowRun } from './run-check.ts';
 import { GIF, HEAD, folder, saved, app, event, pull, world, attachEnv, manifestFile } from './test-workflow-mutants.ts';
 
 describe('parseInputs', () => {

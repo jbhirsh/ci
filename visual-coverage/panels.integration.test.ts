@@ -109,7 +109,7 @@ describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
   /** the state a key was found in, replayed from a fresh load */
   const replayed = async (key: string) => {
     const { path, steps } = found.offered.find((o) => o.key === key)!;
-    await replay(page, origin, path, steps, {});
+    await replay(page, origin, path, { steps, seams: {} });
   };
 
   it('replays a tab to the state it was found in', async () => {

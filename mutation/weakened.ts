@@ -56,6 +56,28 @@ export function parts(api: typeof ts, file: string, text: string): Parts {
   const line = (at: number) => source.getLineAndCharacterOfPosition(at).line + 1;
   const found: Parts = { tests: [], suites: [], shared: [], imports: [] };
   const everywhere = (what: string) => void found.shared.push(`file: ${what}`);
+  const readTest = (statement: ts.Statement, suite: string, written: string) => {
+    const [first, last] = [line(statement.getStart()), line(statement.getEnd())];
+    if (HOISTED.test(written)) everywhere(written);
+    found.tests.push({ text: `${suite}${written}`, first, last });
+  };
+  /** A suite's head and body; false when it has no body to read. */
+  const readSuite = (call: ts.CallExpression, suite: string): boolean => {
+    const { expression, arguments: args } = call;
+    const body = args.find(
+      (arg): arg is ts.ArrowFunction | ts.FunctionExpression =>
+        api.isArrowFunction(arg) || api.isFunctionExpression(arg),
+    );
+    if (!body || !api.isBlock(body.body)) return false;
+    const head = `${suite}${print(expression)}(${args
+      .filter((arg) => arg !== body)
+      .map(print)
+      .join(', ')}) `;
+    found.suites.push(head);
+    found.shared.push(head);
+    body.body.statements.forEach((inner) => read(inner, head));
+    return true;
+  };
   const read = (statement: ts.Statement, suite: string) => {
     if (api.isImportDeclaration(statement)) return void found.imports.push(print(statement));
     const call = api.isExpressionStatement(statement) ? statement.expression : null;
@@ -63,27 +85,8 @@ export function parts(api: typeof ts, file: string, text: string): Parts {
     const written = print(statement);
     // One focused test or suite stops every other in the file.
     if (/^[fx]?(it|test|describe)$/.test(name) && /^f|^[\w.]+\.only\b/.test(written)) everywhere(written);
-    if (/^[fx]?(it|test)$/.test(name)) {
-      const [first, last] = [line(statement.getStart()), line(statement.getEnd())];
-      if (HOISTED.test(written)) everywhere(written);
-      return void found.tests.push({ text: `${suite}${written}`, first, last });
-    }
-    if (/^[fx]?describe$/.test(name)) {
-      const { expression, arguments: args } = call as ts.CallExpression;
-      const body = args.find(
-        (arg): arg is ts.ArrowFunction | ts.FunctionExpression =>
-          api.isArrowFunction(arg) || api.isFunctionExpression(arg),
-      );
-      if (body && api.isBlock(body.body)) {
-        const head = `${suite}${print(expression)}(${args
-          .filter((arg) => arg !== body)
-          .map(print)
-          .join(', ')}) `;
-        found.suites.push(head);
-        found.shared.push(head);
-        return void body.body.statements.forEach((inner) => read(inner, head));
-      }
-    }
+    if (/^[fx]?(it|test)$/.test(name)) return readTest(statement, suite, written);
+    if (/^[fx]?describe$/.test(name) && readSuite(call as ts.CallExpression, suite)) return;
     // A suite's own statement stays in it only as a hook or a declaration. A loop may make tests of its own.
     const declares = api.isVariableStatement(statement) || api.isDeclarationStatement(statement);
     const stays = !HOISTED.test(written) && (HOOK.test(written) || (declares && !SETS_UP.test(written)));

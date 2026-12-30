@@ -33,7 +33,13 @@ const PHONE_MAX = 520;
 /** An item this near the edge is edge to edge (a band or divider), not too close. */
 const AT_EDGE = 1.5;
 
-function make(item: Item, rule: Rule, title: string, measured: string, warn = false, other?: Item): Finding {
+function make(
+  item: Item,
+  rule: Rule,
+  title: string,
+  measured: string,
+  { warn = false, other }: { warn?: boolean; other?: Item } = {},
+): Finding {
   const ok: Ok | undefined = item.ok?.find((o) => o.rule === rule);
   return {
     rule,
@@ -72,7 +78,7 @@ export function lineLength(screen: Screen): Finding[] {
         'line-length',
         `${i.label} runs ${i.chars} characters on a line`,
         `${i.chars} characters on its longest line, ${(i.chars ?? 0) > LINE_FAIL ? `at most ${LINE_FAIL}` : `about ${LINE_WARN - 1} reads best`}`,
-        (i.chars ?? 0) <= LINE_FAIL,
+        { warn: (i.chars ?? 0) <= LINE_FAIL },
       ),
     );
 }
@@ -238,8 +244,7 @@ export function gapScale(screen: Screen): Finding[] {
           'gap-scale',
           `${p.b.label} sits ${px(p.gap)} ${p.down ? 'below' : 'beside'} ${p.a.label}, which is not on the spacing scale`,
           `gap ${px(p.gap)}, gaps are ${GAPS.join(', ')}px, or a multiple of ${BIG_GAP_STEP} above that`,
-          false,
-          p.a,
+          { warn: false, other: p.a },
         ),
       ),
   );
@@ -325,8 +330,7 @@ export function rowAlign(screen: Screen): Finding[] {
             'row-align',
             `${b.label} is ${px(b.box.h)} tall beside ${a.label}, which is ${px(a.box.h)}`,
             `heights are ${px(tall)} apart (limit ${ROW_SLACK * 2}px): buttons side by side are one height`,
-            false,
-            a,
+            { warn: false, other: a },
           ),
         ];
       if (Math.abs(off) <= ROW_SLACK) return [];
@@ -336,8 +340,7 @@ export function rowAlign(screen: Screen): Finding[] {
           'row-align',
           `${b.label} sits ${px(Math.abs(off))} ${HIGHER_LOWER[Math.sign(off)]} than ${a.label}, beside it`,
           `middles are ${px(Math.abs(off))} apart (limit ${ROW_SLACK}px)`,
-          false,
-          a,
+          { warn: false, other: a },
         ),
       ];
     });

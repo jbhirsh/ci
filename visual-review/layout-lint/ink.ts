@@ -34,7 +34,7 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
           edge.map((k) => at(x0 + (k % w), y0 + Math.floor(k / w))),
         );
   const [br, bg, bb] = [image.data[o], image.data[o + 1], image.data[o + 2]];
-  const ink = inkMask(image, x0, y0, w, h, must(br), must(bg), must(bb));
+  const ink = inkMask(image, { x0, y0, w, h }, [must(br), must(bg), must(bb)]);
   // ink reaching in from the edge (photo or page in rounded corners) isn't glyph, so drop it unless
   // all. Inside an inset, a link's glyph may touch the edge: drop only what lies wholly in corners.
   const corner = inset > 0 ? Math.ceil(Math.min(w, h) / 3) : Infinity;
@@ -46,7 +46,11 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
 // callback a pixel, with a division in it to find its row, took most of a capture's time.
 
 /** 1 for each pixel of the region that differs enough from the background, row by row. */
-function inkMask(image: Image, x0: number, y0: number, w: number, h: number, br: number, bg: number, bb: number) {
+function inkMask(
+  image: Image,
+  { x0, y0, w, h }: { x0: number; y0: number; w: number; h: number },
+  [br, bg, bb]: [number, number, number],
+) {
   const { data } = image;
   const ink = new Uint8Array(w * h);
   for (let y = 0, k = 0; y < h; y++) {

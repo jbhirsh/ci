@@ -82,18 +82,23 @@ export function textsOf(api: TS, name: string, source: string): AppText[] {
     const shown = node.children.filter((c) => !(api.isJsxText(c) && c.containsOnlyTriviaWhiteSpaces));
     return shown.map((c, i) => (i > 0 && inline(c) && inline(must(shown[i - 1])) ? BREAK : '') + flat(c)).join('');
   };
+  /** What the reader never sees: imports, exports, skipped keys and class strings. */
+  const unread = (node: ts.Node) =>
+    api.isImportDeclaration(node) ||
+    api.isExportDeclaration(node) ||
+    (api.isPropertyAssignment(node) && skipped(node.name.getText(file).replace(/['"]/g, ''))) ||
+    (api.isVariableDeclaration(node) && node.name.getText(file).toLowerCase().endsWith('class'));
+  /** Reads an attribute's own text; true when nothing inside it is left to read. */
+  const takenWhole = (node: ts.JsxAttribute): boolean => {
+    const attribute = node.name.getText(file);
+    if (skipped(attribute)) return true;
+    if (!READ.has(attribute) || !node.initializer || !api.isStringLiteral(node.initializer)) return false;
+    add(node.initializer.text, node);
+    return true;
+  };
   const visit = (node: ts.Node, inSentence?: boolean) => {
-    if (api.isImportDeclaration(node) || api.isExportDeclaration(node)) return;
-    if (api.isPropertyAssignment(node) && skipped(node.name.getText(file).replace(/['"]/g, ''))) return;
-    if (api.isVariableDeclaration(node) && node.name.getText(file).toLowerCase().endsWith('class')) return;
-    if (api.isJsxAttribute(node)) {
-      const attribute = node.name.getText(file);
-      if (skipped(attribute)) return;
-      if (READ.has(attribute) && node.initializer && api.isStringLiteral(node.initializer)) {
-        add(node.initializer.text, node);
-        return;
-      }
-    }
+    if (unread(node)) return;
+    if (api.isJsxAttribute(node) && takenWhole(node)) return;
     let inner = false;
     if (api.isJsxElement(node) || api.isJsxFragment(node)) {
       if (!(inSentence && inline(node))) add(inside(node), node);

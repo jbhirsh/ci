@@ -44,50 +44,55 @@ const PLACE_MAX = 0.25;
 /** The tallest an item can be and still be one of a line of items (a toolbar's, not a card). */
 const LINE_MAX = 80;
 
+/** The containers round an item, nearest first. */
+function chain(s: Screen, id: string | undefined): string[] {
+  const ids: string[] = [];
+  let it = s.items.find((i) => i.id === id);
+  while (it?.container && !ids.includes(it.container)) {
+    ids.push(it.container);
+    const up = it.container;
+    it = s.items.find((i) => i.id === up);
+  }
+  return ids;
+}
+
+/** Whether a row is about something a quarter screen big (the component itself), which is its own place. */
+function big(r: Row, s: Screen): boolean {
+  const b = s.items.find((i) => i.id === r.item)?.box;
+  return !!b && b.w * b.h > PLACE_MAX * s.width * s.height;
+}
+
+/** Whether two items stand on one line of the screen, as the items of a toolbar do. */
+function oneLine(a: Box | undefined, b: Box | undefined): boolean {
+  if (!a || !b || Math.min(a.h, b.h) > LINE_MAX) return false;
+  return Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) >= 0.6 * Math.min(a.h, b.h);
+}
+
+/** Whether two rows' items are one place: a small container holds both, or they stand on one line. */
+function onePlace(s: Screen, a: Row, b: Row): boolean {
+  if (big(a, s) || big(b, s)) return false;
+  const ca = chain(s, a.item);
+  const shared = chain(s, b.item).find((id) => ca.includes(id));
+  const boxOf = (id: string | undefined) => s.items.find((i) => i.id === id)?.box;
+  const box = boxOf(shared);
+  const small = !!box && box.w * box.h <= PLACE_MAX * s.width * s.height;
+  return small || oneLine(boxOf(a.item), boxOf(b.item));
+}
+
 /**
  * Numbers each kind's rows by a small shared container. Items whose ancestor is at most a quarter screen, or on one
  * line ("Any length", "Any"), count as one place. Slips are never grouped.
  */
 function grouped(out: Row[], screens: (r: Row) => Screen | undefined) {
-  const chain = (s: Screen, id: string | undefined) => {
-    const ids: string[] = [];
-    let it = s.items.find((i) => i.id === id);
-    while (it?.container && !ids.includes(it.container)) {
-      ids.push(it.container);
-      const up = it.container;
-      it = s.items.find((i) => i.id === up);
-    }
-    return ids;
-  };
   const drift = out.filter((r) => r.kind === 'missing' || r.kind === 'extra' || r.kind === 'differs');
   const parent = new Map(drift.map((r) => [r, r]));
   const find = (r: Row): Row => (parent.get(r) === r ? r : find(parent.get(r) as Row));
-  // a row about something a quarter screen big (the component itself) is its own place
-  const big = (r: Row, s: Screen) => {
-    const b = s.items.find((i) => i.id === r.item)?.box;
-    return !!b && b.w * b.h > PLACE_MAX * s.width * s.height;
-  };
-  for (const a of drift)
-    for (const b of drift) {
-      if (a.kind !== b.kind) continue;
-      // rows of one kind are on one picture; a missing piece's is the mock, which may not exist
-      const s = screens(a);
-      if (!s) continue;
-      if (big(a, s) || big(b, s)) continue;
-      const ca = chain(s, a.item);
-      const shared = chain(s, b.item).find((id) => ca.includes(id));
-      const box = s.items.find((i) => i.id === shared)?.box;
-      const pa = s.items.find((i) => i.id === a.item)?.box;
-      const pb = s.items.find((i) => i.id === b.item)?.box;
-      const small = !!box && box.w * box.h <= PLACE_MAX * s.width * s.height;
-      // or they stand on one line of the screen, as the items of a toolbar do
-      const line =
-        !!pa &&
-        !!pb &&
-        Math.min(pa.h, pb.h) <= LINE_MAX &&
-        Math.min(pa.y + pa.h, pb.y + pb.h) - Math.max(pa.y, pb.y) >= 0.6 * Math.min(pa.h, pb.h);
-      if (small || line) parent.set(find(a), find(b));
-    }
+  for (const a of drift) {
+    // rows of one kind are on one picture; a missing piece's is the mock, which may not exist
+    const s = screens(a);
+    if (!s) continue;
+    for (const b of drift) if (a.kind === b.kind && onePlace(s, a, b)) parent.set(find(a), find(b));
+  }
   const ids = new Map<Row, number>();
   for (const r of drift) {
     const root = find(r);
@@ -120,19 +125,20 @@ function itemAbove(s: Screen | undefined, it: Item | undefined): Box | undefined
 const ORDER = { fix: 0, warning: 1, deliberate: 2 } as const;
 
 /** A finding's reason for a person: the author's reason, and nothing for a fix (its title says it all). */
+/** How far off centre ink is, both ways. */
+function centreShort(across: number, down: number): string {
+  return [
+    Math.abs(down) > 0.05 ? `${Math.abs(down)}px ${down < 0 ? 'too high' : 'too low'}` : '',
+    Math.abs(across) > 0.05 ? `${Math.abs(across)}px ${across < 0 ? 'too far left' : 'too far right'}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 /** What a slip measured, as a short line under its name: no repeated name or limit (its check says it). */
 function shortMeasure(f: Finding): string {
   const centre = /^ink centre is (-?[\d.]+)px across and (-?[\d.]+)px down/.exec(f.measured);
-  if (centre) {
-    const across = Number(centre[1]);
-    const down = Number(centre[2]);
-    return [
-      Math.abs(down) > 0.05 ? `${Math.abs(down)}px ${down < 0 ? 'too high' : 'too low'}` : '',
-      Math.abs(across) > 0.05 ? `${Math.abs(across)}px ${across < 0 ? 'too far left' : 'too far right'}` : '',
-    ]
-      .filter(Boolean)
-      .join(', ');
-  }
+  if (centre) return centreShort(Number(centre[1]), Number(centre[2]));
   // room round the contents, in either wording: the numbers without the rule's reminder
   const room = /^(-?[\d.]+)px on the (top|bottom|left|right) side against ([\d.]+)px on the other/.exec(f.measured);
   if (room) return roomShort(Number(room[1]), must(room[2]), Number(room[3]));
@@ -150,6 +156,64 @@ function detailOf(f: Finding): string {
   return f.severity === 'deliberate' ? `Deliberate: ${f.reason}` : '';
 }
 
+type Screens = { build: Screen; mock: Screen | undefined };
+const itemById = (s: Screen | undefined, id: string | undefined): Item | undefined => s?.items.find((i) => i.id === id);
+
+/** The mock's item beside a build one, when the finding is not about the mock alone. */
+function counterpart(f: Finding, it: Item | undefined, mock: Screen | undefined): Item | undefined {
+  if (f.rule === 'matches-mock') return itemById(mock, f.other);
+  return mock && it?.key ? pairOf(mock.items, it) : undefined;
+}
+
+/** The finding's items: the one it is about, and its match in the mock. */
+function itemsOf(f: Finding, { build, mock }: Screens) {
+  const onMock = f.side === 'mock';
+  const inMock = onMock || f.drift === 'missing';
+  // a stressed screen is laid out differently from the picture: its items are not on it
+  const it = f.rule === 'stress' ? undefined : itemById(inMock ? mock : build, f.item);
+  return { onMock, inMock, it, theirs: inMock ? undefined : counterpart(f, it, mock) };
+}
+
+/** Where a finding sits in each picture. */
+function placesOf(f: Finding, { inMock, it, theirs }: ReturnType<typeof itemsOf>) {
+  if (inMock) return { buildAt: it ? undefined : f.at, mockAt: it?.box ?? f.at };
+  if (it && theirs) {
+    const pair = pairBoxes(it, theirs);
+    return { buildAt: pair.it, mockAt: pair.m };
+  }
+  return { buildAt: it?.box ?? f.at, mockAt: theirs?.box };
+}
+
+/** What only a drift row carries: how it is shown, its name and what stands above it. */
+function driftOf(f: Finding, screens: Screens, { onMock, it, theirs }: ReturnType<typeof itemsOf>) {
+  if (!f.drift) return { measured: shortMeasure(f) };
+  // a piece of main the mock lacks is on neither picture: its name is all the page can call it
+  if (onMock) return f.name ? { name: f.name } : {};
+  const moved = f.parts?.some((p) => p.dir === 'higher' || p.dir === 'lower');
+  return {
+    ...shown(f),
+    ...(moved ? { above: { mock: itemAbove(screens.mock, theirs), build: itemAbove(screens.build, it) } } : {}),
+  };
+}
+
+/** One finding as a row. */
+function rowOf(f: Finding, n: number, screens: Screens): Row {
+  const items = itemsOf(f, screens);
+  const { onMock } = items;
+  return {
+    n,
+    mark: f.severity,
+    title: onMock ? `In the mock: ${f.title}` : f.title,
+    detail: detailOf(f),
+    ...placesOf(f, items),
+    rule: f.rule,
+    item: f.item,
+    kind: f.drift && !onMock ? f.drift : 'slip',
+    ...(f.contrast ? { contrast: f.contrast } : {}),
+    ...driftOf(f, screens, items),
+  };
+}
+
 /**
  * Rows for one pair (or build alone), worst first, matched count last.
  *
@@ -159,47 +223,13 @@ function detailOf(f: Finding): string {
  * @param checked checks run, for the green row's passed count
  */
 export function rows(findings: readonly Finding[], build: Screen, mock: Screen | undefined, checked: number): Row[] {
-  const byId = (s: Screen | undefined, id: string | undefined): Item | undefined => s?.items.find((i) => i.id === id);
   const sorted = [...findings].sort(
     (a, b) =>
       ORDER[a.severity] - ORDER[b.severity] ||
-      (byId(a.side === 'mock' ? mock : build, a.item)?.box.y ?? 0) -
-        (byId(b.side === 'mock' ? mock : build, b.item)?.box.y ?? 0),
+      (itemById(a.side === 'mock' ? mock : build, a.item)?.box.y ?? 0) -
+        (itemById(b.side === 'mock' ? mock : build, b.item)?.box.y ?? 0),
   );
-  const out: Row[] = sorted.map((f, i) => {
-    const onMock = f.side === 'mock';
-    const gone = f.drift === 'missing';
-    // a stressed screen is laid out differently from the picture: its items are not on it
-    const stressed = f.rule === 'stress';
-    const it = stressed ? undefined : byId(onMock || gone ? mock : build, f.item);
-    const theirs =
-      onMock || gone
-        ? undefined
-        : f.rule === 'matches-mock'
-          ? byId(mock, f.other)
-          : mock && it?.key
-            ? pairOf(mock.items, it)
-            : undefined;
-    return {
-      n: i + 1,
-      mark: f.severity,
-      title: onMock ? `In the mock: ${f.title}` : f.title,
-      detail: detailOf(f),
-      buildAt: onMock || gone ? (it ? undefined : f.at) : it && theirs ? pairBoxes(it, theirs).it : (it?.box ?? f.at),
-      mockAt: onMock || gone ? (it?.box ?? f.at) : it && theirs ? pairBoxes(it, theirs).m : theirs?.box,
-      rule: f.rule,
-      item: f.item,
-      kind: f.drift && !onMock ? f.drift : 'slip',
-      ...(f.drift ? {} : { measured: shortMeasure(f) }),
-      ...(f.contrast ? { contrast: f.contrast } : {}),
-      ...(f.drift && !onMock ? shown(f) : {}),
-      // a piece of main the mock lacks is on neither picture: its name is all the page can call it
-      ...(f.drift && onMock && f.name ? { name: f.name } : {}),
-      ...(f.drift && !onMock && f.parts?.some((p) => p.dir === 'higher' || p.dir === 'lower')
-        ? { above: { mock: itemAbove(mock, theirs), build: itemAbove(build, it) } }
-        : {}),
-    };
-  });
+  const out: Row[] = sorted.map((f, i) => rowOf(f, i + 1, { build, mock }));
   grouped(out, (r) => (r.kind === 'missing' ? mock : build));
   const passed = Math.max(0, checked - findings.length);
   out.push({

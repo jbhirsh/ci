@@ -12,7 +12,7 @@ export function main(env: Record<string, string | undefined>, api: Api = ghApi, 
   if (!REPO || !SHA || !CONTEXT || !STATE) throw new Error('post-status needs REPO, SHA, CONTEXT and STATE');
   const route = `repos/${REPO}/statuses/${SHA}`;
   const body = { state: STATE, context: CONTEXT, description: env.DESCRIPTION, target_url: env.TARGET_URL };
-  const options = postOptions(api, REPO, BRANCH, CONTEXT, APP_TOKEN, log);
+  const options = postOptions(api, REPO, BRANCH, { context: CONTEXT, token: APP_TOKEN, log });
   try {
     api('POST', route, body, options);
   } catch (error) {

@@ -33,43 +33,35 @@ function beside(screen: Screen, it: Item, reach: number): { left?: Item; right?:
   return { left, right };
 }
 
-/**
- * Spacing between row neighbors:
- * - a lone icon between labels or icons is equidistant;
- * - three or more alike items share one gap, so an unusual one is named.
- *
- * A control beside a different one (label, field, button) isn't "between".
- */
-export function betweenNeighbours(screen: Screen): Finding[] {
-  const out: Finding[] = [];
-  for (const it of screen.items) {
-    if (it.kind !== 'icon') continue;
-    if (it.group && screen.items.filter((o) => o.group === it.group).length >= 3) continue;
-    // an icon inside a label's box (a clock before "1 hr") is part of that label. It is not between it and
-    // the next
-    if (screen.items.some((o) => o.kind === 'text' && within(it.box, o.box))) continue;
-    const { left, right } = beside(screen, it, 48);
-    if (!left || !right || left.kind === 'control' || right.kind === 'control') continue;
-    // the icon belongs to one side's words (a shared wrapper): that gap is the label's, not the row's
-    const lb = it.labelBox;
-    if (lb && within(right.box, lb) !== within(left.box, lb)) continue;
-    // only what shares the icon's own row: an icon beside its label is not "between" the next tile's
-    if (left.container !== it.container || right.container !== it.container) continue;
-    const l = it.box.x - (left.box.x + left.box.w);
-    const rt = right.box.x - (it.box.x + it.box.w);
-    if (Math.abs(l - rt) <= SIZE_LIMIT) continue;
-    out.push(
-      make(
-        it,
-        'between-neighbours',
-        `${it.label} is not centred between ${left.label} and ${right.label}: ${say(l - rt, 'nearer the left one', 'nearer the right one')}`,
-        `${num(l)}px from ${left.label}, ${num(rt)}px from ${right.label} (limit ${SIZE_LIMIT}px)`,
-        right,
-      ),
-    );
-  }
-  // alike items in one section share one row gap: same parent, not the next section. Between two links in a
-  // sentence is whatever words it has there
+/** An icon that isn't between its two neighbours' halves, so the gaps either side of it needn't match. */
+function notBetween(screen: Screen, it: Item): boolean {
+  if (it.group && screen.items.filter((o) => o.group === it.group).length >= 3) return true;
+  // an icon inside a label's box (a clock before "1 hr") is part of that label. It is not between it and
+  // the next
+  return screen.items.some((o) => o.kind === 'text' && within(it.box, o.box));
+}
+
+/** An icon nearer one side of the row than the other, between two things that aren't controls. */
+function offCentreIcon(screen: Screen, it: Item): Finding[] {
+  if (notBetween(screen, it)) return [];
+  const { left, right } = beside(screen, it, 48);
+  if (!left || !right || left.kind === 'control' || right.kind === 'control') return [];
+  // the icon belongs to one side's words (a shared wrapper): that gap is the label's, not the row's
+  const lb = it.labelBox;
+  if (lb && within(right.box, lb) !== within(left.box, lb)) return [];
+  // only what shares the icon's own row: an icon beside its label is not "between" the next tile's
+  if (left.container !== it.container || right.container !== it.container) return [];
+  const l = it.box.x - (left.box.x + left.box.w);
+  const rt = right.box.x - (it.box.x + it.box.w);
+  if (Math.abs(l - rt) <= SIZE_LIMIT) return [];
+  const message = `${it.label} is not centred between ${left.label} and ${right.label}: ${say(l - rt, 'nearer the left one', 'nearer the right one')}`;
+  const detail = `${num(l)}px from ${left.label}, ${num(rt)}px from ${right.label} (limit ${SIZE_LIMIT}px)`;
+  return [make(it, 'between-neighbours', message, detail, right)];
+}
+
+/** The items alike in one section: same parent, not the next one. */
+function sectionsOf(screen: Screen): Item[][] {
+  // Between two links in a sentence is whatever words it has there
   const wordsOf = inSentence(screen);
   const sections = new Map<string, Item[]>();
   for (const it of screen.items) {
@@ -80,38 +72,55 @@ export function betweenNeighbours(screen: Screen): Finding[] {
     const key = `${it.stack ?? it.container ?? ''}|${look}`;
     sections.set(key, [...(sections.get(key) ?? []), it]);
   }
-  for (const section of sections.values()) {
-    const rows = new Map<number, Item[]>();
-    for (const it of section) rows.set(Math.round(it.box.y), [...(rows.get(Math.round(it.box.y)) ?? []), it]);
-    const pairs: { it: Item; before: Item; gap: number }[] = [];
-    for (const row of rows.values()) {
-      const sorted = [...row].sort((a, b) => a.box.x - b.box.x);
-      sorted.slice(1).forEach((it, i) =>
-        pairs.push({
-          it,
-          before: must(sorted[i]),
-          gap: it.box.x - (must(sorted[i]).box.x + must(sorted[i]).box.w),
-        }),
-      );
-    }
-    const common = usual(
-      pairs.map((p) => p.gap),
-      SIZE_LIMIT,
+  return [...sections.values()];
+}
+
+type Pair = { it: Item; before: Item; gap: number };
+
+/** Each neighbouring pair on the rows of a section, with the gap between them. */
+function rowPairs(section: Item[]): Pair[] {
+  const rows = new Map<number, Item[]>();
+  for (const it of section) rows.set(Math.round(it.box.y), [...(rows.get(Math.round(it.box.y)) ?? []), it]);
+  return [...rows.values()].flatMap((row) => {
+    const sorted = [...row].sort((a, b) => a.box.x - b.box.x);
+    return sorted.slice(1).map((it, i) => ({
+      it,
+      before: must(sorted[i]),
+      gap: it.box.x - (must(sorted[i]).box.x + must(sorted[i]).box.w),
+    }));
+  });
+}
+
+/** The gaps in one section that differ from the common one. */
+function unevenGaps(section: Item[]): Finding[] {
+  const pairs = rowPairs(section);
+  const common = usual(
+    pairs.map((p) => p.gap),
+    SIZE_LIMIT,
+  );
+  return pairs
+    .filter((p) => Math.abs(p.gap - common) > SIZE_LIMIT)
+    .map((p) =>
+      make(
+        p.it,
+        'between-neighbours',
+        `The space before ${p.it.label} is ${ratio(p.gap, common, 'bigger', 'smaller')} than between the others in its section`,
+        `gap ${num(p.gap)}px, the rest ${num(common)}px (limit ${SIZE_LIMIT}px)`,
+        p.before,
+      ),
     );
-    for (const p of pairs) {
-      if (Math.abs(p.gap - common) <= SIZE_LIMIT) continue;
-      out.push(
-        make(
-          p.it,
-          'between-neighbours',
-          `The space before ${p.it.label} is ${ratio(p.gap, common, 'bigger', 'smaller')} than between the others in its section`,
-          `gap ${num(p.gap)}px, the rest ${num(common)}px (limit ${SIZE_LIMIT}px)`,
-          p.before,
-        ),
-      );
-    }
-  }
-  return out;
+}
+
+/**
+ * Spacing between row neighbors:
+ * - a lone icon between labels or icons is equidistant;
+ * - three or more alike items share one gap, so an unusual one is named.
+ *
+ * A control beside a different one (label, field, button) isn't "between".
+ */
+export function betweenNeighbours(screen: Screen): Finding[] {
+  const icons = screen.items.filter((it) => it.kind === 'icon');
+  return [...icons.flatMap((it) => offCentreIcon(screen, it)), ...sectionsOf(screen).flatMap(unevenGaps)];
 }
 
 /** An icon beside text is about the text's height: not a speck, not a block. */
@@ -168,16 +177,12 @@ export function bigControl(screen: Screen): Finding[] {
   return out;
 }
 
-/**
- * The same component (`key`) looks alike across screens: width, height, text size. Only equal-width
- * screens compare, as desktop sizes aren't phone ones. The odd one is told how it differs.
- *
- * @param screens each state's screen, by name
- * @returns findings by state name
- */
-export function alike(screens: ReadonlyMap<string, Screen>): Map<string, Finding[]> {
-  const out = new Map<string, Finding[]>();
-  const byKey = new Map<string, { state: string; it: Item }[]>();
+type Seen = { state: string; it: Item };
+type Dim = 'w' | 'h' | 'size';
+
+/** Each component by its key and screen width, once a screen, with the screens it's on. */
+function byComponent(screens: ReadonlyMap<string, Screen>): Seen[][] {
+  const byKey = new Map<string, Seen[]>();
   for (const [state, s] of screens) {
     const seen = new Set<string>();
     const wide = String(s.width);
@@ -189,33 +194,50 @@ export function alike(screens: ReadonlyMap<string, Screen>): Map<string, Finding
       byKey.set(k, [...(byKey.get(k) ?? []), { state, it }]);
     }
   }
-  for (const list of byKey.values()) {
-    for (const dim of ['w', 'h', 'size'] as const) {
-      // text is as wide as its words; the block round them as its widest thing
-      const val = (it: Item) => (dim === 'size' ? it.font?.size : dim === 'w' && it.wordsW ? it.wordsW : it.box[dim]);
-      // a piece filling its row is as wide as siblings leave it: a badge beside it changes width by design
-      const have = list.filter((e) => val(e.it) !== undefined && !(dim === 'w' && e.it.fills));
-      if (have.length < 3) continue;
-      const u = usual(
-        have.map((e) => val(e.it) as number),
-        SIZE_LIMIT,
-      );
-      for (const e of have) {
-        const v = val(e.it) as number;
-        if (Math.abs(v - u) <= SIZE_LIMIT) continue;
-        const noun = dim === 'w' ? 'width' : dim === 'h' ? 'height' : 'text size';
-        const word: [string, string] =
-          dim === 'size' ? ['bigger', 'smaller'] : dim === 'w' ? ['wider', 'narrower'] : ['taller', 'shorter'];
-        out.set(e.state, [
-          ...(out.get(e.state) ?? []),
-          make(
-            e.it,
-            'alike',
-            `${e.it.label} is ${ratio(v, u, word[0], word[1])} than the same thing on the other screens`,
-            `${noun} ${num(v)}px here, ${num(u)}px on most (limit ${SIZE_LIMIT}px)`,
-          ),
-        ]);
-      }
+  return [...byKey.values()];
+}
+
+// text is as wide as its words; the block round them as its widest thing
+const sizeIn = (it: Item, dim: Dim) =>
+  dim === 'size' ? it.font?.size : dim === 'w' && it.wordsW ? it.wordsW : it.box[dim];
+
+const SAID: Record<Dim, { noun: string; word: [string, string] }> = {
+  w: { noun: 'width', word: ['wider', 'narrower'] },
+  h: { noun: 'height', word: ['taller', 'shorter'] },
+  size: { noun: 'text size', word: ['bigger', 'smaller'] },
+};
+
+/** The screens where one measure of a component differs from most. */
+function unalike(list: Seen[], dim: Dim): { state: string; finding: Finding }[] {
+  // a piece filling its row is as wide as siblings leave it: a badge beside it changes width by design
+  const have = list.filter((e) => sizeIn(e.it, dim) !== undefined && !(dim === 'w' && e.it.fills));
+  if (have.length < 3) return [];
+  const u = usual(
+    have.map((e) => sizeIn(e.it, dim) as number),
+    SIZE_LIMIT,
+  );
+  const { noun, word } = SAID[dim];
+  return have.flatMap((e) => {
+    const v = sizeIn(e.it, dim) as number;
+    if (Math.abs(v - u) <= SIZE_LIMIT) return [];
+    const message = `${e.it.label} is ${ratio(v, u, word[0], word[1])} than the same thing on the other screens`;
+    const detail = `${noun} ${num(v)}px here, ${num(u)}px on most (limit ${SIZE_LIMIT}px)`;
+    return [{ state: e.state, finding: make(e.it, 'alike', message, detail) }];
+  });
+}
+
+/**
+ * The same component (`key`) looks alike across screens: width, height, text size. Only equal-width
+ * screens compare, as desktop sizes aren't phone ones. The odd one is told how it differs.
+ *
+ * @param screens each state's screen, by name
+ * @returns findings by state name
+ */
+export function alike(screens: ReadonlyMap<string, Screen>): Map<string, Finding[]> {
+  const out = new Map<string, Finding[]>();
+  for (const list of byComponent(screens)) {
+    for (const { state, finding } of (['w', 'h', 'size'] as const).flatMap((dim) => unalike(list, dim))) {
+      out.set(state, [...(out.get(state) ?? []), finding]);
     }
   }
   return out;
@@ -227,61 +249,62 @@ export const FIELD_ROOM = 2;
 /** The widest box still taken for a form field. */
 const FIELD_MAX = 200;
 
+/** The nearest words left of a field, on its line and in its layer. */
+function labelOf(screen: Screen, f: Item): Item | undefined {
+  return screen.items
+    .filter(
+      (o) =>
+        o.kind === 'text' &&
+        o.font &&
+        !(o !== f && within(o.box, f.box)) &&
+        // words behind a menu or popover are no label for a field in it, nor the other way round
+        !!o.floating === !!f.floating &&
+        o.layers?.[0] === f.layers?.[0] &&
+        o.box.x + o.box.w <= f.box.x + 0.5 &&
+        f.box.x - (o.box.x + o.box.w) <= 48 &&
+        o.box.y < f.box.y + f.box.h &&
+        o.box.y + o.box.h > f.box.y,
+    )
+    .sort((a, b) => b.box.x - a.box.x)[0];
+}
+
+/** The value a small form field holds, when it holds one and nothing else. */
+function fieldValue(screen: Screen, f: Item): Item | undefined {
+  // a small form field, not a table cell or a card
+  if ((f.kind !== 'box' && f.kind !== 'control') || f.box.h > 48 || f.box.w > FIELD_MAX) return undefined;
+  // a field is an input, or a box edged round a value. A filled badge or button is not one
+  if (!f.field && !(f.kind === 'box' && f.paint?.border)) return undefined;
+  // and it holds its value and nothing else (no icon beside the words)
+  const inner = screen.items.filter((o) => o !== f && within(o.box, f.box) && o.kind !== 'box');
+  const held = inner.filter((o) => o.kind === 'text' && o.font);
+  return held.length === 1 && inner.length === 1 ? held[0] : undefined;
+}
+
+/** A value bigger than its label, or a field much wider than its value. */
+function fieldFindings(screen: Screen, f: Item): Finding[] {
+  const value = fieldValue(screen, f);
+  if (!value) return [];
+  const label = labelOf(screen, f);
+  if (!label?.font || !value.font) return [];
+  const out: Finding[] = [];
+  if (value.font.size > label.font.size + 0.5) {
+    const message = `${value.label} is ${ratio(value.font.size, label.font.size, 'bigger', 'smaller')} than its label ${label.label}`;
+    out.push(make(value, 'label-field', message, `${value.font.size}px against ${label.font.size}px`, label));
+  }
+  if (f.box.w > Math.max(FIELD_ROOM * value.box.w, TAP_MIN + 0.5)) {
+    const message = `The field for ${label.label} is ${ratio(f.box.w, value.box.w, 'wider', 'narrower')} than ${value.label} needs`;
+    const detail = `field ${num(f.box.w)}px for a value ${num(value.box.w)}px wide (at most ${FIELD_ROOM} times, or ${TAP_MIN}px)`;
+    out.push(make(f, 'label-field', message, detail, value));
+  }
+  return out;
+}
+
 /**
  * A label and field on one row: value no bigger than the label. The field isn't much wider than its
  * value. A tap area's width is always allowed, as a thumb has to hit it.
  */
 export function labelField(screen: Screen): Finding[] {
-  const out: Finding[] = [];
-  const inside = (o: Item, f: Item) => o !== f && within(o.box, f.box);
-  for (const f of screen.items) {
-    // a small form field, not a table cell or a card
-    if ((f.kind !== 'box' && f.kind !== 'control') || f.box.h > 48 || f.box.w > FIELD_MAX) continue;
-    // a field is an input, or a box edged round a value. A filled badge or button is not one
-    if (!f.field && !(f.kind === 'box' && f.paint?.border)) continue;
-    // and it holds its value and nothing else (no icon beside the words)
-    const inner = screen.items.filter((o) => inside(o, f) && o.kind !== 'box');
-    const held = inner.filter((o) => o.kind === 'text' && o.font);
-    if (held.length !== 1 || inner.length !== 1) continue;
-    const value = must(held[0]);
-    const label = screen.items
-      .filter(
-        (o) =>
-          o.kind === 'text' &&
-          o.font &&
-          !inside(o, f) &&
-          // words behind a menu or popover are no label for a field in it, nor the other way round
-          !!o.floating === !!f.floating &&
-          o.layers?.[0] === f.layers?.[0] &&
-          o.box.x + o.box.w <= f.box.x + 0.5 &&
-          f.box.x - (o.box.x + o.box.w) <= 48 &&
-          o.box.y < f.box.y + f.box.h &&
-          o.box.y + o.box.h > f.box.y,
-      )
-      .sort((a, b) => b.box.x - a.box.x)[0];
-    if (!label?.font || !value.font) continue;
-    if (value.font.size > label.font.size + 0.5)
-      out.push(
-        make(
-          value,
-          'label-field',
-          `${value.label} is ${ratio(value.font.size, label.font.size, 'bigger', 'smaller')} than its label ${label.label}`,
-          `${value.font.size}px against ${label.font.size}px`,
-          label,
-        ),
-      );
-    if (f.box.w > Math.max(FIELD_ROOM * value.box.w, TAP_MIN + 0.5))
-      out.push(
-        make(
-          f,
-          'label-field',
-          `The field for ${label.label} is ${ratio(f.box.w, value.box.w, 'wider', 'narrower')} than ${value.label} needs`,
-          `field ${num(f.box.w)}px for a value ${num(value.box.w)}px wide (at most ${FIELD_ROOM} times, or ${TAP_MIN}px)`,
-          value,
-        ),
-      );
-  }
-  return out;
+  return screen.items.flatMap((f) => fieldFindings(screen, f));
 }
 
 /** Nothing passes the screen's edge. */

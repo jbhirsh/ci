@@ -46,6 +46,25 @@ export function shooters(root: string, workflow: string): Set<string> {
   return new Set([workflow, ...starts].map((file) => `${folder}/${file}`));
 }
 
+type Runs = { counted: ReadonlySet<string>; tipAt: (time: number) => string | undefined };
+
+/** The commits of main an open PR's runs may still be compared against. */
+function pullNeeds(api: Api, repo: string, pull: Pull, { counted, tipAt }: Runs) {
+  const keep: string[] = [];
+  // A run no push started takes the merge commit GitHub already has, built before main moved.
+  if (pull.merge_commit_sha) {
+    const merge = api('GET', `repos/${repo}/commits/${pull.merge_commit_sha}`) as { parents: { sha: string }[] };
+    keep.push(must(merge.parents[0]).sha);
+  }
+  const runs = pages(api, `repos/${repo}/actions/runs?head_sha=${pull.head.sha}&event=pull_request`, 'workflow_runs');
+  for (const run of runs as Run[]) {
+    if (!counted.has(run.path ?? '')) continue;
+    const at = Date.parse(run.created_at);
+    for (const sha of [tipAt(at), tipAt(at - MARGIN_MS)]) if (sha) keep.push(sha);
+  }
+  return keep;
+}
+
 /**
  * The commits of main that something may still compare against, each with who.
  *
@@ -68,17 +87,7 @@ export function needed(
   const tipAt = (time: number) => tips.findLast((tip) => tip.at <= time)?.sha;
   const keep = new Map<string, string>();
   for (const pull of pages(api, `repos/${repo}/pulls?state=open`) as Pull[]) {
-    // A run no push started takes the merge commit GitHub already has, built before main moved.
-    if (pull.merge_commit_sha) {
-      const merge = api('GET', `repos/${repo}/commits/${pull.merge_commit_sha}`) as { parents: { sha: string }[] };
-      keep.set(must(merge.parents[0]).sha, `#${pull.number}`);
-    }
-    const runs = pages(api, `repos/${repo}/actions/runs?head_sha=${pull.head.sha}&event=pull_request`, 'workflow_runs');
-    for (const run of runs as Run[]) {
-      if (!counted.has(run.path ?? '')) continue;
-      const at = Date.parse(run.created_at);
-      for (const sha of [tipAt(at), tipAt(at - MARGIN_MS)]) if (sha) keep.set(sha, `#${pull.number}`);
-    }
+    for (const sha of pullNeeds(api, repo, pull, { counted, tipAt })) keep.set(sha, `#${pull.number}`);
   }
   const dispatched = api('GET', `repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=30`);
   for (const run of (dispatched as { workflow_runs: Run[] }).workflow_runs) {

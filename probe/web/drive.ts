@@ -250,42 +250,94 @@ export async function drive({ browser, settings, target, environment, secret }: 
     const wasHeld = (request: Request | null): boolean =>
       request !== null && (holding.has(request) || wasHeld(request.redirectedFrom()));
 
+    /** Whether a write may go out. One that may not is noted, and fails what waits on it. */
+    function allowedWrite(seen: ReturnType<typeof seenOf>): boolean {
+      const sent =
+        findListed(settings.reads, seen, target) ??
+        (environment === 'preview' ? findListed(settings.previewSafe, seen, target) : undefined);
+      if (sent) return true;
+      const key = describe(seen, target);
+      notSent.set(key, (notSent.get(key) ?? 0) + 1);
+      const where = `probe.reads${environment === 'preview' ? ', probe.previewSafe' : ''}`;
+      for (const spec of settings.requests.filter((s) => isListed(s, seen, target))) {
+        const message = `${spec.name}: aborted, as ${key} is ${unlisted} (${where})`;
+        problems.add(message);
+        for (const wait of abortable) if (wait.spec === spec) wait.reject(new Error(message));
+      }
+      return false;
+    }
+
+    /** coldFirst holds other scripted calls until the named wait ends (no timer), so it is served cold. */
+    async function holdForColdStart(request: Request, seen: ReturnType<typeof seenOf>) {
+      if (!named || releasing) return;
+      if (isListed(named, seen, target)) namedInFlight += 1;
+      else if (SCRIPT_TYPES.has(request.resourceType())) {
+        holding.add(request);
+        await released;
+      }
+    }
+
     // Every request passes here. A write goes out only if in `reads`, or `previewSafe` on preview.
     // App headers go only to the deployment's origin, and follow redirects, so never the secret.
     // Other origins' reads pass untouched.
     async function handle(route: Route, request: Request): Promise<void> {
       try {
         const seen = seenOf(request);
-        if (!readsByMethod(seen.method)) {
-          const sent =
-            findListed(settings.reads, seen, target) ??
-            (environment === 'preview' ? findListed(settings.previewSafe, seen, target) : undefined);
-          if (!sent) {
-            const key = describe(seen, target);
-            notSent.set(key, (notSent.get(key) ?? 0) + 1);
-            const where = `probe.reads${environment === 'preview' ? ', probe.previewSafe' : ''}`;
-            for (const spec of settings.requests.filter((s) => isListed(s, seen, target))) {
-              const message = `${spec.name}: aborted, as ${key} is ${unlisted} (${where})`;
-              problems.add(message);
-              for (const wait of abortable) if (wait.spec === spec) wait.reject(new Error(message));
-            }
-            return await route.abort('blockedbyclient');
-          }
-        }
+        if (!readsByMethod(seen.method) && !allowedWrite(seen)) return await route.abort('blockedbyclient');
         if (!sameOrigin(seen.url, target)) return await route.continue();
-        // coldFirst holds other scripted calls until the named wait ends (no timer). So the named
-        // request is served cold.
-        if (named && !releasing && isListed(named, seen, target)) namedInFlight += 1;
-        else if (named && !releasing && SCRIPT_TYPES.has(request.resourceType())) {
-          holding.add(request);
-          await released;
-        }
+        await holdForColdStart(request, seen);
         await route.continue({
           headers: { ...request.headers(), ...addedHeaders(seen.url, target, settings.headers) },
         });
       } catch (error) {
         // A request still in flight as the context closes has nowhere to go.
         if (!closing) problems.add(`route: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+
+    /** A request the page is expected to make: its response, or why none came. */
+    function waitFor(tab: Page, spec: RequestSpec) {
+      const aborted = new Promise<Response>((_, reject) => abortable.push({ spec, reject }));
+      // A named request's network failure ends the wait, unless another is in flight (page
+      // cancelled one).
+      const failed = new Promise<Response>((_, reject) => {
+        if (spec !== named) return;
+        tab.on('requestfailed', (request) => {
+          if (!isListed(spec, seenOf(request), target)) return;
+          namedInFlight -= 1;
+          if (namedInFlight > 0) return;
+          const reason = request.failure()?.errorText ?? 'no reason given';
+          reject(new Error(`${spec.name}: failed: ${reason}`));
+        });
+      });
+      const response = tab.waitForResponse((r) => isListed(spec, seenOf(r.request()), target), {
+        timeout: limit,
+      });
+      return Promise.race([response, aborted, failed]).then(
+        (r) => ({ spec, response: r, error: null }),
+        (error: unknown) => ({ spec, response: null, error }),
+      );
+    }
+
+    /** Measures an expected request's response, or says why there is none. */
+    async function settle({ spec, response, error }: Awaited<ReturnType<typeof waitFor>>) {
+      // Held ones are left out. WebKit's timing includes the hold; a cold flag there would include
+      // the named cold start. Held failures raise nothing: warm loads catch them.
+      if (response && wasHeld(response.request())) return;
+      if (response && spec === named) {
+        const headers = await response.allHeaders();
+        coldFirst.warm = !hasEntry(parseServerTiming(headers['server-timing'] ?? ''), settings.cold);
+      }
+      if (response) await measure(spec, response, first);
+      else noResponse(spec, error);
+    }
+
+    function noResponse(spec: RequestSpec, error: unknown) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.startsWith(`${spec.name}: failed: `)) return void problems.add(message);
+      if ([...holding].some((request) => isListed(spec, seenOf(request), target))) return;
+      if (!message.startsWith(`${spec.name}: aborted`)) {
+        problems.add(`${spec.name}: ${page.path} never made this request within ${settings.timeout}s`);
       }
     }
 
@@ -296,29 +348,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
         pending.push(noteCold(response).catch(() => {}));
       });
       const tab = await context.newPage();
-      const waits = page.expect.map((name) => {
-        const spec = requests.get(name) as RequestSpec;
-        const aborted = new Promise<Response>((_, reject) => abortable.push({ spec, reject }));
-        // A named request's network failure ends the wait, unless another is in flight (page
-        // cancelled one).
-        const failed = new Promise<Response>((_, reject) => {
-          if (spec !== named) return;
-          tab.on('requestfailed', (request) => {
-            if (!isListed(spec, seenOf(request), target)) return;
-            namedInFlight -= 1;
-            if (namedInFlight > 0) return;
-            const reason = request.failure()?.errorText ?? 'no reason given';
-            reject(new Error(`${spec.name}: failed: ${reason}`));
-          });
-        });
-        const response = tab.waitForResponse((r) => isListed(spec, seenOf(r.request()), target), {
-          timeout: limit,
-        });
-        return Promise.race([response, aborted, failed]).then(
-          (r) => ({ spec, response: r, error: null }),
-          (error: unknown) => ({ spec, response: null, error }),
-        );
-      });
+      const waits = page.expect.map((name) => waitFor(tab, must(requests.get(name))));
       if (named) void must(waits[page.expect.indexOf(named.name)]).then(release);
       try {
         await tab.goto(url.href, { waitUntil: 'load', timeout: limit });
@@ -328,20 +358,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
       }
       // Held ones are left out. WebKit's timing includes the hold; a cold flag there would include
       // the named cold start. Held failures raise nothing: warm loads catch them.
-      for (const { spec, response, error } of await Promise.all(waits)) {
-        if (response && wasHeld(response.request())) continue;
-        if (response && spec === named) {
-          const headers = await response.allHeaders();
-          coldFirst.warm = !hasEntry(parseServerTiming(headers['server-timing'] ?? ''), settings.cold);
-        }
-        if (response) await measure(spec, response, first);
-        else if (error instanceof Error && error.message.startsWith(`${spec.name}: failed: `)) {
-          problems.add(error.message);
-        } else if ([...holding].some((request) => isListed(spec, seenOf(request), target))) continue;
-        else if (!(error instanceof Error && error.message.startsWith(`${spec.name}: aborted`))) {
-          problems.add(`${spec.name}: ${page.path} never made this request within ${settings.timeout}s`);
-        }
-      }
+      for (const outcome of await Promise.all(waits)) await settle(outcome);
       await Promise.all(pending);
       await measurePaint(tab, page, first);
     } finally {

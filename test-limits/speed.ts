@@ -12,7 +12,7 @@ const POWER = 0.7;
 export const MOST = 2;
 
 /** Prints the milliseconds of new code and of short-lived objects, as one geometric mean. */
-export const WORK = `
+const WORK = `
 const median = (work) => {
   const times = [];
   for (let round = 0; round < 5; round++) {

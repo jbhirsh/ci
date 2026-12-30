@@ -17,12 +17,12 @@ const item = (over: Partial<Item> = {}): Item => ({
   ...over,
 });
 const grab = (build: Item[], mock: Item[]) =>
-  (async (url: string, ...rest: unknown[]) => ({
+  (async (url: string, _steps: unknown, options: { condition?: unknown } = {}) => ({
     // the harder conditions measure a screen that breaks nothing: the slips here are the plain state's
     screen: {
       width: 402,
       height: 300,
-      items: rest[8] !== undefined ? [] : url.endsWith('/mock') ? mock : build,
+      items: options.condition !== undefined ? [] : url.endsWith('/mock') ? mock : build,
     },
     png: Buffer.from(url),
   })) as unknown as typeof capture;

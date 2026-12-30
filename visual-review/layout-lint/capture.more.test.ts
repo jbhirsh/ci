@@ -41,17 +41,17 @@ describe('capture: the feature selectors it hands the page', () => {
       await capture(
         'u',
         [],
-        40,
-        874,
-        pageOf(screen, (c) => white(c.width * SCALE, c.height * SCALE), seen),
-        undefined,
-        false,
-        feature,
-        false,
-        undefined,
-        'dark',
-        false,
-        false, // no picture, as only the scripts are read
+        {
+          width: 40,
+          height: 874,
+          open: pageOf(screen, (c) => white(c.width * SCALE, c.height * SCALE), seen),
+          band: false,
+          feature,
+          keep: false,
+          scheme: 'dark',
+          axe: false,
+          picture: false,
+        }, // no picture, as only the scripts are read
       );
       return seen.find((f) => f.includes('__lintFeature')) ?? '';
     };
@@ -63,13 +63,11 @@ describe('capture: the feature selectors it hands the page', () => {
 describe('capture: how far a picture may be from its screen', () => {
   const screen: Screen = { width: 40, height: 40, items: [] };
   const run = (devicePixelsShort: number) =>
-    capture(
-      'u',
-      [],
-      874,
-      874,
-      pageOf(screen, (c) => white(c.width * SCALE, c.height * SCALE - devicePixelsShort)),
-    );
+    capture('u', [], {
+      width: 874,
+      height: 874,
+      open: pageOf(screen, (c) => white(c.width * SCALE, c.height * SCALE - devicePixelsShort)),
+    });
   it.each([0, 1])('takes a picture %i device pixels short', async (short) => {
     await expect(run(short)).resolves.toBeDefined();
   });
@@ -87,15 +85,7 @@ describe('capture: a picture the ink cannot be read from', () => {
     };
     // a real header (so its height reads) and no pixels behind it
     const head = white(40 * SCALE, 40 * SCALE).subarray(0, 40);
-    await expect(
-      capture(
-        'u',
-        [],
-        40,
-        874,
-        pageOf(screen, () => head),
-      ),
-    ).rejects.toThrow();
+    await expect(capture('u', [], { width: 40, height: 874, open: pageOf(screen, () => head) })).rejects.toThrow();
   });
 });
 
@@ -129,8 +119,8 @@ describe('capture: ink read from a band away from the left edge', () => {
         );
       return quickPng({ width: w, height: c.height * SCALE, data: rows });
     };
-    const full = await capture('u', [], W, H, pageOf(screen, shot));
-    const band = await capture('u', [], W, H, pageOf(screen, shot), undefined, true);
+    const full = await capture('u', [], { width: W, height: H, open: pageOf(screen, shot) });
+    const band = await capture('u', [], { width: W, height: H, open: pageOf(screen, shot), band: true });
     expect(full.screen.items[0].ink).toEqual({ x: 41, y: 22, w: 4, h: 4 });
     expect(band.screen.items[0].ink).toEqual(full.screen.items[0].ink);
   });

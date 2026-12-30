@@ -30,6 +30,27 @@ function readOrNull(file: string): string | null {
   }
 }
 
+/** The commands `npx` finds: the lockfile's, or without one what is installed. */
+function binsOf(root: string, lock: string | null): Set<string> {
+  if (lock === null) {
+    try {
+      return new Set(readdirSync(path.join(root, 'node_modules', '.bin')));
+    } catch {
+      // Neither: no bins to know of.
+      return new Set();
+    }
+  }
+  const parsed = JSON.parse(lock) as {
+    packages?: Record<string, { bin?: Record<string, string> | string; name?: string }>;
+  };
+  const bins: Set<string> = new Set();
+  for (const [where, entry] of Object.entries(parsed.packages ?? {})) {
+    if (typeof entry.bin === 'string') bins.add(entry.name ?? where.replace(/^.*node_modules\//, ''));
+    else for (const name of Object.keys(entry.bin ?? {})) bins.add(name);
+  }
+  return bins;
+}
+
 /**
  * Reads an app checkout's scripts, bins and make targets.
  */
@@ -37,26 +58,20 @@ export function appFacts(root: string): AppFacts {
   const read = (file: string) => readOrNull(path.join(root, file));
   const pkg: unknown = JSON.parse(read('package.json') ?? '{}');
   const scripts = new Set(Object.keys((pkg as { scripts?: Record<string, string> }).scripts ?? {}));
-  const bins: Set<string> = new Set();
-  const lock = read('package-lock.json');
-  if (lock !== null) {
-    const parsed = JSON.parse(lock) as {
-      packages?: Record<string, { bin?: Record<string, string> | string; name?: string }>;
-    };
-    for (const [where, entry] of Object.entries(parsed.packages ?? {})) {
-      if (typeof entry.bin === 'string') bins.add(entry.name ?? where.replace(/^.*node_modules\//, ''));
-      else for (const name of Object.keys(entry.bin ?? {})) bins.add(name);
-    }
-  } else {
-    try {
-      for (const name of readdirSync(path.join(root, 'node_modules', '.bin'))) bins.add(name);
-    } catch {
-      // Neither: no bins to know of.
-    }
-  }
+  const bins = binsOf(root, read('package-lock.json'));
   const makefile = read('Makefile') ?? '';
   const makeTargets = new Set([...makefile.matchAll(/^([A-Za-z0-9_.-]+)\s*:(?!=)/gm)].map((match) => must(match[1])));
   return { scripts, bins, makeTargets, read };
+}
+
+/** Why `npm` with these words can't run in the app, or null. */
+function npmProblem([sub = '', script = '']: string[], facts: AppFacts): string | null {
+  if (sub === 'ci' || sub === 'audit') return null;
+  if (sub === 'test') return facts.scripts.has('test') ? null : 'package.json has no "test" script';
+  if (sub === 'run' || sub === 'run-script') {
+    return facts.scripts.has(script) ? null : `package.json has no "${script}" script`;
+  }
+  return `"npm ${sub}" isn't one of npm run, npm test, npm ci or npm audit`;
 }
 
 /**
@@ -70,15 +85,7 @@ export function commandProblem(part: string, facts: AppFacts): string | null {
   const [tool = '', ...rest] = words;
   const args = rest.filter((word) => !word.startsWith('-'));
   if (tool === 'git' || tool === 'test') return null;
-  if (tool === 'npm') {
-    const [sub = '', script = ''] = args;
-    if (sub === 'ci' || sub === 'audit') return null;
-    if (sub === 'test') return facts.scripts.has('test') ? null : 'package.json has no "test" script';
-    if (sub === 'run' || sub === 'run-script') {
-      return facts.scripts.has(script) ? null : `package.json has no "${script}" script`;
-    }
-    return `"npm ${sub}" isn't one of npm run, npm test, npm ci or npm audit`;
-  }
+  if (tool === 'npm') return npmProblem(args, facts);
   if (tool === 'npx') {
     const [name = ''] = args;
     if (/^(@[^/@\s]+\/)?[^/@\s]+@\S+$/.test(name)) return null;

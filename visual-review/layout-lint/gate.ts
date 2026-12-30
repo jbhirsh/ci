@@ -115,6 +115,47 @@ export function stamp(dir: string, only?: string[]): Gate {
   return g;
 }
 
+type Open = ReturnType<typeof findingsFor>;
+
+/** What is left open of one side of a screen's findings. */
+const countOf = (open: Open, pick: (side: string, rule: string) => boolean) =>
+  open.filter((f) => pick(f.side ?? 'build', f.rule)).length;
+
+/** What a screen held to a mock still lacks: the mock, main beside it, or a clean mock. */
+function mockProblems(n: string, r: LintResult, { open, mocked }: { open: Open; mocked: boolean }): string[] {
+  const out: string[] = [];
+  if (!mocked) out.push(`${n}: no mock was measured and none is marked not checked`);
+  if (!r.mock) return out;
+  if (!r.main)
+    out.push(
+      `${n}: main was not captured, so the mock was not held to it outside the feature: use run with "main" set`,
+    );
+  const m = countOf(open, (side) => side === 'mock');
+  if (m) out.push(`${n}: ${m} unresolved in the mock`);
+  return out;
+}
+
+/** What is left drifting from the mock, once drift has been measured. */
+function driftProblems(n: string, r: LintResult, open: Open): string[] {
+  const out: string[] = [];
+  if (r.drift !== true) out.push(`${n}: drift (missing and extra items) wasn't measured: use run`);
+  const d = countOf(open, (side, rule) => side === 'build' && rule === 'matches-mock');
+  if (d) out.push(`${n}: ${d} unresolved drift from the mock`);
+  return out;
+}
+
+/** One screen's problems for a gate of this kind. */
+function screenProblems(n: string, r: LintResult, { g, kind, open }: { g: Gate; kind: Kind; open: Open }): string[] {
+  const out: string[] = [];
+  if (kind !== 'build') out.push(...mockProblems(n, r, { open, mocked: !!r.mock || !!g.notChecked[n] }));
+  if (kind !== 'mock') {
+    const b = countOf(open, (side, rule) => side === 'build' && rule !== 'matches-mock');
+    if (b) out.push(`${n}: ${b} unresolved in the build`);
+  }
+  if (kind === 'screens' && r.mock) out.push(...driftProblems(n, r, open));
+  return out;
+}
+
 /**
  * Why this page can't be written or published yet: stale states, unresolved findings, unrun passes.
  * Empty when it can.
@@ -140,34 +181,19 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
       continue;
     }
     const open = withOpen ? findingsFor(r).filter((f) => f.severity === 'fix') : [];
-    const mocked = !!r.mock || !!g.notChecked[n];
-    const count = (pick: (side: string, rule: string) => boolean) =>
-      open.filter((f) => pick(f.side ?? 'build', f.rule)).length;
-    if (kind !== 'build' && !mocked) out.push(`${n}: no mock was measured and none is marked not checked`);
-    if (kind !== 'build' && r.mock && !r.main)
-      out.push(
-        `${n}: main was not captured, so the mock was not held to it outside the feature: use run with "main" set`,
-      );
-    if (kind !== 'build' && r.mock) {
-      const m = count((side) => side === 'mock');
-      if (m) out.push(`${n}: ${m} unresolved in the mock`);
-    }
-    if (kind !== 'mock') {
-      const b = count((side, rule) => side === 'build' && rule !== 'matches-mock');
-      if (b) out.push(`${n}: ${b} unresolved in the build`);
-    }
-    if (kind === 'screens' && r.mock) {
-      if (r.drift !== true) out.push(`${n}: drift (missing and extra items) wasn't measured: use run`);
-      const d = count((side, rule) => side === 'build' && rule === 'matches-mock');
-      if (d) out.push(`${n}: ${d} unresolved drift from the mock`);
-    }
+    out.push(...screenProblems(n, r, { g, kind, open }));
   }
   // alikeOf reads every result again: with one unreadable it would throw and lose the messages above.
-  for (const [n, fs] of withOpen && !unreadable ? alikeOf(dir) : []) {
+  return [...out, ...(withOpen && !unreadable ? unalikeProblems(dir, kind) : [])];
+}
+
+/** Screens left unlike the same thing on the others. */
+function unalikeProblems(dir: string, kind: Kind): string[] {
+  if (kind === 'mock') return [];
+  return [...alikeOf(dir)].flatMap(([n, fs]) => {
     const open = fs.filter((f) => f.severity === 'fix').length;
-    if (open && kind !== 'mock') out.push(`${n}: ${open} unlike the same thing on the other screens`);
-  }
-  return out;
+    return open ? [`${n}: ${open} unlike the same thing on the other screens`] : [];
+  });
 }
 
 /** The round a state is in: one more than the rounds in which a comment was about it. */

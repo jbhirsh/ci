@@ -187,6 +187,70 @@ export function readExceptions(raw: unknown): {
   return { entries, problems: [] };
 }
 
+/** What the run shot and excepted, to judge each offered key against. */
+type Shown = {
+  shown: Set<string>;
+  shownOn: Set<string>;
+  excepted: Map<string, string>;
+  passedOver: Set<string>;
+  attempts: Facts['attempts'];
+};
+
+/** What one offered key leaves wrong: unshot, or an exception for it that no longer holds. */
+function offeredFindings({ key, via, on = [] }: Facts['offered'][number], shot: Shown): Finding[] {
+  // Each project that found it shoots it: one project's shot can't stand in for another's that failed.
+  const missing = on.filter((p) => !shot.shownOn.has(`${p} ${key}`));
+  // An exception for a key one crawl passed over is about that, not about a shot CI tried and failed.
+  const reason = shot.passedOver.has(key) && !shot.attempts.has(key) ? undefined : shot.excepted.get(key);
+  const stale = (message: string): Finding[] => [{ kind: 'stale-exception', key, message }];
+  if (shot.shown.has(key) && missing.length === 0) {
+    return reason === undefined ? [] : stale(`${key} is listed as not shot, and is shot`);
+  }
+  if (reason === undefined) {
+    const where = missing.map((p) => ` in ${nameOf(p)}`).join(' and');
+    return [{ kind: 'unshot', key, message: `${key} (reached by ${via}) has no shot${where}` }];
+  }
+  if (reason === '') return [{ kind: 'no-reason', key, message: `${key} is listed as not shot with no reason` }];
+  if (shot.attempts.has(key)) return [];
+  return stale(`${key} is listed as not shot, but CI's own attempt to shoot it did not fail`);
+}
+
+/** Each key found and passed over, unless an exception gives a reason for it. */
+function missedFindings(missed: ReturnType<typeof missedKeys>, excepted: Map<string, string>): Finding[] {
+  const findings: Finding[] = [];
+  // An exception with a reason excuses one: the app may open a thing on a page at one width only.
+  for (const { key, project } of missed) {
+    if (excepted.get(key)) continue;
+    findings.push({
+      kind: 'missed',
+      key,
+      message: `${key} was found, but the ${nameOf(project)} crawl passed it over on that page`,
+    });
+  }
+  return findings;
+}
+
+/** What a handwritten shot gets wrong: no reason given for it, or the same picture as the generated one. */
+function handwrittenFindings(s: Shot & { key: string }, generated: Map<string, string | undefined>): Finding[] {
+  if (s.generated) return [];
+  const findings: Finding[] = [];
+  if (!s.why || !(WHY as readonly string[]).includes(s.why)) {
+    findings.push({
+      kind: 'missing-why',
+      key: s.key,
+      message: `${s.name} is handwritten with ${s.why ? `why "${s.why}"` : 'no why'}: say ${WHY.join(', ')}`,
+    });
+  }
+  if (s.hash && generated.get(s.key) === s.hash) {
+    findings.push({
+      kind: 'redundant',
+      key: s.key,
+      message: `${s.name} is identical to the generated shot of ${s.key}: delete it`,
+    });
+  }
+  return findings;
+}
+
 /**
  * Compares what the app offers with what the visual run shows.
  *
@@ -220,67 +284,13 @@ export function compare(facts: Facts): Report {
   const missed = missedKeys(facts.offered, facts.looked ?? {});
   const passedOver = new Set(missed.map((m) => m.key));
 
-  for (const { key, via, on = [] } of facts.offered) {
-    // Each project that found it shoots it: one project's shot can't stand in for another's that failed.
-    const missing = on.filter((p) => !shownOn.has(`${p} ${key}`));
-    // An exception for a key one crawl passed over is about that, not about a shot CI tried and failed.
-    const reason = passedOver.has(key) && !facts.attempts.has(key) ? undefined : excepted.get(key);
-    if (shown.has(key) && missing.length === 0) {
-      if (reason !== undefined) {
-        findings.push({
-          kind: 'stale-exception',
-          key,
-          message: `${key} is listed as not shot, and is shot`,
-        });
-      }
-      continue;
-    }
-    if (reason === undefined) {
-      const where = missing.map((p) => ` in ${nameOf(p)}`).join(' and');
-      findings.push({ kind: 'unshot', key, message: `${key} (reached by ${via}) has no shot${where}` });
-    } else if (reason === '') {
-      findings.push({
-        kind: 'no-reason',
-        key,
-        message: `${key} is listed as not shot with no reason`,
-      });
-    } else if (!facts.attempts.has(key)) {
-      findings.push({
-        kind: 'stale-exception',
-        key,
-        message: `${key} is listed as not shot, but CI's own attempt to shoot it did not fail`,
-      });
-    }
-  }
+  const shot: Shown = { shown, shownOn, excepted, passedOver, attempts: facts.attempts };
+  for (const offered of facts.offered) findings.push(...offeredFindings(offered, shot));
 
-  // An exception with a reason excuses one: the app may open a thing on a page at one width only.
-  for (const { key, project } of missed) {
-    if (excepted.get(key)) continue;
-    findings.push({
-      kind: 'missed',
-      key,
-      message: `${key} was found, but the ${nameOf(project)} crawl passed it over on that page`,
-    });
-  }
+  findings.push(...missedFindings(missed, excepted));
 
   const generated = new Map(real.filter((s) => s.generated && s.hash).map((s) => [s.key, s.hash]));
-  for (const s of real) {
-    if (s.generated) continue;
-    if (!s.why || !(WHY as readonly string[]).includes(s.why)) {
-      findings.push({
-        kind: 'missing-why',
-        key: s.key,
-        message: `${s.name} is handwritten with ${s.why ? `why "${s.why}"` : 'no why'}: say ${WHY.join(', ')}`,
-      });
-    }
-    if (s.hash && generated.get(s.key) === s.hash) {
-      findings.push({
-        kind: 'redundant',
-        key: s.key,
-        message: `${s.name} is identical to the generated shot of ${s.key}: delete it`,
-      });
-    }
-  }
+  for (const s of real) findings.push(...handwrittenFindings(s, generated));
 
   const offeredKeys = new Set(facts.offered.map((o) => o.key));
   return {

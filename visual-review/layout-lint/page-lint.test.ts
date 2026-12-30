@@ -13,7 +13,7 @@ const file = (html: string) => {
   return f;
 };
 const grabOf = (items: Item[], seen: number[] = []) =>
-  (async (_url: string, _steps: unknown, width: number) => {
+  (async (_url: string, _steps: unknown, { width = 402 }: { width?: number } = {}) => {
     seen.push(width);
     return { screen: { width, height: 300, items }, png: Buffer.from('x') };
   }) as unknown as typeof capture;
@@ -45,7 +45,7 @@ describe('lintPage', () => {
 
   it('measures a page taller than one picture in overlapping slices, down to its foot', async () => {
     const froms: unknown[] = [];
-    const grab = (async (_u: string, steps: readonly object[], width: number) => {
+    const grab = (async (_u: string, steps: readonly object[], { width }: { width: number }) => {
       // the widths are measured at once, so what is asked is read per width, not in call order
       if (width === 402) froms.push(steps.find((s) => 'slice' in s));
       return {
@@ -65,7 +65,7 @@ describe('lintPage', () => {
     const top: Item = { id: 'a', label: 'a', kind: 'box', box: { x: 380, y: 100, w: 50, h: 20 } };
     // where each slice, by number, lands: the last is clamped
     const lands: Record<number, number> = { 0: 0, 7600: 7600, 15200: 9000 };
-    const grab = (async (_u: string, steps: readonly object[], width: number) => {
+    const grab = (async (_u: string, steps: readonly object[], { width }: { width: number }) => {
       const asked = (steps.find((s) => 'slice' in s) as { slice: number } | undefined)?.slice ?? 0;
       const scrollY = lands[asked];
       // the same off-screen item sits at abs 9100 to 9120: in slices 2 and 3
@@ -92,7 +92,7 @@ describe('lintPage', () => {
     const inFlight: number[] = [];
     let release!: () => void;
     const both = new Promise<void>((go) => (release = go));
-    const grab = (async (_u: string, _s: unknown, width: number) => {
+    const grab = (async (_u: string, _s: unknown, { width }: { width: number }) => {
       inFlight.push(width);
       // neither width answers until the other has been asked: a sequential run would never get there
       if (inFlight.length === PAGE_WIDTHS.length) release();
@@ -105,7 +105,7 @@ describe('lintPage', () => {
 
   /** A capture of a page `height(from)` tall, noting each slice asked for at the phone's width. */
   const tall = (height: (from: number) => number, asked: number[], hold?: Promise<void>) =>
-    (async (_u: string, steps: readonly object[], width: number) => {
+    (async (_u: string, steps: readonly object[], { width }: { width: number }) => {
       const from = (steps.find((s) => 'slice' in s) as { slice: number } | undefined)?.slice ?? 0;
       if (width === 402) asked.push(from);
       if (from) await hold;
@@ -140,7 +140,7 @@ describe('lintPage', () => {
   });
 
   it('leaves out, and ignores a failure of, a slice past the foot of a page that turns out shorter', async () => {
-    const grab = (async (_u: string, steps: readonly object[], width: number) => {
+    const grab = (async (_u: string, steps: readonly object[], { width }: { width: number }) => {
       const from = (steps.find((s) => 'slice' in s) as { slice: number } | undefined)?.slice ?? 0;
       if (from > 7600) throw new Error('no such slice');
       const pageHeight = from ? 9000 : 20000;

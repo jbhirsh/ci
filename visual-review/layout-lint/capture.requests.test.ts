@@ -20,7 +20,7 @@ const png = (w: number, h: number) =>
 
 /** `capture` with no picture, as these tests read only when it measures. */
 const capture = (url: string, steps: [], width: number, height: number, open: () => Promise<Browser>) =>
-  captured(url, steps, width, height, open, undefined, false, undefined, false, undefined, 'dark', false, false);
+  captured(url, steps, { width, height, open, band: false, keep: false, scheme: 'dark', axe: false, picture: false });
 
 type Req = { resourceType: () => string; url: () => string };
 const req = (type = 'fetch'): Req => ({ resourceType: () => type, url: () => `http://x/${type}` });

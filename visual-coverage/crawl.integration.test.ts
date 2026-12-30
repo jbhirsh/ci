@@ -8,7 +8,8 @@ import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { crawl, openNow, replay } from './crawl.ts';
+import { crawl, replay } from './crawl.ts';
+import { openNow } from './triggers.ts';
 import type { Crawl } from './crawl.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
@@ -199,7 +200,7 @@ describe.skipIf(!runs)('replay, in WebKit', () => {
 
   it('clicks the control of the recorded name when one before it has gone', async () => {
     // Recorded on a load with one more control before it, so it was second.
-    await replay(page, ORIGIN, '/', [{ scope: 'body', nth: 1, name: 'Helper' }], {});
+    await replay(page, ORIGIN, '/', { steps: [{ scope: 'body', nth: 1, name: 'Helper' }], seams: {} });
     expect(await openNow(page)).toEqual([{ role: 'dialog', name: 'Helper' }]);
   });
 });

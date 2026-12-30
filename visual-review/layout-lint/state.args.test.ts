@@ -33,12 +33,15 @@ const picture = (w: number, h: number, unique = true) => {
 type Call = unknown[];
 type Shot = { screen: Screen; png: Buffer; shown?: Buffer };
 
+/** A capture's third argument. */
+const optionsOf = (args: unknown[]) => (args[2] ?? {}) as NonNullable<Parameters<typeof capture>[2]>;
+
 /** A capture that records its arguments and answers by the address: build, mock or main. */
 function recorder(answer: (url: string) => Shot) {
   const calls: Call[] = [];
   const grab = (async (...args: unknown[]) => {
     // the harder conditions are measured again with a condition as the last argument: not asked of these
-    if (args[9] === undefined) calls.push(args);
+    if (optionsOf(args).condition === undefined) calls.push(args);
     return answer(String(args[0]));
   }) as unknown as typeof capture;
   return { calls, grab };
@@ -109,9 +112,17 @@ describe('lintState', () => {
       r.grab,
     );
     expect(r.calls).toEqual([
-      ['http://build/', [{ click: 'one' }], 400, 800, undefined, '#a', false, ['.f'], true],
-      ['http://mock/', [{ click: 'two' }], 300, 600, undefined, '#b', false, ['.f']],
-      ['http://main/', [{ click: 'three' }], 400, 800, undefined, '#a', false, ['.g'], true],
+      [
+        'http://build/',
+        [{ click: 'one' }],
+        { width: 400, height: 800, scope: '#a', band: false, feature: ['.f'], keep: true },
+      ],
+      ['http://mock/', [{ click: 'two' }], { width: 300, height: 600, scope: '#b', band: false, feature: ['.f'] }],
+      [
+        'http://main/',
+        [{ click: 'three' }],
+        { width: 400, height: 800, scope: '#a', band: false, feature: ['.g'], keep: true },
+      ],
     ]);
   });
 
@@ -131,9 +142,9 @@ describe('lintState', () => {
       r.grab,
     );
     expect(r.calls).toEqual([
-      ['http://build/', [], 400, 800, undefined, '#a', false, undefined, true],
-      ['http://mock/', [], 400, 800, undefined, '#a', false, undefined],
-      ['http://main/', [], 400, 800, undefined, '#a', false, undefined, true],
+      ['http://build/', [], { width: 400, height: 800, scope: '#a', band: false, feature: undefined, keep: true }],
+      ['http://mock/', [], { width: 400, height: 800, scope: '#a', band: false, feature: undefined }],
+      ['http://main/', [], { width: 400, height: 800, scope: '#a', band: false, feature: undefined, keep: true }],
     ]);
     const s = recorder(() => flat());
     await lintState(
@@ -270,7 +281,8 @@ describe('lintState under the harder conditions', () => {
   it('measures the build and the mock again under each condition, a 320px screen at that width', async () => {
     const seen: [string, unknown, unknown][] = [];
     const grab = (async (...a: unknown[]) => {
-      if (a[9] !== undefined) seen.push([String(a[0]), a[2], a[9]]);
+      const { condition, width } = optionsOf(a);
+      if (condition !== undefined) seen.push([String(a[0]), width, condition]);
       return flat();
     }) as unknown as typeof capture;
     const res = await lintState(
@@ -302,7 +314,7 @@ describe('lintState under the harder conditions', () => {
   it("takes the conditions already measured (a test's live page) in place of capturing them again", async () => {
     const conditions: unknown[] = [];
     const grab = (async (...a: unknown[]) => {
-      if (a[9] !== undefined) conditions.push(a[9]);
+      if (optionsOf(a).condition !== undefined) conditions.push(optionsOf(a).condition);
       return flat();
     }) as unknown as typeof capture;
     const stress = [{ condition: 'a 320px screen', build: { width: 320, height: 600, items: [] } }];
@@ -314,14 +326,14 @@ describe('lintState under the harder conditions', () => {
   it('asks for no band and no kept pictures, takes the steps as given, and a mock scope of its own', async () => {
     const calls: unknown[][] = [];
     const grab = (async (...a: unknown[]) => {
-      if (a[9] !== undefined) calls.push(a);
+      if (optionsOf(a).condition !== undefined) calls.push(a);
       return flat();
     }) as unknown as typeof capture;
     await lintState({ name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', scope: '.build' }, grab);
     // no steps given: an empty list, not nothing; the mock falls back to the build's scope
     expect(calls.every((a) => Array.isArray(a[1]) && a[1].length === 0)).toBe(true);
-    expect(calls.every((a) => a[6] === false && a[8] === false)).toBe(true);
-    expect(calls.filter((a) => a[0] === 'http://m/').every((a) => a[5] === '.build')).toBe(true);
+    expect(calls.every((a) => optionsOf(a).band === false && optionsOf(a).keep === false)).toBe(true);
+    expect(calls.filter((a) => a[0] === 'http://m/').every((a) => optionsOf(a).scope === '.build')).toBe(true);
     calls.length = 0;
     await lintState(
       {
@@ -334,8 +346,8 @@ describe('lintState under the harder conditions', () => {
       },
       grab,
     );
-    expect(calls.filter((a) => a[0] === 'http://m/').every((a) => a[5] === '.mock')).toBe(true);
-    expect(calls.filter((a) => a[0] === 'http://b/').every((a) => a[5] === '.build')).toBe(true);
+    expect(calls.filter((a) => a[0] === 'http://m/').every((a) => optionsOf(a).scope === '.mock')).toBe(true);
+    expect(calls.filter((a) => a[0] === 'http://b/').every((a) => optionsOf(a).scope === '.build')).toBe(true);
   });
 
   it('has no mock side when the state has no mock', async () => {

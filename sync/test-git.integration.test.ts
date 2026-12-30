@@ -5,9 +5,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { gitIn } from './sync.ts';
+import { gitIn } from './git.ts';
 import { fakeGitWorld, PERSON } from './test-git.ts';
-import type { Git } from './sync.ts';
+import type { Git } from './git.ts';
 
 type World = {
   /** git in the bare remote, and in an empty repository that fetches from it */

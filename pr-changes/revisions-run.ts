@@ -289,15 +289,8 @@ function history(io: Io, body: string, table: Table, { head, before }: { head: s
   };
 }
 
-/**
- * The block's content for the PR's head, or null when nothing is to be written.
- */
-function plan(
-  io: Io,
-  body: string,
-  { repo, head, before }: { repo: string; head: string; before: string | null },
-): { text: string; at: { from: number; to: number } } | null {
-  const { start, end } = blocks.markers('revisions');
+/** Where the one Revisions block to write is, or null when there is none or it isn't ours to write. */
+function blockPair(io: Io, body: string): { from: number; to: number } | null {
   // Counted as the check does (revisionsPair), ignoring fenced or inline ones: they never disagree.
   const found = revisionsPair(body);
   const at = found.at;
@@ -309,6 +302,20 @@ function plan(
   }
   // Not inside another tool's block, which that tool rewrites.
   if (shielded(body).some((r) => r.from <= at.from && at.to <= r.to)) return null;
+  return at;
+}
+
+/**
+ * The block's content for the PR's head, or null when nothing is to be written.
+ */
+function plan(
+  io: Io,
+  body: string,
+  { repo, head, before }: { repo: string; head: string; before: string | null },
+): { text: string; at: { from: number; to: number } } | null {
+  const at = blockPair(io, body);
+  if (!at) return null;
+  const { start, end } = blocks.markers('revisions');
   const table = parseTable(body.slice(at.from + start.length, at.to - end.length), repo);
   const kept = table.rest.length;
   if (kept > 0) {
@@ -354,6 +361,32 @@ function putPair(body: string, at: { from: number; to: number }, text: string) {
   return body.slice(0, at.from) + marked + body.slice(at.to);
 }
 
+/** Whether nobody fills this PR's Revisions: closed, Dependabot, `bot/` or an autofix one. */
+function leftAlone(pull: ReturnType<Io['pull']>, repo: string) {
+  return (
+    pull.state !== 'open' ||
+    pull.author === 'dependabot[bot]' ||
+    pull.headRef.startsWith('bot/') ||
+    isAutofixPr({ headRef: pull.headRef, labels: pull.labels, headRepo: pull.headRepo, repo })
+  );
+}
+
+/** False for a fork, said in the log; throws when a row is wanted and no person's token is here. */
+function mayWrite(io: Io, pull: ReturnType<Io['pull']>, repo: string): boolean {
+  if (pull.headRepo !== repo) {
+    io.log(
+      "::notice::pr-changes: this PR is from a fork, which gets no person's token, so its Revisions row is added by hand",
+    );
+    return false;
+  }
+  if (!io.canWrite) {
+    throw new Error(
+      "pr-changes: Revisions needs BOT_PR_TOKEN (a person's token, Pull requests write): an edit by the Actions token starts no run of the description check, so the check would go on naming the old head, and the revision would have to be added by hand",
+    );
+  }
+  return true;
+}
+
 /**
  * Adds the row for the PR's head to its Revisions block when it is missing.
  *
@@ -364,31 +397,14 @@ export function revisions(io: Io, { repo, before }: { repo: string; before: stri
   // those, ci#307), or torn markers. A moved head with no markers gets the pair back, not silently
   // no Revisions.
   const pull = io.pull();
-  if (
-    pull.state !== 'open' ||
-    pull.author === 'dependabot[bot]' ||
-    pull.headRef.startsWith('bot/') ||
-    isAutofixPr({ headRef: pull.headRef, labels: pull.labels, headRepo: pull.headRepo, repo })
-  ) {
-    return false;
-  }
+  if (leftAlone(pull, repo)) return false;
   let current = io.body();
   for (let attempt = 1; ; attempt++) {
     // Always inserted: with one head, or `edited` without BEFORE, `plan` writes nothing.
     const base = withPair(current);
     const planned = plan(io, base, { repo, head: pull.headSha, before });
     if (planned === null) return false;
-    if (pull.headRepo !== repo) {
-      io.log(
-        "::notice::pr-changes: this PR is from a fork, which gets no person's token, so its Revisions row is added by hand",
-      );
-      return false;
-    }
-    if (!io.canWrite) {
-      throw new Error(
-        "pr-changes: Revisions needs BOT_PR_TOKEN (a person's token, Pull requests write): an edit by the Actions token starts no run of the description check, so the check would go on naming the old head, and the revision would have to be added by hand",
-      );
-    }
+    if (!mayWrite(io, pull, repo)) return false;
     const out = putPair(base, planned.at, planned.text);
     if (out.length > MAX_CHARS) {
       io.log(

@@ -238,6 +238,86 @@ export function pairsAt(commits: readonly Commit[], level: Level): [number, numb
   return [...found.values()].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
 }
 
+type Image = { file: string; svg: string; sha: string };
+type Wanted = { pair: [number, number]; missing: Image[] };
+
+/** Puts each picture already linked and still checking out into `known`: the pairs still missing one. */
+async function reuseLinks(
+  io: Io,
+  body: string,
+  pairs: readonly [number, number][],
+  {
+    claimed,
+    known,
+    mayUpload,
+    byMark,
+  }: { claimed: Map<string, string>; known: Map<string, string>; mayUpload: boolean; byMark: boolean },
+): Promise<Wanted[]> {
+  const wanted: Wanted[] = [];
+  for (const pair of pairs) {
+    const missing: Image[] = [];
+    for (const image of images(...pair)) {
+      const link = claimed.get(image.sha);
+      if (link !== undefined && (await io.verify(link, image.sha))) known.set(image.sha, link);
+      // Without upload rights (or only via mark), keep shown pictures despite one failed fetch. New
+      // links can briefly 404 (lib/attach.ts). The description is the author's.
+      else if (link !== undefined && (!mayUpload || byMark) && body.includes(`"${link}"`)) {
+        io.log('::notice::pr-changes: kept a picture the description shows, which could not be checked again');
+        known.set(image.sha, link);
+      } else missing.push(image);
+    }
+    if (missing.length > 0) wanted.push({ pair, missing });
+  }
+  return wanted;
+}
+
+/** Warns that an edit's pictures didn't attach, after `from` of the `wanted` pairs had. */
+function uploadFailed(io: Io, error: unknown, { from, wanted }: { from: number; wanted: number }) {
+  const why = error instanceof Error ? error.message : String(error);
+  io.log(
+    from === 0
+      ? `::warning::pr-changes: attaching the pictures failed (${why}): their counts stay plain text`
+      : `::warning::pr-changes: attaching the pictures failed after ${from} pair(s) (${why}): the other ${wanted - from} stay plain text`,
+  );
+}
+
+/** Attaches the wanted pairs' pictures, a few an edit, putting each link that came back into `known`. */
+function uploadPictures(io: Io, upload: NonNullable<Io['upload']>, wanted: Wanted[], known: Map<string, string>) {
+  const uploading = wanted.slice(0, MAX_RUN_PAIRS);
+  if (wanted.length > MAX_RUN_PAIRS) {
+    io.log(
+      `::notice::pr-changes: ${wanted.length} new pairs of counts, over the ${MAX_RUN_PAIRS} a run uploads: the rest stay plain text, for the run this one's write wakes if it makes progress`,
+    );
+  }
+  // Read again just before each edit, which overwrites it: a person may have saved
+  // a change meanwhile. Earlier links are kept in `known`, for the index.
+  for (let from = 0; from < uploading.length; from += MAX_PAIRS) {
+    const was = io.body();
+    const files = uploading.slice(from, from + MAX_PAIRS).flatMap((w) => w.missing);
+    const staging = files.map((f) => `![${f.sha}](./${f.file})`).join('\n');
+    // Replacing staging writes links to the index, without `left`, so the woken run won't upload. A
+    // first upload, with no index, leaves it to the final write.
+    const base = from === 0 && ownBlock(was, 'index') === null ? was : putBlock(was, 'index', indexText(known));
+    let after: string;
+    try {
+      after = upload(files, putBlock(base, 'staging', staging), was);
+    } catch (error) {
+      // Whatever gh left in the description, the final write drops the staging block;
+      // the pictures earlier edits attached are kept.
+      uploadFailed(io, error, { from, wanted: wanted.length });
+      return;
+    }
+    // Only the staging block names what this edit attached: the index there is a claim,
+    // checked only when reused.
+    const uploaded = readIndex(dropBlock(after, 'index'));
+    for (const f of files) {
+      const link = uploaded.get(f.sha);
+      if (link !== undefined) known.set(f.sha, link);
+      else io.log(`::warning::pr-changes: no link came back for a picture; its counts stay plain text`);
+    }
+  }
+}
+
 /**
  * Links for shown pairs: checked index reuse, else upload when allowed.
  *
@@ -259,24 +339,7 @@ async function resolve(
   const mayUpload = io.upload !== null && !(indexed && readLeft(body) === 0);
   // Only the mark lets this run upload: what the description shows was attached already.
   const byMark = mayUpload && indexed;
-  const wanted: {
-    pair: [number, number];
-    missing: { file: string; svg: string; sha: string }[];
-  }[] = [];
-  for (const pair of pairs) {
-    const missing: { file: string; svg: string; sha: string }[] = [];
-    for (const image of images(...pair)) {
-      const link = claimed.get(image.sha);
-      if (link !== undefined && (await io.verify(link, image.sha))) known.set(image.sha, link);
-      // Without upload rights (or only via mark), keep shown pictures despite one failed fetch. New
-      // links can briefly 404 (lib/attach.ts). The description is the author's.
-      else if (link !== undefined && (!mayUpload || byMark) && body.includes(`"${link}"`)) {
-        io.log('::notice::pr-changes: kept a picture the description shows, which could not be checked again');
-        known.set(image.sha, link);
-      } else missing.push(image);
-    }
-    if (missing.length > 0) wanted.push({ pair, missing });
-  }
+  const wanted = await reuseLinks(io, body, pairs, { claimed, known, mayUpload, byMark });
   const missing = wanted.length;
   if (missing === 0) return { known, tried: false, missing };
   if (!mayUpload || !io.upload) {
@@ -285,45 +348,60 @@ async function resolve(
     );
     return { known, tried: false, missing };
   }
-  const uploading = wanted.slice(0, MAX_RUN_PAIRS);
-  if (wanted.length > MAX_RUN_PAIRS) {
-    io.log(
-      `::notice::pr-changes: ${wanted.length} new pairs of counts, over the ${MAX_RUN_PAIRS} a run uploads: the rest stay plain text, for the run this one's write wakes if it makes progress`,
-    );
-  }
-  // Read again just before each edit, which overwrites it: a person may have saved
-  // a change meanwhile. Earlier links are kept in `known`, for the index.
-  for (let from = 0; from < uploading.length; from += MAX_PAIRS) {
-    const was = io.body();
-    const files = uploading.slice(from, from + MAX_PAIRS).flatMap((w) => w.missing);
-    const staging = files.map((f) => `![${f.sha}](./${f.file})`).join('\n');
-    // Replacing staging writes links to the index, without `left`, so the woken run won't upload. A
-    // first upload, with no index, leaves it to the final write.
-    const base = from === 0 && ownBlock(was, 'index') === null ? was : putBlock(was, 'index', indexText(known));
-    let after: string;
-    try {
-      after = io.upload(files, putBlock(base, 'staging', staging), was);
-    } catch (error) {
-      // Whatever gh left in the description, the final write drops the staging block;
-      // the pictures earlier edits attached are kept.
-      const why = error instanceof Error ? error.message : String(error);
-      io.log(
-        from === 0
-          ? `::warning::pr-changes: attaching the pictures failed (${why}): their counts stay plain text`
-          : `::warning::pr-changes: attaching the pictures failed after ${from} pair(s) (${why}): the other ${wanted.length - from} stay plain text`,
-      );
-      return { known, tried: true, missing };
-    }
-    // Only the staging block names what this edit attached: the index there is a claim,
-    // checked only when reused.
-    const uploaded = readIndex(dropBlock(after, 'index'));
-    for (const f of files) {
-      const link = uploaded.get(f.sha);
-      if (link !== undefined) known.set(f.sha, link);
-      else io.log(`::warning::pr-changes: no link came back for a picture; its counts stay plain text`);
-    }
-  }
+  uploadPictures(io, io.upload, wanted, known);
   return { known, tried: true, missing };
+}
+
+type Filling = {
+  commits: ReturnType<Io['commits']>;
+  where: { repo: string; number: number };
+  pair: (a: number, r: number) => string;
+  known: Map<string, string>;
+  left: number;
+  /** whether an upload was attempted */
+  tried: boolean;
+  unindexed: (text: string) => string;
+};
+
+/** The description `current` with its slots filled and the index of links they use. */
+function filledBody(io: Io, current: string, { commits, where, pair, known, left, tried, unindexed }: Filling) {
+  // The staging block, if an upload left one, is gone from what is written.
+  const clean = dropBlock(current, 'staging');
+  const idx = (text: string) => indexWithLeft(new Map([...known].filter(([, link]) => text.includes(link))), left);
+  const ask = indexWithLeft(known, left);
+  const filled = fill(unindexed(clean), commits, where, {
+    pair,
+    reserve: ask === '' ? 0 : ask.length + BLOCK_CHARS,
+  });
+  const index = idx(filled.body);
+  // After an upload attempt, keep the index, even empty, stopping woken reuploads.
+  const marked = ownBlock(clean, 'index') !== null && readIndex(clean).size === 0;
+  const out =
+    index === '' && !tried && !marked ? dropBlock(filled.body, 'index') : putBlock(filled.body, 'index', index);
+  if (filled.problem) io.log(`::warning::pr-changes: ${filled.problem}`);
+  return out;
+}
+
+/** Writes the filled description, reworking it when a person edited it meanwhile. */
+function writeChanges(io: Io, filling: Filling): boolean {
+  let current = io.body();
+  for (let attempt = 1; ; attempt++) {
+    const out = filledBody(io, current, filling);
+    if (out === current) return false;
+    const now = io.body();
+    if (now === current) {
+      // Named apart from `io.write`, which Semgrep's express rule reads as a response's, after
+      // `io.body()` as a request's.
+      const { write } = io;
+      write(out);
+      return true;
+    }
+    if (attempt === ATTEMPTS) {
+      throw new Error(`the description kept changing: gave up after ${ATTEMPTS} reads`);
+    }
+    current = now;
+    if (placed(current).length === 0) return false;
+  }
 }
 
 /**
@@ -358,37 +436,7 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
     return small !== undefined && large !== undefined ? picture(a, r, { small, large }) : plain(a, r);
   };
 
-  let current = io.body();
-  for (let attempt = 1; ; attempt++) {
-    // The staging block, if an upload left one, is gone from what is written.
-    const clean = dropBlock(current, 'staging');
-    const idx = (text: string) => indexWithLeft(new Map([...known].filter(([, link]) => text.includes(link))), left);
-    const ask = indexWithLeft(known, left);
-    const filled = fill(unindexed(clean), commits, where, {
-      pair,
-      reserve: ask === '' ? 0 : ask.length + BLOCK_CHARS,
-    });
-    const index = idx(filled.body);
-    // After an upload attempt, keep the index, even empty, stopping woken reuploads.
-    const marked = ownBlock(clean, 'index') !== null && readIndex(clean).size === 0;
-    const out =
-      index === '' && !tried && !marked ? dropBlock(filled.body, 'index') : putBlock(filled.body, 'index', index);
-    if (filled.problem) io.log(`::warning::pr-changes: ${filled.problem}`);
-    if (out === current) return false;
-    const now = io.body();
-    if (now === current) {
-      // Named apart from `io.write`, which Semgrep's express rule reads as a response's, after
-      // `io.body()` as a request's.
-      const { write } = io;
-      write(out);
-      return true;
-    }
-    if (attempt === ATTEMPTS) {
-      throw new Error(`the description kept changing: gave up after ${ATTEMPTS} reads`);
-    }
-    current = now;
-    if (placed(current).length === 0) return false;
-  }
+  return writeChanges(io, { commits, where, pair, known, left, tried, unindexed });
 }
 
 /**

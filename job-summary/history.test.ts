@@ -126,16 +126,16 @@ describe('pastRuns', () => {
         workflow_runs: [run(41, 'main', '2026-10-29T09:00:00Z'), run(30, 'main', '2026-10-28T09:00:00Z')],
       },
     });
-    expect((await pastRuns('o/r', run(42, 'feat/x', '2026-10-29T10:00:00Z'), 'main', 2, gh)).map((r) => r.id)).toEqual([
-      41, 40,
-    ]);
+    expect(
+      (await pastRuns('o/r', run(42, 'feat/x', '2026-10-29T10:00:00Z'), 'main', { count: 2, gh })).map((r) => r.id),
+    ).toEqual([41, 40]);
   });
 
   it('asks once when the run is on the default branch, and skips a page that fails', async () => {
     const calls: string[][] = [];
     expect(
-      (await pastRuns('o/r', run(42, null, ''), 'main', 2, fakeGh({}, calls))).concat(
-        await pastRuns('o/r', run(42, 'main', ''), 'main', 2, fakeGh({}, calls)),
+      (await pastRuns('o/r', run(42, null, ''), 'main', { count: 2, gh: fakeGh({}, calls) })).concat(
+        await pastRuns('o/r', run(42, 'main', ''), 'main', { count: 2, gh: fakeGh({}, calls) }),
       ),
     ).toEqual([]);
     expect(calls).toHaveLength(2);
@@ -248,9 +248,13 @@ describe('history', () => {
 
   it("gives each earlier run with the job its job and record's tests, skipping runs without it", async () => {
     const asked: [number, string][] = [];
-    const past = await history('o/r', now, 'main', 'E2E', 3, gh, (id, artifact) => {
-      asked.push([id, artifact]);
-      return id === 3 ? '{"seconds":70,"tests":[{"name":"T","seconds":1,"result":"passed"}]}' : null;
+    const past = await history('o/r', now, 'main', 'E2E', {
+      count: 3,
+      gh,
+      record: (id, artifact) => {
+        asked.push([id, artifact]);
+        return id === 3 ? '{"seconds":70,"tests":[{"name":"T","seconds":1,"result":"passed"}]}' : null;
+      },
     });
     expect(past.map((p) => [p.run.id, p.tests, p.seconds])).toEqual([
       [3, [{ name: 'T', seconds: 1, result: 'passed' }], 70],
@@ -263,7 +267,7 @@ describe('history', () => {
   });
 
   it('downloads the records with gh by default', async () => {
-    const past = await history('o/r', now, 'main', 'E2E', 3, gh);
+    const past = await history('o/r', now, 'main', 'E2E', { count: 3, gh });
     expect(past.map((p) => p.tests)).toEqual([null, null]);
   });
 
@@ -293,7 +297,7 @@ describe('history', () => {
       return JSON.stringify({ jobs: [{ name: 'E2E', completed_at: `done ${id}` }] });
     };
     const late = run(500, 'main', '2026-10-29T21:00:00Z');
-    const past = await history('o/r', late, 'main', 'E2E', count, slow, () => null);
+    const past = await history('o/r', late, 'main', 'E2E', { count, gh: slow, record: () => null });
     expect(past.map((p) => p.run.id)).toEqual(runs.map((r) => r.id));
     expect(most).toBe(CONCURRENCY);
   });
@@ -301,7 +305,7 @@ describe('history', () => {
   it('stops looking once its time is up, keeping what it read', async () => {
     let t = 0;
     const clock = () => (t += 1000);
-    const past = await history('o/r', now, 'main', 'E2E', 3, gh, () => null, 1500, clock);
+    const past = await history('o/r', now, 'main', 'E2E', { count: 3, gh, record: () => null, until: 1500, clock });
     expect(past.map((p) => p.run.id)).toEqual([3]);
   });
 });
@@ -318,7 +322,7 @@ describe("measurements' history", () => {
     );
     const only = { event: 'deployment_status', branches: ['main'] };
     expect(
-      (await pastRuns('o/r', run(42, 'feat', '2026-10-29T10:00:00Z'), 'main', 2, gh, only)).map((r) => r.id),
+      (await pastRuns('o/r', run(42, 'feat', '2026-10-29T10:00:00Z'), 'main', { count: 2, gh, only })).map((r) => r.id),
     ).toEqual([41]);
     expect(calls).toHaveLength(1);
   });
@@ -356,18 +360,15 @@ describe("measurements' history", () => {
       'repos/o/r/actions/runs/3/jobs?per_page=100': { jobs: [{ name: 'P', completed_at: 'x' }] },
       'repos/o/r/actions/runs/1/jobs?per_page=100': { jobs: [{ name: 'P', completed_at: 'x' }] },
     });
-    const past = await history(
-      'o/r',
-      run(4, 'feat', '2026-10-29T10:00:00Z'),
-      'main',
-      'P',
-      3,
+    const past = await history('o/r', run(4, 'feat', '2026-10-29T10:00:00Z'), 'main', 'P', {
+      count: 3,
       gh,
-      (id) => (id === 3 ? '{"seconds":5,"measurements":{"environment":"production","values":[]}}' : '{"seconds":5}'),
-      Infinity,
-      Date.now,
-      { event: 'push', branches: ['main'] },
-    );
+      record: (id) =>
+        id === 3 ? '{"seconds":5,"measurements":{"environment":"production","values":[]}}' : '{"seconds":5}',
+      until: Infinity,
+      clock: Date.now,
+      only: { event: 'push', branches: ['main'] },
+    });
     expect(past.map((p) => p.measurements)).toEqual([{ environment: 'production', values: [] }, undefined]);
     expect('measurements' in past[1]).toBe(false);
   });

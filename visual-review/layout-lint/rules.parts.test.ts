@@ -101,31 +101,50 @@ describe('contrast', () => {
 });
 
 describe('overlapping', () => {
-  const c = (id: string, x: number, y = 0, w = 50, h = 20, over: Partial<Item> = {}) =>
-    item(id, { kind: 'control', box: { x, y, w, h }, ...over });
+  const c = (
+    id: string,
+    x: number,
+    { y = 0, w = 50, h = 20, over = {} }: { y?: number; w?: number; h?: number; over?: Partial<Item> } = {},
+  ) => item(id, { kind: 'control', box: { x, y, w, h }, ...over });
   it('names two like pieces sharing more than 2px each way, the later one', () => {
     const [f] = overlapping(screen([c('a', 0), c('b', 30)]));
     expect(f.title).toBe('b overlaps a');
     expect(f.measured).toBe('they share 20 by 20px');
     expect(f.item).toBe('b');
     expect(f.rule).toBe('overlapping');
-    expect(overlapping(screen([c('a', 0), c('b', 47.9, 0)]))[0].measured).toBe('they share 2 by 20px');
+    expect(overlapping(screen([c('a', 0), c('b', 47.9, { y: 0 })]))[0].measured).toBe('they share 2 by 20px');
     expect(overlapping(screen([c('a', 0), c('b', 48)]))).toEqual([]);
-    expect(overlapping(screen([c('a', 0, 0, 50, 20), c('b', 30, 17.9, 50, 20)]))).toHaveLength(1);
-    expect(overlapping(screen([c('a', 0, 0, 50, 20), c('b', 30, 18, 50, 20)]))).toEqual([]);
+    expect(
+      overlapping(screen([c('a', 0, { y: 0, w: 50, h: 20 }), c('b', 30, { y: 17.9, w: 50, h: 20 })])),
+    ).toHaveLength(1);
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 50, h: 20 }), c('b', 30, { y: 18, w: 50, h: 20 })]))).toEqual([]);
     expect(overlapping(screen([c('a', 0), c('b', 50)]))).toEqual([]);
     expect(overlapping(screen([c('a', 0), c('b', 80)]))).toEqual([]);
   });
   it('lets one inside the other pass, to half a pixel', () => {
-    expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 10, 10, 20, 20)]))).toEqual([]);
-    expect(overlapping(screen([c('b', 10, 10, 20, 20), c('a', 0, 0, 100, 40)]))).toEqual([]);
-    expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', -0.5, 10, 20, 20)]))).toEqual([]);
-    expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', -0.6, 10, 20, 20)]))).toHaveLength(1);
-    expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 10, -0.6, 20, 20)]))).toHaveLength(1);
-    expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 81, 10, 20, 20)]))).toHaveLength(1);
-    expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 80.5, 10, 20, 20)]))).toEqual([]);
-    expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 10, 30.5, 20, 10)]))).toEqual([]);
-    expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 10, 31, 20, 10)]))).toHaveLength(1);
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 100, h: 40 }), c('b', 10, { y: 10, w: 20, h: 20 })]))).toEqual([]);
+    expect(overlapping(screen([c('b', 10, { y: 10, w: 20, h: 20 }), c('a', 0, { y: 0, w: 100, h: 40 })]))).toEqual([]);
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 100, h: 40 }), c('b', -0.5, { y: 10, w: 20, h: 20 })]))).toEqual(
+      [],
+    );
+    expect(
+      overlapping(screen([c('a', 0, { y: 0, w: 100, h: 40 }), c('b', -0.6, { y: 10, w: 20, h: 20 })])),
+    ).toHaveLength(1);
+    expect(
+      overlapping(screen([c('a', 0, { y: 0, w: 100, h: 40 }), c('b', 10, { y: -0.6, w: 20, h: 20 })])),
+    ).toHaveLength(1);
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 100, h: 40 }), c('b', 81, { y: 10, w: 20, h: 20 })]))).toHaveLength(
+      1,
+    );
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 100, h: 40 }), c('b', 80.5, { y: 10, w: 20, h: 20 })]))).toEqual(
+      [],
+    );
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 100, h: 40 }), c('b', 10, { y: 30.5, w: 20, h: 10 })]))).toEqual(
+      [],
+    );
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 100, h: 40 }), c('b', 10, { y: 31, w: 20, h: 10 })]))).toHaveLength(
+      1,
+    );
   });
   it('compares controls with controls, text with text and words with a control, never a box, never nested', () => {
     const tx = (id: string, x: number) => item(id, { kind: 'text', box: { x, y: 0, w: 50, h: 20 } });
@@ -138,12 +157,17 @@ describe('overlapping', () => {
         screen([item('a', { box: { x: 0, y: 0, w: 50, h: 20 } }), item('b', { box: { x: 30, y: 0, w: 50, h: 20 } })]),
       ),
     ).toEqual([]);
-    expect(overlapping(screen([c('a', 0), c('b', 30, 0, 50, 20, { nested: 'a' })]))).toEqual([]);
-    expect(overlapping(screen([c('a', 0, 0, 50, 20, { nested: 'b' }), c('b', 30)]))).toEqual([]);
-    expect(overlapping(screen([c('a', 0, 0, 50, 20, { floating: true }), c('b', 30)]))).toEqual([]);
-    expect(overlapping(screen([c('a', 0), c('b', 30, 0, 50, 20, { floating: true })]))).toEqual([]);
+    expect(overlapping(screen([c('a', 0), c('b', 30, { y: 0, w: 50, h: 20, over: { nested: 'a' } })]))).toEqual([]);
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 50, h: 20, over: { nested: 'b' } }), c('b', 30)]))).toEqual([]);
+    expect(overlapping(screen([c('a', 0, { y: 0, w: 50, h: 20, over: { floating: true } }), c('b', 30)]))).toEqual([]);
+    expect(overlapping(screen([c('a', 0), c('b', 30, { y: 0, w: 50, h: 20, over: { floating: true } })]))).toEqual([]);
     expect(
-      overlapping(screen([c('a', 0, 0, 50, 20, { floating: true }), c('b', 30, 0, 50, 20, { floating: true })])),
+      overlapping(
+        screen([
+          c('a', 0, { y: 0, w: 50, h: 20, over: { floating: true } }),
+          c('b', 30, { y: 0, w: 50, h: 20, over: { floating: true } }),
+        ]),
+      ),
     ).toHaveLength(1);
   });
   it('compares every pair, not only neighbours', () => {

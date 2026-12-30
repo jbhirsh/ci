@@ -15,7 +15,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { openNow } from './crawl.ts';
+import { openNow } from './triggers.ts';
 import { AS_OWNER } from './keys.ts';
 import type { Page } from './crawl.ts';
 

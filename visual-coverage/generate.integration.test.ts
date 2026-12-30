@@ -101,12 +101,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
           await adapter.shoot?.(p, name);
         },
       },
-      o.worker ?? 0,
-      SUF,
-      base,
-      o.checks,
-      undefined,
-      o.shared,
+      { worker: o.worker ?? 0, suffix: SUF, base, checks: o.checks, shared: o.shared },
     );
     const side = (file: string) => readFileSync(path.join(base, 'visual-shots/coverage', file), 'utf8');
     const lines = () =>

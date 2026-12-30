@@ -6,7 +6,6 @@
 // Inputs come in env: PR, SCENARIOS, SIDE_BY_SIDE, AFTER_ONLY, AUTOMATIC.
 //
 // Only attach holds BOT_PR_TOKEN, and runs no PR code.
-
 import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -40,11 +39,13 @@ import {
   withBlock,
   withoutBlock,
 } from './publish.ts';
-import { scenarioName } from './options.ts';
-import { HELPER_EXIT, isScenarioFile } from './scenario.ts';
+import { HELPER_EXIT } from './scenario.ts';
 import { loadSettings } from './settings.ts';
 import type { Published } from './publish.ts';
 import { must } from '../lib/must.ts';
+import { isName, parseNameStatus, changedScenarios, fileScenarioName } from './changes.ts';
+import { setOutputs } from './outputs.ts';
+import { checkStep } from './run-check.ts';
 
 /** Where record leaves the GIFs and attach reads them, from the step's folder. */
 export const OUT = 'pr-gif';
@@ -54,37 +55,6 @@ export const MANIFEST = 'pr-gif.json';
 
 /** The most a manifest may weigh: a few hundred scenario names. */
 export const MANIFEST_MAX_BYTES = 64 * 1024;
-
-/**
- * The record job as a run names it: "gif / Record the GIFs", or a caller's "Record and Attach GIFs" (ci#230).
- * The caller's "Record the GIFs" step runs only when needed.
- */
-const RECORD_JOB = /(^|\/ )Record the GIFs$/;
-const OWN_JOB = /^Record and Attach GIFs$/;
-const RECORD_STEP = 'Record the GIFs';
-
-/** Whether a run's jobs recorded: the reusable's record job ran, or the caller's record step did. */
-export function recordedBy(
-  jobs: {
-    name: string;
-    conclusion: string | null;
-    steps?: { name: string; conclusion: string | null }[];
-  }[],
-) {
-  return jobs.some(
-    (job) =>
-      (RECORD_JOB.test(job.name) && job.conclusion !== 'skipped') ||
-      (OWN_JOB.test(job.name) && job.steps?.some((step) => step.name === RECORD_STEP && step.conclusion !== 'skipped')),
-  );
-}
-
-/** The commit status the automatic runs set on the PR's head. */
-export const STATUS_CONTEXT = 'PR GIFs';
-
-/** A scenario's name as it goes into a marker and a folder. */
-const NAME = /^\w[\w.-]*$/;
-
-const isName = (name: string) => NAME.test(name) && !name.includes('--');
 
 /** A full commit SHA. */
 const SHA = /^[0-9a-f]{40}$/;
@@ -227,184 +197,6 @@ export function readManifest(text: string | Buffer): Manifest {
   return m as Manifest;
 }
 
-/** One file a PR changes. */
-export type Change = {
-  /** its path, from the repository's root */
-  file: string;
-  removed: boolean;
-};
-
-/**
- * The files `git diff --name-status --no-renames -z` lists.
- */
-export function parseNameStatus(text: string): Change[] {
-  const fields = text.split('\0');
-  const changes: Change[] = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    if (!fields[i]) break;
-    changes.push({ file: must(fields[i + 1]), removed: fields[i] === 'D' });
-  }
-  return changes;
-}
-
-/** Files from `gh api --paginate --jq` pulls/<n>/files lines; other content is ignored. */
-export function parseApiFiles(text: string): Change[] {
-  const changes: Change[] = [];
-  for (const line of text.split('\n')) {
-    let value: unknown;
-    try {
-      value = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const { filename, status } = (value ?? {}) as Record<string, unknown>;
-    if (typeof filename === 'string' && typeof status === 'string') {
-      changes.push({ file: filename, removed: status === 'removed' });
-    }
-  }
-  return changes;
-}
-
-/**
- * The PR's added or changed scenarios directly in `gif.scenarios`, plainly named for arguments and markers,
- * sorted. Removed ones aren't recorded.
- */
-export function changedScenarios(changes: readonly Change[], folder: string | undefined, source: 'web' | 'ci-videos') {
-  if (!folder) return [];
-  const dir = path.posix.normalize(folder).replace(/\/$/, '');
-  const files = changes
-    .filter(({ file, removed }) => {
-      if (removed || path.posix.dirname(file) !== dir) return false;
-      const name = path.posix.basename(file);
-      return isScenarioFile(name, source) && isName(name);
-    })
-    .map(({ file }) => file);
-  return [...new Set(files)].sort();
-}
-
-/** A changed scenario's GIF name from its file; a web scenario may rename itself. */
-export const fileScenarioName = (file: string) => scenarioName(file, undefined);
-
-/** What check reads of the workflow_run event's run. */
-export type WorkflowRun = {
-  id: number;
-  event: string;
-  conclusion: string | null;
-  head_sha: string;
-  head_branch?: string;
-  html_url: string;
-  head_repository?: { full_name?: string; owner?: { login?: string } } | null;
-  pull_requests?: { number: number }[];
-};
-
-/** What check reads of the PR. */
-export type Pull = {
-  number: number;
-  state: string;
-  body?: string | null;
-  head: { sha: string; repo: { full_name: string } | null };
-};
-
-/**
- * Whether to look further: a finished pull_request run, success or failure. A cancelled one was overtaken.
- *
- * @param run
- * @param repo this repository, owner/name
- */
-export function screenRun(run: WorkflowRun, repo: string): { ignore: string } | { fork: boolean } {
-  if (run.event !== 'pull_request') return { ignore: `a ${run.event} run, not a PR's` };
-  if (run.conclusion !== 'success' && run.conclusion !== 'failure') {
-    return { ignore: `the run ended ${run.conclusion}` };
-  }
-  return { fork: run.head_repository?.full_name !== repo };
-}
-
-/** What check decided. */
-export type Verdict = {
-  /** attach (or only prune) with the token */
-  go: boolean;
-  /** the PR changes a scenario, so GIFs are made and attached */
-  record: boolean;
-  /** those scenarios' names */
-  names: string[];
-  /** the commit status to set now */
-  status: { state: 'pending' | 'success'; description: string } | null;
-  /** for the log */
-  why: string;
-};
-
-/**
- * What to do with a run screenRun passed: never the token for forks, nothing for moved or closed PRs. Web trusts
- * `recorded`; sift checks the diff.
- *
- * @param facts changed: the PR's scenarios; recorded: whether the record job ran
- */
-export function checkRun({
-  run,
-  pull,
-  repo,
-  fork,
-  changed,
-  source,
-  recorded,
-}: {
-  run: WorkflowRun;
-  pull: Pull;
-  repo: string;
-  fork: boolean;
-  changed: readonly string[];
-  source: 'web' | 'ci-videos';
-  recorded?: boolean;
-}): Verdict {
-  const names = [...new Set(changed.map(fileScenarioName))].sort();
-  const any = source === 'web' ? recorded === true : names.length > 0;
-  const none = { go: false, record: false, names, status: null };
-  if (pull.state !== 'open') return { ...none, why: `#${pull.number} is ${pull.state}` };
-  if (pull.head.sha !== run.head_sha) {
-    return {
-      ...none,
-      why: `#${pull.number}'s head is ${pull.head.sha.slice(0, 7)} now, not ${run.head_sha.slice(0, 7)}: its own run follows`,
-    };
-  }
-  if (fork || pull.head.repo?.full_name !== repo) {
-    return {
-      ...none,
-      status: any
-        ? {
-            state: 'success',
-            description:
-              source === 'web'
-                ? "A fork's PR: recorded, not attached. Run PR GIFs by hand if you trust it"
-                : "A fork's PR: not recorded here. Run PR GIFs by hand if you trust it",
-          }
-        : null,
-      why: `#${pull.number} is a fork's: nothing is attached`,
-    };
-  }
-  if (any) {
-    return {
-      go: true,
-      record: true,
-      names,
-      status: {
-        state: 'pending',
-        description: source === 'web' ? 'Checking and attaching the GIFs' : 'Making and attaching the GIFs',
-      },
-      why: `#${pull.number} changes ${names.join(', ') || 'its GIF scenarios'}`,
-    };
-  }
-  const body = pull.body ?? '';
-  const prune = blockKeys(body).filter((key) => isAutomatic(body, key));
-  return {
-    ...none,
-    go: prune.length > 0,
-    why:
-      prune.length > 0
-        ? `#${pull.number} no longer changes ${prune.join(', ')}: dropping their GIFs`
-        : `#${pull.number} changes no GIF scenario`,
-  };
-}
-
 /**
  * An automatic attach's description edit: recorded blocks put in, failed ones marked "Not updated", blocks not in
  * `keep` dropped.
@@ -525,20 +317,6 @@ function output(command: string, args: readonly string[], cwd?: string) {
 }
 
 /**
- * Writes step outputs, each value on one line.
- */
-function setOutputs(env: Record<string, string | undefined>, values: Record<string, string | number | boolean>) {
-  if (!env.GITHUB_OUTPUT) return;
-  const lines = Object.entries(values).map(([key, value]) => {
-    const text = String(value);
-    // Every value is a name, number or SHA list, never a line break.
-    if (/[\r\n]/.test(text)) throw new Error(`pr-gif: output ${key} holds a line break`);
-    return `${key}=${text}\n`;
-  });
-  appendFileSync(env.GITHUB_OUTPUT, lines.join(''));
-}
-
-/**
  * The scenario folders in `dir` that hold a GIF, whatever their names.
  */
 function folders(dir: string): Set<string> {
@@ -566,6 +344,27 @@ export type Context = {
   git?: (args: string[]) => string;
   log?: (line: string) => void;
 };
+
+/** The web scenarios a PR changes. With `comments`, one whose change is comments alone is left out. */
+function changedByPr(
+  folder: string,
+  { base, head, comments }: { base: string; head: string; comments: boolean },
+  git: (args: string[]) => string,
+): string[] {
+  const from = git(['merge-base', base, head]).trim();
+  const status = git(['diff', '--name-status', '--no-renames', '-z', from, head]);
+  let changes = parseNameStatus(status);
+  if (comments) {
+    // A scenario whose change is comments alone records as it did (../comment-only/code.ts).
+    const modified = new Set(
+      git(['diff', '--name-only', '--diff-filter=M', '--no-renames', '-z', from, head]).split('\0'),
+    );
+    // This repo's TypeScript only: the checkout is the PR's.
+    const api = typescriptFor();
+    changes = changes.filter(({ file }) => !modified.has(file) || !onlyComments(git, api, from, head, file));
+  }
+  return changedScenarios(changes, folder, 'web');
+}
 
 /**
  * Outputs what to record. Without COMMENTS it also outputs `compare`, to run again with it.
@@ -598,22 +397,10 @@ function changedStep(
     throw new Error("pr-gif: BASE_SHA and HEAD_SHA are the PR event's commit SHAs");
   }
   const settings = loadSettings(appRoot());
-  let files = [] as string[];
-  if (settings.source === 'web' && settings.scenarios) {
-    const from = git(['merge-base', base, head]).trim();
-    const status = git(['diff', '--name-status', '--no-renames', '-z', from, head]);
-    let changes = parseNameStatus(status);
-    if (env.COMMENTS) {
-      // A scenario whose change is comments alone records as it did (../comment-only/code.ts).
-      const modified = new Set(
-        git(['diff', '--name-only', '--diff-filter=M', '--no-renames', '-z', from, head]).split('\0'),
-      );
-      // This repo's TypeScript only: the checkout is the PR's.
-      const api = typescriptFor();
-      changes = changes.filter(({ file }) => !modified.has(file) || !onlyComments(git, api, from, head, file));
-    }
-    files = changedScenarios(changes, settings.scenarios, settings.source);
-  }
+  const files =
+    settings.source === 'web' && settings.scenarios
+      ? changedByPr(settings.scenarios, { base, head, comments: Boolean(env.COMMENTS) }, git)
+      : [];
   setOutputs(env, {
     pr,
     scenarios: files.join(' '),
@@ -632,100 +419,6 @@ function changedStep(
   return 0;
 }
 
-// Automatic runs (ci#49) attach from main's workflow_run copy, which a PR can't change. A fork's PR is never
-// attached, nor recorded on main for sift.
-
-/**
- * On workflow_run: decides from the run and PR by API (screenRun, checkRun). Writes `go`, `record`, `pr`, `head`,
- * `scenarios`, `artifact-run`, `run-url`, `report` and the status. Reads only main's checkout.
- */
-function checkStep(
-  env: Record<string, string | undefined>,
-  api: (args: string[]) => string,
-  log: (line: string) => void,
-) {
-  const repo = env.GITHUB_REPOSITORY ?? '';
-  const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? '', 'utf8')) as {
-    workflow_run?: WorkflowRun;
-  };
-  const run = event.workflow_run;
-  if (!run) throw new Error('pr-gif: check runs on a workflow_run event');
-  const stop = (why: string) => {
-    log(`pr-gif: nothing to do: ${why}`);
-    setOutputs(env, { go: false, record: false, report: false, pr: '', head: run.head_sha });
-    return 0;
-  };
-  const screened = screenRun(run, repo);
-  if ('ignore' in screened) return stop(screened.ignore);
-  const { fork } = screened;
-  let pull: Pull | undefined;
-  if (fork) {
-    // GitHub leaves a fork's run without its PR: find it by its branch.
-    const owner = run.head_repository?.owner?.login ?? '';
-    const label = encodeURIComponent(`${owner}:${run.head_branch ?? ''}`);
-    const open = JSON.parse(api([`repos/${repo}/pulls?state=open&head=${label}&per_page=100`])) as Pull[];
-    pull = open.find((p) => p.head.sha === run.head_sha);
-  } else {
-    const number = run.pull_requests?.[0]?.number;
-    if (number) pull = JSON.parse(api([`repos/${repo}/pulls/${number}`])) as Pull;
-  }
-  if (!pull) return stop(`no open PR has ${run.head_sha.slice(0, 7)} as its head`);
-  const settings = loadSettings(appRoot());
-  const changes = settings.scenarios
-    ? parseApiFiles(
-        api([
-          '--paginate',
-          `repos/${repo}/pulls/${pull.number}/files?per_page=100`,
-          '--jq',
-          '.[] | {filename, status}',
-        ]),
-      )
-    : [];
-  const changed = changedScenarios(changes, settings.scenarios, settings.source);
-  // A web app's run says whether it recorded: its record job ran.
-  const recorded =
-    settings.source === 'web'
-      ? recordedBy(
-          (
-            JSON.parse(api([`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`])) as {
-              jobs: Parameters<typeof recordedBy>[0];
-            }
-          ).jobs,
-        )
-      : undefined;
-  const verdict = checkRun({ run, pull, repo, fork, changed, source: settings.source, recorded });
-  log(`pr-gif: ${verdict.why}`);
-  const server = env.GITHUB_SERVER_URL ?? 'https://github.com';
-  const thisRun = `${server}/${repo}/actions/runs/${env.GITHUB_RUN_ID ?? ''}`;
-  const web = settings.source === 'web';
-  setOutputs(env, {
-    go: verdict.go,
-    record: verdict.record,
-    report: verdict.record,
-    pr: verdict.go ? pull.number : '',
-    head: run.head_sha,
-    scenarios: verdict.names.join(','),
-    'artifact-run': web ? run.id : '',
-    'run-url': web ? run.html_url : thisRun,
-  });
-  if (verdict.status) {
-    api([
-      '-X',
-      'POST',
-      `repos/${repo}/statuses/${run.head_sha}`,
-      '-f',
-      `state=${verdict.status.state}`,
-      '-f',
-      `context=${STATUS_CONTEXT}`,
-      '-f',
-      `description=${verdict.status.description}`,
-      '-f',
-      `target_url=${fork && web ? run.html_url : thisRun}`,
-    ]);
-  }
-  return 0;
-}
-
 /**
  * How long one web scenario may take, both builds included. It only ends a hang, which held a runner until the
  * job's own 200 minutes. A recording takes up to about two minutes.
@@ -741,8 +434,7 @@ export function runLimited(
   args: string[],
   env: NodeJS.ProcessEnv,
   limitMs: number | undefined,
-  stuck: () => void,
-  spawn: typeof spawnSync = spawnSync,
+  { stuck, spawn = spawnSync }: { stuck: () => void; spawn?: typeof spawnSync },
 ) {
   // its own process group, so the whole of it can be killed
   const options = { stdio: 'inherit', env, timeout: limitMs, killSignal: 'SIGKILL', detached: true } as const;
@@ -761,6 +453,49 @@ export function runLimited(
 // Runs cli.ts per scenario, or videos.ts once for sift (by hand, SCENARIOS must be empty). Every scenario
 // records, even after failures, and what did is uploaded. A by-hand run attaches nothing after any failure.
 
+/** Runs each recording, noting which scenarios it made and which runs failed. */
+function runEach(
+  runs: string[][],
+  source: 'web' | 'ci-videos',
+  { run, out }: { run: (args: string[]) => number; out: string },
+) {
+  const recorded: string[] = [];
+  const failed: string[] = [];
+  const failedRuns: string[] = [];
+  for (const args of runs) {
+    const before = folders(out);
+    const status = run(args);
+    // A helper module (cli.ts) is no scenario: it's neither recorded nor failed.
+    if (status === HELPER_EXIT) continue;
+    const ok = status === 0;
+    if (!ok) failedRuns.push(must(args[0]));
+    if (source === 'ci-videos') continue;
+    const made = [...folders(out)].filter((name) => !before.has(name));
+    const name = made[0] ?? fileScenarioName(must(args[0]));
+    (ok ? recorded : failed).push(name);
+  }
+  return { recorded, failed, failedRuns };
+}
+
+function reportFailed(
+  {
+    source,
+    automatic,
+    failed,
+    failedRuns,
+  }: { source: 'web' | 'ci-videos'; automatic: boolean; failed: string[]; failedRuns: string[] },
+  log: (line: string) => void,
+) {
+  // A web run is one scenario's file; sift's one run is the PR's number.
+  const sift = failed.length > 0 ? failed : failedRuns;
+  const which = (source === 'web' ? failedRuns : sift).join(', ');
+  log(
+    automatic
+      ? `pr-gif: ${which} failed; what recorded will be attached, and the rest marked not updated`
+      : `pr-gif: ${which} failed; nothing will be attached`,
+  );
+}
+
 /**
  * The record step: records each scenario (recordRuns), then writes the
  * manifest. A web scenario's name is its folder's, the one cli.ts made
@@ -777,25 +512,12 @@ function recordStep(env: Record<string, string | undefined>, context: Context, l
   const run =
     context.run ??
     ((args: string[]) =>
-      runLimited(process.execPath, [cli, ...args], { ...env, APP_ROOT: root }, limit, () =>
-        log(`pr-gif: stopped ${args[0]}, still recording after ${SCENARIO_LIMIT_MS / 60_000} minutes: it is stuck`),
-      ));
+      runLimited(process.execPath, [cli, ...args], { ...env, APP_ROOT: root }, limit, {
+        stuck: () =>
+          log(`pr-gif: stopped ${args[0]}, still recording after ${SCENARIO_LIMIT_MS / 60_000} minutes: it is stuck`),
+      }));
   const out = path.join(root, OUT);
-  const recorded: string[] = [];
-  const failed: string[] = [];
-  const failedRuns: string[] = [];
-  for (const args of runs) {
-    const before = folders(out);
-    const status = run(args);
-    // A helper module (cli.ts) is no scenario: it's neither recorded nor failed.
-    if (status === HELPER_EXIT) continue;
-    const ok = status === 0;
-    if (!ok) failedRuns.push(must(args[0]));
-    if (source === 'ci-videos') continue;
-    const made = [...folders(out)].filter((name) => !before.has(name));
-    const name = made[0] ?? fileScenarioName(must(args[0]));
-    (ok ? recorded : failed).push(name);
-  }
+  const { recorded, failed, failedRuns } = runEach(runs, source, { run, out });
   if (source === 'ci-videos') {
     // One run for every scenario: what it left is what recorded.
     const left = existsSync(out) ? collectGifs(root).map((s) => s.name) : [];
@@ -815,16 +537,82 @@ function recordStep(env: Record<string, string | undefined>, context: Context, l
     }),
   );
   if (failedRuns.length > 0 || failed.length > 0) {
-    // A web run is one scenario's file; sift's one run is the PR's number.
-    const which = (source === 'web' ? failedRuns : failed.length > 0 ? failed : failedRuns).join(', ');
-    log(
-      inputs.automatic
-        ? `pr-gif: ${which} failed; what recorded will be attached, and the rest marked not updated`
-        : `pr-gif: ${which} failed; nothing will be attached`,
-    );
+    reportFailed({ source, automatic: inputs.automatic, failed, failedRuns }, log);
     return 1;
   }
   return 0;
+}
+
+/** A by-hand run attaches all its GIFs. */
+function handAttach(cwd: string, manifest: Manifest | null) {
+  const scenarios = collectGifs(cwd);
+  if (scenarios.length === 0) throw new Error(`pr-gif: no GIFs in ${OUT}/ to attach`);
+  const line = manifest ? `${recordedLine(manifest.head)}\n\n` : '';
+  const change = (body: string) => scenarios.reduce((b, s) => withBlock(b, s.name, line + attachmentTable(s)), body);
+  return { scenarios, failed: [] as string[], change };
+}
+
+/** An automatic run attaches what its manifest says was recorded at `head`, and marks what failed. */
+function automaticAttach({
+  env,
+  cwd,
+  head,
+  manifest,
+  named,
+  log,
+}: {
+  env: Record<string, string | undefined>;
+  cwd: string;
+  head: string | undefined;
+  manifest: Manifest | null;
+  named: string[];
+  log: (line: string) => void;
+}) {
+  if (!head) throw new Error('pr-gif: an automatic attach needs HEAD_SHA, the commit checked');
+  const record = env.RECORD === 'true';
+  if (record && manifest) checkManifest(manifest, head);
+  const scenarios =
+    record && manifest && existsSync(path.join(cwd, OUT))
+      ? collectGifs(cwd).filter((s) => manifest.recorded.includes(s.name))
+      : [];
+  const failed = failedScenarios(manifest, record ? named : [], scenarios);
+  // Which blocks to keep comes from a manifest, or nothing recorded;
+  // otherwise drop none.
+  const none = record ? null : [];
+  const keep = manifest ? [...manifest.recorded, ...manifest.failed] : none;
+  const change = automaticChange({ scenarios, failed, keep, head, runUrl: env.RUN_URL ?? '' });
+  if (record && !manifest) log(`pr-gif: the recording left no ${MANIFEST}: nothing to attach`);
+  return { scenarios, failed, change };
+}
+
+function checkManifest(manifest: Manifest, head: string) {
+  if (manifest.head !== head) {
+    throw new Error(`pr-gif: the artifact was recorded at ${manifest.head.slice(0, 7)}, not ${head.slice(0, 7)}`);
+  }
+  if (!manifest.automatic) throw new Error("pr-gif: the artifact is a run by hand's");
+}
+
+/** The scenarios that should have a GIF and don't. Without a manifest, the ones `named` for recording. */
+function failedScenarios(manifest: Manifest | null, named: string[], made: Published[]) {
+  if (!manifest) return named.filter(isName);
+  const attached = made.map((s) => s.name);
+  return [...manifest.failed, ...manifest.recorded.filter((n) => !attached.includes(n))];
+}
+
+function summarize(
+  file: string,
+  { repo, pr, scenarios, failed }: { repo: string; pr: string; scenarios: Published[]; failed: string[] },
+) {
+  const link = `[#${pr}](https://github.com/${repo}/pull/${pr})`;
+  const lines = [];
+  if (scenarios.length > 0) {
+    lines.push(`Attached the GIFs of ${scenarios.map((s) => `\`${s.name}\``).join(', ')} to ${link}.`);
+  }
+  if (failed.length > 0) {
+    lines.push(`Not updated, as recording failed: ${failed.map((n) => `\`${n}\``).join(', ')}.`);
+  }
+  if (lines.length === 0) lines.push(`Brought ${link}'s GIF blocks up to date.`);
+  appendFileSync(file, `${lines.join('\n')}\n`);
 }
 
 /**
@@ -859,39 +647,9 @@ function attachStep(
   if (manifest && String(manifest.pr) !== pr) {
     throw new Error(`pr-gif: the artifact is #${manifest.pr}'s, not #${pr}'s`);
   }
-  let scenarios: Published[];
-  let failed: string[] = [];
-  let change: (body: string) => string;
-  if (!automatic) {
-    scenarios = collectGifs(cwd);
-    if (scenarios.length === 0) throw new Error(`pr-gif: no GIFs in ${OUT}/ to attach`);
-    const line = manifest ? `${recordedLine(manifest.head)}\n\n` : '';
-    change = (body) => scenarios.reduce((b, s) => withBlock(b, s.name, line + attachmentTable(s)), body);
-  } else {
-    if (!head) throw new Error('pr-gif: an automatic attach needs HEAD_SHA, the commit checked');
-    const record = env.RECORD === 'true';
-    if (record && manifest) {
-      if (manifest.head !== head) {
-        throw new Error(`pr-gif: the artifact was recorded at ${manifest.head.slice(0, 7)}, not ${head.slice(0, 7)}`);
-      }
-      if (!manifest.automatic) throw new Error("pr-gif: the artifact is a run by hand's");
-    }
-    scenarios =
-      record && manifest && existsSync(path.join(cwd, OUT))
-        ? collectGifs(cwd).filter((s) => manifest.recorded.includes(s.name))
-        : [];
-    const attached = scenarios.map((s) => s.name);
-    failed = manifest
-      ? [...manifest.failed, ...manifest.recorded.filter((n) => !attached.includes(n))]
-      : record
-        ? named.filter(isName)
-        : [];
-    // Which blocks to keep comes from a manifest, or nothing recorded;
-    // otherwise drop none.
-    const keep = manifest ? [...manifest.recorded, ...manifest.failed] : record ? null : [];
-    change = automaticChange({ scenarios, failed, keep, head, runUrl: env.RUN_URL ?? '' });
-    if (record && !manifest) log(`pr-gif: the recording left no ${MANIFEST}: nothing to attach`);
-  }
+  const { scenarios, failed, change } = automatic
+    ? automaticAttach({ env, cwd, head, manifest, named, log })
+    : handAttach(cwd, manifest);
   let body: string;
   try {
     body = attachToPr({
@@ -914,18 +672,7 @@ function attachStep(
     attachmentLinks(body, scenarios);
     log(`pr-gif: the description links every attached GIF: https://github.com/${repo}/pull/${pr}`);
   }
-  if (env.GITHUB_STEP_SUMMARY) {
-    const link = `[#${pr}](https://github.com/${repo}/pull/${pr})`;
-    const lines = [];
-    if (scenarios.length > 0) {
-      lines.push(`Attached the GIFs of ${scenarios.map((s) => `\`${s.name}\``).join(', ')} to ${link}.`);
-    }
-    if (failed.length > 0) {
-      lines.push(`Not updated, as recording failed: ${failed.map((n) => `\`${n}\``).join(', ')}.`);
-    }
-    if (lines.length === 0) lines.push(`Brought ${link}'s GIF blocks up to date.`);
-    appendFileSync(env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
-  }
+  if (env.GITHUB_STEP_SUMMARY) summarize(env.GITHUB_STEP_SUMMARY, { repo, pr, scenarios, failed });
   if (failed.length > 0) {
     log(`pr-gif: not updated, as recording failed: ${failed.join(', ')}`);
     return 1;

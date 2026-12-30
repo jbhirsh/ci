@@ -99,4 +99,4 @@ export function readResult(file: string): LintResult {
  * builds.
  */
 export const findingsFor = (r: LintResult): Finding[] =>
-  findingsOf(r.build, r.mock, r.scale, r.drift === true, r.main, r.stress);
+  findingsOf(r.build, { mock: r.mock, scale: r.scale, drift: r.drift === true, main: r.main, stress: r.stress });

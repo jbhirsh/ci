@@ -67,6 +67,43 @@ function deviating(entries: readonly Entry[], height: number) {
   return covered.size / height;
 }
 
+type Sized = { width: number; height: number };
+
+/** What one checklist entry says wrong: its box, its missing reason, or a match that differs. */
+function entryProblems(e: Entry, rows: Aligned['rows'], { width, height }: Sized): string[] {
+  if (!(e.h > 0) || e.y < 0 || e.y + e.h > height) {
+    return [`"${e.name}": its box (y ${e.y}, h ${e.h}) is outside the ${height}px screen`];
+  }
+  const out: string[] = [];
+  if (e.status !== 'match' && !e.reason?.trim()) {
+    out.push(`"${e.name}" is a ${e.status} with no reason: say why the build differs`);
+  }
+  if (e.status === 'match' && share(rows, width, e.y, e.h) > DIFFERS) {
+    out.push(
+      `"${e.name}" is marked match but differs from the mock at y ${e.y}-${e.y + e.h}: fix the build, or mark it a deviation with a reason`,
+    );
+  }
+  return out;
+}
+
+/** A row that differs has to sit inside some element's box: a 1px box doesn't explain its band. */
+function uncoveredBands(rows: Aligned['rows'], entries: readonly Entry[], { width, height }: Sized): string[] {
+  const covered = new Set<number>();
+  for (const e of entries) {
+    for (let r = Math.max(0, Math.floor(e.y)); r < Math.min(height, Math.ceil(e.y + e.h)); r++) covered.add(r);
+  }
+  const out: string[] = [];
+  for (let top = 0; top < height; top += BAND) {
+    const bottom = Math.min(height, top + BAND);
+    let loose = 0;
+    for (let r = top; r < bottom; r++) if (!covered.has(r)) loose += must(rows[r]);
+    if (loose / ((bottom - top) * width) > DIFFERS) {
+      out.push(`unexplained difference at y ${top}-${bottom}: no element of the checklist covers it`);
+    }
+  }
+  return out;
+}
+
 /**
  * What stops one pair.
  *
@@ -84,35 +121,8 @@ export function failures(aligned: Aligned, entries: readonly Entry[]) {
     );
   }
   if (entries.length === 0) out.push('the checklist is empty: list every element of the mock');
-  for (const e of entries) {
-    if (!(e.h > 0) || e.y < 0 || e.y + e.h > height) {
-      out.push(`"${e.name}": its box (y ${e.y}, h ${e.h}) is outside the ${height}px screen`);
-      continue;
-    }
-    if (e.status !== 'match' && !e.reason?.trim()) {
-      out.push(`"${e.name}" is a ${e.status} with no reason: say why the build differs`);
-    }
-    if (e.status === 'match' && share(rows, width, e.y, e.h) > DIFFERS) {
-      out.push(
-        `"${e.name}" is marked match but differs from the mock at y ${e.y}-${e.y + e.h}: fix the build, or mark it a deviation with a reason`,
-      );
-    }
-  }
-  // A row that differs has to sit inside some element's box: a 1px box doesn't explain its band.
-  const covered = new Set<number>();
-  for (const e of entries) {
-    for (let r = Math.max(0, Math.floor(e.y)); r < Math.min(height, Math.ceil(e.y + e.h)); r++) {
-      covered.add(r);
-    }
-  }
-  for (let top = 0; top < height; top += BAND) {
-    const bottom = Math.min(height, top + BAND);
-    let loose = 0;
-    for (let r = top; r < bottom; r++) if (!covered.has(r)) loose += must(rows[r]);
-    if (loose / ((bottom - top) * width) > DIFFERS) {
-      out.push(`unexplained difference at y ${top}-${bottom}: no element of the checklist covers it`);
-    }
-  }
+  for (const e of entries) out.push(...entryProblems(e, rows, { width, height }));
+  out.push(...uncoveredBands(rows, entries, { width, height }));
   const part = deviating(entries, height);
   if (part > MAX_DEVIATING) {
     out.push(

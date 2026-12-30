@@ -50,8 +50,7 @@ export const inventoryKey = (
   steps: readonly Step[],
   width: number,
   height: number,
-  lenient = false,
-  scheme: 'dark' | 'light' = 'dark',
+  { lenient = false, scheme = 'dark' }: { lenient?: boolean; scheme?: 'dark' | 'light' } = {},
 ): string =>
   JSON.stringify(
     scheme === 'dark' ? [address, steps, width, height, lenient] : [address, steps, width, height, lenient, scheme],

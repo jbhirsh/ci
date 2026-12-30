@@ -172,27 +172,38 @@ function planned(input: Input): Action[] {
       },
     ];
   }
-  const actions: Action[] = [];
   const why = blocked(input);
-  if (input.patch && input.pr && why === null) {
-    const { title, body } = titled(input.pr, `Fix the ${input.name} check`);
-    const proof = input.recheck?.status === 'passed' ? `\n\n${recheckFold(input.recheck)}` : '';
-    // The audit's PR closes its tracking issue (ci#360) only if nothing was
-    // left.
-    const tracking = input.issue
-      ? {
-          number: Number(input.issue),
-          closes: input.recheck?.status === 'passed' && input.recheck.remaining === 0 && !input.findings,
-        }
-      : undefined;
-    actions.push({ kind: 'pr', title, body: `${withExample(shaped(body, tracking))}${proof}` });
-    if (input.findings) {
-      const left = titled(input.findings, `What the ${input.name} fix left`);
-      const leftBody = excerpt(left.body, TEXT_MAX, ARTIFACT);
-      actions.push(issue(input, left.title, `${leftBody}\n\n${report}\n\n${run}.`, true));
-    }
-    return actions;
+  if (input.patch && input.pr && why === null) return fixActions(input, input.pr, report);
+  return issueOnly(input, why, report);
+}
+
+/** A checked patch: a draft PR, and an issue for what Claude found and left. */
+function fixActions(input: Input, pr: string, report: string): Action[] {
+  const actions: Action[] = [];
+  const run = `[The run](${input.runUrl})`;
+  const { title, body } = titled(pr, `Fix the ${input.name} check`);
+  const proof = input.recheck?.status === 'passed' ? `\n\n${recheckFold(input.recheck)}` : '';
+  // The audit's PR closes its tracking issue (ci#360) only if nothing was
+  // left.
+  const tracking = input.issue
+    ? {
+        number: Number(input.issue),
+        closes: input.recheck?.status === 'passed' && input.recheck.remaining === 0 && !input.findings,
+      }
+    : undefined;
+  actions.push({ kind: 'pr', title, body: `${withExample(shaped(body, tracking))}${proof}` });
+  if (input.findings) {
+    const left = titled(input.findings, `What the ${input.name} fix left`);
+    const leftBody = excerpt(left.body, TEXT_MAX, ARTIFACT);
+    actions.push(issue(input, left.title, `${leftBody}\n\n${report}\n\n${run}.`, true));
   }
+  return actions;
+}
+
+/** No patch to open: the failure, and why there is none, as an issue. */
+function issueOnly(input: Input, why: string | null, report: string): Action[] {
+  const actions: Action[] = [];
+  const run = `[The run](${input.runUrl})`;
   const parts: string[] = [];
   let title = `The ${input.name} check is failing`;
   if (input.findings) {
@@ -258,8 +269,7 @@ export async function api(
   token: string,
   method: string,
   route: string,
-  body?: unknown,
-  ...accept: number[]
+  { body, accept = [] }: { body?: unknown; /** statuses that answer null */ accept?: number[] } = {},
 ): Promise<unknown> {
   const base = process.env.GITHUB_API_URL || 'https://api.github.com';
   const r = await fetchImpl(`${base}${route}`, {
@@ -299,7 +309,7 @@ export async function checkIssue(
   label: string,
 ): Promise<string> {
   if (!/^[1-9]\d*$/.test(number)) return '';
-  const item = (await api(fetchImpl, token, 'GET', `/repos/${repo}/issues/${number}`, undefined, 404)) as {
+  const item = (await api(fetchImpl, token, 'GET', `/repos/${repo}/issues/${number}`, { accept: [404] })) as {
     state?: string;
     pull_request?: unknown;
     labels?: { name?: string }[];
@@ -364,14 +374,10 @@ export async function main(
   };
   let actions = plan(input);
   if (actions.some((a) => a.kind !== 'comment')) {
-    await api(
-      fetchImpl,
-      token,
-      'POST',
-      `/repos/${repo}/labels`,
-      { name: label, color: 'd93f0b', description: `Follows a failing ${name} check` },
-      422,
-    );
+    await api(fetchImpl, token, 'POST', `/repos/${repo}/labels`, {
+      body: { name: label, color: 'd93f0b', description: `Follows a failing ${name} check` },
+      accept: [422],
+    });
   }
   const git = deps.git ?? ((...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }));
   const branch = `autofix/${name}-${need(env, 'RUN_ID')}`;
@@ -381,12 +387,38 @@ export async function main(
     git('switch', '-c', branch);
     const applied = applyChecked(git, path.join(dir, 'fix.patch'), input.patch ?? '', rules);
     if (applied.ok) {
-      prUrl = await openPr(env, fetchImpl, token, repo, label, name, branch, planned, git);
+      prUrl = await openPr(env, fetchImpl, token, repo, { label, name, branch, fix: planned, git });
     } else {
       // The staged files differ from the headers: an issue instead.
       actions = [issueForRefused(input, applied.problems)];
     }
   }
+  const to = { fetchImpl, token, repo, label, server: env.GITHUB_SERVER_URL || 'https://github.com' };
+  const { first, did } = await postRest(actions, prUrl, to);
+  return { ...first, summary: summaryOf(name, did) };
+}
+
+type Target = { fetchImpl: Fetch; token: string; repo: string; label: string; server: string };
+
+/** What one posted action leaves: its link for the outputs, and the line saying it was done. */
+type Posted = { first: Record<string, string>; line: string };
+
+async function postComment(action: Extract<Action, { kind: 'comment' }>, body: string, to: Target): Promise<Posted> {
+  const route = `/repos/${to.repo}/issues/${action.number}/comments`;
+  const made = (await api(to.fetchImpl, to.token, 'POST', route, { body: { body } })) as { html_url?: string } | null;
+  const url = made?.html_url ?? `${to.server}/${to.repo}/issues/${action.number}`;
+  return { first: { url: '', kind: 'comment' }, line: `Commented on [#${action.number}](${url})` };
+}
+
+async function postIssue(action: Extract<Action, { kind: 'issue' }>, body: string, to: Target): Promise<Posted> {
+  const made = (await api(to.fetchImpl, to.token, 'POST', `/repos/${to.repo}/issues`, {
+    body: { title: action.title, body, labels: [to.label] },
+  })) as { html_url: string };
+  return { first: { url: made.html_url, kind: 'issue' }, line: `Opened an issue: [${action.title}](${made.html_url})` };
+}
+
+/** Posts every action but the PR: the main item's url and kind, and a line for each thing done. */
+async function postRest(actions: Action[], prUrl: string, to: Target) {
   let first: Record<string, string> = prUrl ? { url: prUrl, kind: 'pr' } : {};
   const did: string[] = [];
   const opened = actions.find((a) => a.kind === 'pr');
@@ -395,25 +427,11 @@ export async function main(
     if (action.kind === 'pr') continue;
     // Only a PR that was opened leaves afterPr actions: a refused one replaced them.
     const body = action.afterPr ? `Claude's fix for the rest is in ${prUrl}.\n\n${action.body}` : action.body;
-    if (action.kind === 'comment') {
-      const made = (await api(fetchImpl, token, 'POST', `/repos/${repo}/issues/${action.number}/comments`, {
-        body,
-      })) as { html_url?: string } | null;
-      did.push(
-        `Commented on [#${action.number}](${made?.html_url ?? `${env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/issues/${action.number}`})`,
-      );
-      if (!first.kind) first = { url: '', kind: 'comment' };
-    } else {
-      const made = (await api(fetchImpl, token, 'POST', `/repos/${repo}/issues`, {
-        title: action.title,
-        body,
-        labels: [label],
-      })) as { html_url: string };
-      did.push(`Opened an issue: [${action.title}](${made.html_url})`);
-      if (!first.kind) first = { url: made.html_url, kind: 'issue' };
-    }
+    const posted = action.kind === 'comment' ? await postComment(action, body, to) : await postIssue(action, body, to);
+    did.push(posted.line);
+    if (!first.kind) first = posted.first;
   }
-  return { ...first, summary: summaryOf(name, did) };
+  return { first, did };
 }
 
 /** The job summary: what this pass of the `name` check published, linked. */
@@ -432,11 +450,19 @@ async function openPr(
   fetchImpl: Fetch,
   token: string,
   repo: string,
-  label: string,
-  name: string,
-  branch: string,
-  fix: { title: string; body: string },
-  git: (...args: string[]) => string,
+  {
+    label,
+    name,
+    branch,
+    fix,
+    git,
+  }: {
+    label: string;
+    name: string;
+    branch: string;
+    fix: { title: string; body: string };
+    git: (...args: string[]) => string;
+  },
 ): Promise<string> {
   const bot = need(env, 'BOT_TOKEN');
   const base = env.BASE_REF || 'main';
@@ -458,14 +484,18 @@ async function openPr(
     `HEAD:refs/heads/${branch}`,
   );
   const pr = (await api(fetchImpl, bot, 'POST', `/repos/${repo}/pulls`, {
-    title: fix.title,
-    head: branch,
-    base,
-    body: fix.body,
-    draft: true,
+    body: {
+      title: fix.title,
+      head: branch,
+      base,
+      body: fix.body,
+      draft: true,
+    },
   })) as { number: number; html_url: string };
   await api(fetchImpl, token, 'POST', `/repos/${repo}/issues/${pr.number}/labels`, {
-    labels: [label],
+    body: {
+      labels: [label],
+    },
   });
   return pr.html_url;
 }

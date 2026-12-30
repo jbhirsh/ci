@@ -49,7 +49,7 @@ describe('generate, what it hands the crawl and the replays', () => {
 
   async function run(
     shoot: (name: string) => Promise<void> = async () => undefined,
-    checks?: Parameters<typeof generate>[6],
+    checks?: NonNullable<Parameters<typeof generate>[3]>['checks'],
   ) {
     const events: string[] = [];
     const further = [blank(), blank()];
@@ -67,10 +67,7 @@ describe('generate, what it hands the crawl and the replays', () => {
         another: async () => further[next++],
         saved: { 'app:names': '[]' },
       },
-      0,
-      '',
-      base,
-      checks,
+      { worker: 0, suffix: '', base, checks },
     );
     return { events, page, further, base };
   }
@@ -95,14 +92,14 @@ describe('generate, what it hands the crawl and the replays', () => {
   it('replays each key with saved data only where the key needs it, and waits for ready', async () => {
     const { events, page } = await run();
     const calls = vi.mocked(replay).mock.calls;
-    expect(calls.map((c) => [c[2], c[5]]).sort()).toEqual([
+    expect(calls.map((c) => [c[2], c[3].saved]).sort()).toEqual([
       ['/', false],
       ['/', false],
       ['/list', true],
       ['/list', true],
     ]);
     events.length = 0;
-    await calls[0][4].ready!(page);
+    await calls[0][3].seams.ready!(page);
     expect(events).toEqual(['ready']);
   });
 
@@ -184,12 +181,7 @@ describe('one crawl shared by a project’s runs', () => {
         ready: async () => undefined,
         shoot: async (_, name) => void shots.push(name),
       },
-      0,
-      o.suffix ?? '-desktop-linux.png',
-      base,
-      [],
-      undefined,
-      o.shared,
+      { worker: 0, suffix: o.suffix ?? '-desktop-linux.png', base, checks: [], shared: o.shared },
     );
     const side = (file: string) => JSON.parse(readFileSync(path.join(base, SIDE, file), 'utf8')) as Json;
     return { ...out, base, shots, side };

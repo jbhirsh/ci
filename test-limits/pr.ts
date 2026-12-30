@@ -32,7 +32,7 @@ function textAt(api: Api, repo: string, file: string, ref: string) {
 }
 
 /** Up to this many files, each is one API request. */
-export const FEW = 10;
+const FEW = 10;
 
 /** Reads many files at once. */
 export type Many = (repo: string, wants: readonly Want[]) => string[];

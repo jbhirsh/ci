@@ -39,26 +39,20 @@ function fakeGh(
 ) {
   const calls: string[][] = [];
   let uploads = 0;
-  const gh: Command = (args) => {
-    calls.push(args);
-    const ok = (value: unknown) => ({
-      status: 0,
-      stdout: value === undefined ? '' : `${JSON.stringify(value)}\n`,
-      stderr: '',
-    });
-    if (args[0] === 'api') {
-      const n = args[1].split('/').at(-1) as string;
-      const post = posts[n];
-      if (!post) throw new Error('gh api failed: HTTP 404: Not Found');
-      return ok({
-        html_url: `https://github.com/o/r/${post.pr ? 'pull' : 'issues'}/${n}`,
-        ...(post.pr ? { pull_request: { url: '…' } } : {}),
-      });
-    }
-    const [kind, verb, n] = args;
+  const ok = (value: unknown) => ({
+    status: 0,
+    stdout: value === undefined ? '' : `${JSON.stringify(value)}\n`,
+    stderr: '',
+  });
+  const lookedUp = (n: string) => {
     const post = posts[n];
-    if (post.pr !== (kind === 'pr')) throw new Error(`gh ${kind} ${verb}: #${n} is not a ${kind}`);
-    if (verb === 'view') return ok({ body: post.body });
+    if (!post) throw new Error('gh api failed: HTTP 404: Not Found');
+    return ok({
+      html_url: `https://github.com/o/r/${post.pr ? 'pull' : 'issues'}/${n}`,
+      ...(post.pr ? { pull_request: { url: '…' } } : {}),
+    });
+  };
+  const edited = (args: string[], post: { body: string }) => {
     const attach = args.filter((_, i) => args[i - 1] === '--attach');
     if (attach.length > 0 && opts.failAttach) throw new Error('gh pr failed: HTTP 422');
     let next = readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');
@@ -68,6 +62,14 @@ function fakeGh(
     if (opts.extraLink && attach.length > 0) next = next.replace('Pictures for', `${ASSET}x Pictures for`);
     post.body = next;
     return ok(undefined);
+  };
+  const gh: Command = (args) => {
+    calls.push(args);
+    if (args[0] === 'api') return lookedUp(args[1].split('/').at(-1) as string);
+    const [kind, verb, n] = args;
+    const post = posts[n];
+    if (post.pr !== (kind === 'pr')) throw new Error(`gh ${kind} ${verb}: #${n} is not a ${kind}`);
+    return verb === 'view' ? ok({ body: post.body }) : edited(args, post);
   };
   return { gh, calls };
 }

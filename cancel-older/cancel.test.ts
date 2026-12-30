@@ -61,28 +61,33 @@ function fake(options: Fake) {
   let reads = 0;
   const calls: string[] = [];
   const followCalls: string[] = [];
-  const api: Api = (method, route) => {
-    if (route.includes('/commits/')) return options.atSha ?? [];
-    if (route.includes('/compare/')) return { status: options.compare ?? 'diverged' };
-    if (route.includes('/actions/workflows/')) {
-      followCalls.push(route);
-      const [, workflow, status] = /workflows\/([^/]+)\/runs\?status=(\w+)/.exec(route)!;
-      return { workflow_runs: (options.follow?.[workflow] ?? []).filter((r) => r.status === status) };
-    }
-    calls.push(`${method} ${route}`);
-    if (route === `repos/${REPO}/pulls/7`) {
-      const repo = from === null ? null : { full_name: from, default_branch: 'main' };
-      const sha = reads++ > 0 && options.pushed ? options.pushed : NEW;
-      return { state, closed_at: state === 'open' ? null : CLOSED, head: { sha, ref, repo } };
-    }
-    if (route.includes('pulls?')) return others;
-    if (method === 'GET') {
-      const byRef = route.includes('refs%2Fpull') ? codeql : runs;
-      return { workflow_runs: route.includes('head_sha') ? smoke : byRef };
-    }
+  const followed = (route: string) => {
+    followCalls.push(route);
+    const [, workflow, status] = /workflows\/([^/]+)\/runs\?status=(\w+)/.exec(route)!;
+    return { workflow_runs: (options.follow?.[workflow] ?? []).filter((r) => r.status === status) };
+  };
+  const thePull = () => {
+    const repo = from === null ? null : { full_name: from, default_branch: 'main' };
+    const sha = reads++ > 0 && options.pushed ? options.pushed : NEW;
+    return { state, closed_at: state === 'open' ? null : CLOSED, head: { sha, ref, repo } };
+  };
+  const listed = (route: string) => {
+    const byRef = route.includes('refs%2Fpull') ? codeql : runs;
+    return { workflow_runs: route.includes('head_sha') ? smoke : byRef };
+  };
+  const cancelled = (method: string, route: string) => {
     if (method === 'DELETE' && options.gone?.some((id) => route.endsWith(`/runs/${id}`))) throw new Error('gone');
     if (refused.some((id) => route.includes(`/runs/${id}/`))) throw new Error('refused');
     return null;
+  };
+  const api: Api = (method, route) => {
+    if (route.includes('/commits/')) return options.atSha ?? [];
+    if (route.includes('/compare/')) return { status: options.compare ?? 'diverged' };
+    if (route.includes('/actions/workflows/')) return followed(route);
+    calls.push(`${method} ${route}`);
+    if (route === `repos/${REPO}/pulls/7`) return thePull();
+    if (route.includes('pulls?')) return others;
+    return method === 'GET' ? listed(route) : cancelled(method, route);
   };
   const said: string[] = [];
   const go = (env: Record<string, string | undefined> = ENV) => cancelOlder(env, api, (line) => said.push(line));

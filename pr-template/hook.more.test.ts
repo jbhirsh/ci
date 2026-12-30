@@ -1,20 +1,8 @@
 // More hook.ts cases: shell words and chains, `gh api` recognition, pushes, `run`, `afterCommit`.
 
 import { describe, expect, it } from 'vitest';
-import {
-  afterCommit,
-  apiCall,
-  pushing,
-  pushOf,
-  readAfter,
-  readyCall,
-  run,
-  split,
-  verdict,
-  words,
-  toLocalRun,
-  workDir,
-} from './hook.ts';
+import { afterCommit, pushing, pushOf, run, verdict, toLocalRun, workDir } from './hook.ts';
+import { apiCall, readAfter, readyCall, split, words } from './command-line.ts';
 import type { Deps } from './hook.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 

@@ -12,7 +12,7 @@
 
 import { blanked } from '../visual-review/status.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
-import { changedScenarios, fileScenarioName } from '../gif/workflow.ts';
+import { changedScenarios, fileScenarioName } from '../gif/changes.ts';
 import { commentOnly } from '../comment-only/code.ts';
 import { typescriptFor } from '../comment-only/git.ts';
 import { gifVerdict } from './gif-need.ts';

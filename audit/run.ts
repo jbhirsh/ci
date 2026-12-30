@@ -191,57 +191,61 @@ export const RECHECK_LYCHEE_ARGS = ['--accept', '100..=103,200..=299,429'];
 // Uses the app's own configs and installed tool versions. A tool breaking fails the run; lychee's exit 2 just
 // means broken links.
 
+/** knip's findings. A config that hides some is a finding too, and refuses the run. */
+function knipCheck(deps: Pick<Deps, 'root' | 'spawn'>): Checked {
+  // An unreadable config (a knip.ts) also fails, heading the issue, but only
+  // after it shows this week's findings.
+  let refused: string | undefined;
+  let hidden: { config: string; list: Suppression[] } = {
+    config: knipConfig(deps.root),
+    list: [],
+  };
+  try {
+    hidden = suppressions(deps.root);
+  } catch (error) {
+    refused = (error as Error).message;
+  }
+  let findings = knipFindings(runKnip(deps.root, deps.spawn), hidden.config);
+  if (hidden.list.length > 0) refused = suppressionsMessage(hidden);
+  if (refused) {
+    const count = Math.max(1, hidden.list.length);
+    const top = `### Suppressions (${count})\n\n${refused}`;
+    findings = {
+      count: findings.count + count,
+      markdown: [top, findings.markdown].filter(Boolean).join('\n\n'),
+      keys: [...Array<string>(count).fill('suppression'), ...findings.keys],
+    };
+  }
+  return { findings, refused };
+}
+
+/** The broken links in lychee's report, given its path and exit code. */
+function lycheeCheck(rest: string[]): Checked {
+  const [report, exitCode] = rest;
+  if (!report || exitCode === undefined) throw new Error('lychee <report.json> <exit code>');
+  if (exitCode !== '0' && exitCode !== '2') throw new Error(`lychee failed (exit ${exitCode})`);
+  const parsed: unknown = JSON.parse(readFileSync(report, 'utf8'));
+  // lychee lists broken links under error_map (fail_map once). A report
+  // with neither changed shape: fail, rather than read it as a clean sweep.
+  // (Exit 2 alone isn't the sign: an unknown status, LinkedIn's 999, exits
+  // 2 with an empty error_map.)
+  const r = typeof parsed === 'object' && parsed !== null ? parsed : {};
+  if (!('error_map' in r) && !('fail_map' in r)) {
+    throw new Error("lychee's report has no error_map: update lycheeFindings to its format");
+  }
+  return { findings: lycheeFindings(parsed) };
+}
+
+type Checked = { findings: Findings; refused?: string };
+
 /**
  * One check's findings, and the suppression that fails it, if any. `rest`
  * is lychee's report and exit code.
  */
-export function findingsFor(
-  check: string | undefined,
-  rest: string[],
-  deps: Pick<Deps, 'root' | 'spawn'>,
-): { findings: Findings; refused?: string } {
-  if (check === 'knip') {
-    // An unreadable config (a knip.ts) also fails, heading the issue, but only
-    // after it shows this week's findings.
-    let refused: string | undefined;
-    let hidden: { config: string; list: Suppression[] } = {
-      config: knipConfig(deps.root),
-      list: [],
-    };
-    try {
-      hidden = suppressions(deps.root);
-    } catch (error) {
-      refused = (error as Error).message;
-    }
-    let findings = knipFindings(runKnip(deps.root, deps.spawn), hidden.config);
-    if (hidden.list.length > 0) refused = suppressionsMessage(hidden);
-    if (refused) {
-      const count = Math.max(1, hidden.list.length);
-      const top = `### Suppressions (${count})\n\n${refused}`;
-      findings = {
-        count: findings.count + count,
-        markdown: [top, findings.markdown].filter(Boolean).join('\n\n'),
-        keys: [...Array<string>(count).fill('suppression'), ...findings.keys],
-      };
-    }
-    return { findings, refused };
-  }
+export function findingsFor(check: string | undefined, rest: string[], deps: Pick<Deps, 'root' | 'spawn'>): Checked {
+  if (check === 'knip') return knipCheck(deps);
   if (check === 'jscpd') return { findings: jscpdFindings(runJscpd(deps.root, deps.spawn), deps.root) };
-  if (check === 'lychee') {
-    const [report, exitCode] = rest;
-    if (!report || exitCode === undefined) throw new Error('lychee <report.json> <exit code>');
-    if (exitCode !== '0' && exitCode !== '2') throw new Error(`lychee failed (exit ${exitCode})`);
-    const parsed: unknown = JSON.parse(readFileSync(report, 'utf8'));
-    // lychee lists broken links under error_map (fail_map once). A report
-    // with neither changed shape: fail, rather than read it as a clean sweep.
-    // (Exit 2 alone isn't the sign: an unknown status, LinkedIn's 999, exits
-    // 2 with an empty error_map.)
-    const r = typeof parsed === 'object' && parsed !== null ? parsed : {};
-    if (!('error_map' in r) && !('fail_map' in r)) {
-      throw new Error("lychee's report has no error_map: update lycheeFindings to its format");
-    }
-    return { findings: lycheeFindings(parsed) };
-  }
+  if (check === 'lychee') return lycheeCheck(rest);
   throw new Error(
     'usage: run.ts knip|jscpd [--dry-run] | lychee <report.json> <exit code> [--dry-run] | graph <out dir> | recheck knip|jscpd|lychee',
   );

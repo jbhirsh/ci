@@ -187,7 +187,12 @@ describe('matchesMock drift, plumbing', () => {
 });
 
 describe('matchesMock drift, an icon beside bare words', () => {
-  const at = (id: string, label: string, kind: Item['kind'], x: number, w: number, y = 0): Item => ({
+  const at = (
+    id: string,
+    label: string,
+    kind: Item['kind'],
+    { x, w, y = 0 }: { x: number; w: number; y?: number },
+  ): Item => ({
     id,
     label,
     kind,
@@ -197,33 +202,47 @@ describe('matchesMock drift, an icon beside bare words', () => {
   const icons = (f: ReturnType<typeof matchesMock>) =>
     f.filter((x) => x.title.includes('missing') || x.title.includes('not in'));
   it('pairs the build icon inside a button with the mock icon beside the words', () => {
-    const mock = screen([at('a', '"A"', 'text', 0, 100), at('i1', 'the icon', 'icon', 110, 10)]);
-    const build = screen([at('a', '"A"', 'control', 0, 140), at('i2', 'the icon in "A"', 'icon', 120, 10)]);
+    const mock = screen([at('a', '"A"', 'text', { x: 0, w: 100 }), at('i1', 'the icon', 'icon', { x: 110, w: 10 })]);
+    const build = screen([
+      at('a', '"A"', 'control', { x: 0, w: 140 }),
+      at('i2', 'the icon in "A"', 'icon', { x: 120, w: 10 }),
+    ]);
     expect(icons(matchesMock(mock, build, true))).toEqual([]);
   });
   it('reports a missing and an extra icon that are far apart, as two icons', () => {
-    const mock = screen([at('a', '"A"', 'text', 0, 100), at('i1', 'the icon', 'icon', 110, 10, 300)]);
-    const build = screen([at('a', '"A"', 'control', 0, 140), at('i2', 'the icon in "A"', 'icon', 120, 10)]);
+    const mock = screen([
+      at('a', '"A"', 'text', { x: 0, w: 100 }),
+      at('i1', 'the icon', 'icon', { x: 110, w: 10, y: 300 }),
+    ]);
+    const build = screen([
+      at('a', '"A"', 'control', { x: 0, w: 140 }),
+      at('i2', 'the icon in "A"', 'icon', { x: 120, w: 10 }),
+    ]);
     expect(icons(matchesMock(mock, build, true))).toHaveLength(2);
   });
   it('still reports an icon on a line the build has no icon on', () => {
     const mock = screen([
-      at('a', '"A"', 'text', 0, 100),
-      at('i1', 'the icon', 'icon', 110, 10),
-      at('b', '"B"', 'text', 0, 100, 100),
-      at('i3', 'the icon', 'icon', 110, 10, 100),
+      at('a', '"A"', 'text', { x: 0, w: 100 }),
+      at('i1', 'the icon', 'icon', { x: 110, w: 10 }),
+      at('b', '"B"', 'text', { x: 0, w: 100, y: 100 }),
+      at('i3', 'the icon', 'icon', { x: 110, w: 10, y: 100 }),
     ]);
     const build = screen([
-      at('a', '"A"', 'control', 0, 140),
-      at('i2', 'the icon in "A"', 'icon', 120, 10),
-      at('b', '"B"', 'control', 0, 140, 100),
+      at('a', '"A"', 'control', { x: 0, w: 140 }),
+      at('i2', 'the icon in "A"', 'icon', { x: 120, w: 10 }),
+      at('b', '"B"', 'control', { x: 0, w: 140, y: 100 }),
     ]);
     expect(icons(matchesMock(mock, build, true))).toHaveLength(1);
   });
 });
 
 describe('matchesMock, a button the mock draws as one control with two texts', () => {
-  const mk = (id: string, label: string, kind: Item['kind'], x: number, w: number, h = 34): Item => ({
+  const mk = (
+    id: string,
+    label: string,
+    kind: Item['kind'],
+    { x, w, h = 34 }: { x: number; w: number; h?: number },
+  ): Item => ({
     id,
     label,
     kind,
@@ -231,13 +250,25 @@ describe('matchesMock, a button the mock draws as one control with two texts', (
     box: { x, y: 0, w, h },
   });
   it('pairs the button with the control, and the text with the text', () => {
-    const mock = screen([mk('mc', '"PlayersAny"', 'control', 0, 168), mk('mt', '"Players"', 'text', 30, 45, 16)]);
-    const build = screen([mk('bc', '"Players"', 'control', 0, 168), mk('bt', '"Players"', 'text', 30, 45, 16)]);
+    const mock = screen([
+      mk('mc', '"PlayersAny"', 'control', { x: 0, w: 168 }),
+      mk('mt', '"Players"', 'text', { x: 30, w: 45, h: 16 }),
+    ]);
+    const build = screen([
+      mk('bc', '"Players"', 'control', { x: 0, w: 168 }),
+      mk('bt', '"Players"', 'text', { x: 30, w: 45, h: 16 }),
+    ]);
     expect(matchesMock(mock, build, true)).toEqual([]);
   });
   it('leaves a control that does not hold the text to the old pairing', () => {
-    const mock = screen([mk('mc', '"PlayersAny"', 'control', 300, 168), mk('mt', '"Players"', 'text', 30, 45, 16)]);
-    const build = screen([mk('bc', '"Players"', 'control', 0, 168), mk('bt', '"Players"', 'text', 30, 45, 16)]);
+    const mock = screen([
+      mk('mc', '"PlayersAny"', 'control', { x: 300, w: 168 }),
+      mk('mt', '"Players"', 'text', { x: 30, w: 45, h: 16 }),
+    ]);
+    const build = screen([
+      mk('bc', '"Players"', 'control', { x: 0, w: 168 }),
+      mk('bt', '"Players"', 'text', { x: 30, w: 45, h: 16 }),
+    ]);
     expect(matchesMock(mock, build, true).length).toBeGreaterThan(0);
   });
 });

@@ -323,6 +323,72 @@ async function runCheckPage(file: string, grab: typeof capture): Promise<number>
   return 0;
 }
 
+type Flags = ReturnType<typeof args>['flags'];
+
+/** The states of the manifest a run is asked for: all, those of one view, those named, or both. */
+function chosen(m: ReturnType<typeof readManifest>, flags: Flags, file: string): string[] {
+  const view = flags.get('views');
+  const named = flags.get('only')?.split(',').filter(Boolean) ?? [];
+  if (!view) return named;
+  const inView = statesInView(m, view);
+  if (!inView.length) throw new Error(`no ${view} state in ${file}`);
+  if (!named.length) return inView;
+  const only = named.filter((n) => inView.includes(n));
+  if (!only.length) throw new Error(`none of ${named.join(', ')} is a ${view} state`);
+  return only;
+}
+
+/** `run` does mock, build and cross passes (run.ts). */
+async function runCommand(file: string, flags: Flags, { grab, coverage, watch }: Required<Omit<Seams, 'snap'>>) {
+  const m = readManifest(file);
+  const only = chosen(m, flags, file);
+  let code = await runStates(m, only, grab);
+  // the new html is judged once every state is measured: not on a run of one state
+  if (!only.length && !flags.has('watch')) code = (await coverage(m, m.coverageNotShown)) || code;
+  if (!flags.has('watch')) return code;
+  watch(m, grab);
+  return undefined;
+}
+
+/** Freezes main's html as the mock's start: edit only the feature, and name main as "main". */
+async function snapshotCommand(flags: Flags, snap: typeof snapshot): Promise<number> {
+  const url = flags.get('url');
+  const out = flags.get('out');
+  if (!url || !out) throw new Error('snapshot needs --url <main app> and --out <file.html>');
+  const given = flags.get('steps');
+  const steps = given ? stepsOf(given) : [];
+  const html = await snap(addressOf(url), steps, Number(flags.get('width') ?? 402), Number(flags.get('height') ?? 874));
+  writeFileSync(out, html);
+  console.log(`wrote ${out} (${html.length} bytes): edit only the feature in it`);
+  return 0;
+}
+
+/** The command named, or undefined when what's given is no command. */
+async function dispatch(
+  [command, target]: string[],
+  flags: Flags,
+  { grab, snap, coverage, watch }: Required<Seams>,
+): Promise<{ code: number | undefined } | undefined> {
+  if (command === 'run' && target) return { code: await runCommand(target, flags, { grab, coverage, watch }) };
+  if (command === 'coverage' && target) {
+    const m = readManifest(target);
+    return { code: await coverage(m, m.coverageNotShown) };
+  }
+  if (command === 'snapshot') return { code: await snapshotCommand(flags, snap) };
+  // `lint` takes a 4x picture at 402px and runs every rule, plus build-against-mock with
+  // `--mock`. It writes `<state>-lint.json`, `-build.png` and `-mock.png`, exiting 1 on unmarked
+  // findings.
+  if (command === 'lint') return { code: await runLint(flags, grab) };
+  // `page` turns `<dir>`'s `*-lint.json` into `index.html`; publish it with the Artifact tool,
+  // pictures as `files`. Deliberate differences (`data-lint-ok="rule: reason"`) list as
+  // "deliberate".
+  if (command === 'page' && target) return { code: await runPage(target, flags, grab) };
+  // `check-page` and `round` feed gate-hook.ts and gate.ts.
+  if (command === 'check-page' && target) return { code: await runCheckPage(target, grab) };
+  if (command === 'round' && target) return { code: runRound(target, flags) };
+  return undefined;
+}
+
 /**
  * One run of the command line.
  *
@@ -336,55 +402,8 @@ export async function command(
 ): Promise<number | undefined> {
   const { flags, rest } = args(argv);
   try {
-    // `run` does mock, build and cross passes (run.ts).
-    if (rest[0] === 'run' && rest[1]) {
-      const m = readManifest(rest[1]);
-      const view = flags.get('views');
-      const named = flags.get('only')?.split(',').filter(Boolean) ?? [];
-      const inView = view ? statesInView(m, view) : [];
-      if (view && !inView.length) throw new Error(`no ${view} state in ${rest[1]}`);
-      const only = view && named.length ? named.filter((n) => inView.includes(n)) : view ? inView : named;
-      if (view && named.length && !only.length) throw new Error(`none of ${named.join(', ')} is a ${view} state`);
-      let code = await runStates(m, only, grab);
-      // the new html is judged once every state is measured: not on a run of one state
-      if (!only.length && !flags.has('watch')) code = (await coverage(m, m.coverageNotShown)) || code;
-      if (flags.has('watch')) {
-        watch(m, grab);
-        return undefined;
-      }
-      return code;
-    }
-    if (rest[0] === 'coverage' && rest[1]) {
-      const m = readManifest(rest[1]);
-      return await coverage(m, m.coverageNotShown);
-    }
-    // Freezes main's html as the mock's start: edit only the feature, and name main as "main".
-    if (rest[0] === 'snapshot') {
-      const url = flags.get('url');
-      const out = flags.get('out');
-      if (!url || !out) throw new Error('snapshot needs --url <main app> and --out <file.html>');
-      const steps = flags.get('steps') ? stepsOf(flags.get('steps') as string) : [];
-      const html = await snap(
-        addressOf(url),
-        steps,
-        Number(flags.get('width') ?? 402),
-        Number(flags.get('height') ?? 874),
-      );
-      writeFileSync(out, html);
-      console.log(`wrote ${out} (${html.length} bytes): edit only the feature in it`);
-      return 0;
-    }
-    // `lint` takes a 4x picture at 402px and runs every rule, plus build-against-mock with
-    // `--mock`. It writes `<state>-lint.json`, `-build.png` and `-mock.png`, exiting 1 on unmarked
-    // findings.
-    if (rest[0] === 'lint') return await runLint(flags, grab);
-    // `page` turns `<dir>`'s `*-lint.json` into `index.html`; publish it with the Artifact tool,
-    // pictures as `files`. Deliberate differences (`data-lint-ok="rule: reason"`) list as
-    // "deliberate".
-    if (rest[0] === 'page' && rest[1]) return await runPage(rest[1], flags, grab);
-    // `check-page` and `round` feed gate-hook.ts and gate.ts.
-    if (rest[0] === 'check-page' && rest[1]) return await runCheckPage(rest[1], grab);
-    if (rest[0] === 'round' && rest[1]) return runRound(rest[1], flags);
+    const ran = await dispatch(rest, flags, { grab, snap, coverage, watch });
+    if (ran) return ran.code;
     console.error(`usage: see the header of ${import.meta.filename}`);
     return 2;
   } catch (e) {

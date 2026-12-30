@@ -72,29 +72,23 @@ export function describeWorkflow(file: string, doc: unknown): Workflow {
   return { file, name, events, closeOnly, workflowRun: run ? strings(run.workflows) : undefined };
 }
 
-/**
- * Everything wrong with the trigger list, given the app's workflows and its
- * exemptions; empty when it's right.
- *
- * @param workflows
- * @param exempt workflow name → why
- */
-export function triggerProblems(workflows: Workflow[], exempt: Record<string, string>): string[] {
-  const stub = workflows.find((w) => w.file === STUB);
-  if (!stub || !stub.workflowRun || stub.workflowRun.length === 0) {
-    return [`.github/workflows/${STUB} must list the workflows that wake it under on.workflow_run.workflows`];
-  }
-  const listed = new Set(stub.workflowRun);
+/** Names the stub's list or the exemptions give that don't fit the workflows. */
+function nameProblems(workflows: Workflow[], listed: ReadonlySet<string>, exempt: Record<string, string>) {
   const names = new Set(workflows.map((w) => w.name));
-  const problems: string[] = [];
-  for (const name of listed) {
-    if (!names.has(name)) problems.push(`${STUB} lists "${name}", which no workflow is named`);
-  }
+  const problems = [...listed]
+    .filter((name) => !names.has(name))
+    .map((name) => `${STUB} lists "${name}", which no workflow is named`);
   for (const name of Object.keys(exempt)) {
     // "PR" was the name several synced workflows shared. An app keeps its entry after the last goes.
     if (!names.has(name) && name !== 'PR') problems.push(`autofix.exempt names "${name}", which no workflow is named`);
     if (listed.has(name)) problems.push(`"${name}" is both in ${STUB}'s list and exempt`);
   }
+  return problems;
+}
+
+/** Workflows of pull requests that would never start autofix. */
+function unheard(workflows: Workflow[], stub: Workflow, exempt: Record<string, string>, listed: ReadonlySet<string>) {
+  const problems: string[] = [];
   for (const w of workflows) {
     if (w === stub || w.name in exempt) continue;
     const pr = w.events.includes('pull_request');
@@ -108,22 +102,44 @@ export function triggerProblems(workflows: Workflow[], exempt: Record<string, st
       );
     }
   }
+  return problems;
+}
+
+/** Workflows of pull requests the green-draft workflow doesn't wait for. */
+function greenProblems(workflows: Workflow[]) {
+  const green = workflows.find((w) => w.file === GREEN);
+  if (!green) return [];
+  const heard = new Set(green.workflowRun);
+  // A closed PR has no draft left to review.
+  return workflows
+    .filter((w) => w.events.includes('pull_request') && !w.closeOnly && !heard.has(w.name))
+    .map(
+      (w) =>
+        `${w.file} ("${w.name}") runs on pull requests but isn't in ${GREEN}'s workflow_run list, so a draft it finishes last is never reviewed: add it in jbhirsh/ci`,
+    );
+}
+
+/**
+ * Everything wrong with the trigger list, given the app's workflows and its
+ * exemptions; empty when it's right.
+ *
+ * @param workflows
+ * @param exempt workflow name → why
+ */
+export function triggerProblems(workflows: Workflow[], exempt: Record<string, string>): string[] {
+  const stub = workflows.find((w) => w.file === STUB);
+  if (!stub || !stub.workflowRun || stub.workflowRun.length === 0) {
+    return [`.github/workflows/${STUB} must list the workflows that wake it under on.workflow_run.workflows`];
+  }
+  const listed = new Set(stub.workflowRun);
+  const problems = [...nameProblems(workflows, listed, exempt), ...unheard(workflows, stub, exempt, listed)];
   for (const file of ['ci.yml', 'claude-review.yml']) {
     const w = workflows.find((x) => x.file === file);
     if (w && !listed.has(w.name)) {
       problems.push(`${STUB} must list "${w.name}" (${file}): the review fixer waits for it`);
     }
   }
-  const green = workflows.find((w) => w.file === GREEN);
-  const heard = new Set(green?.workflowRun);
-  for (const w of green ? workflows : []) {
-    // A closed PR has no draft left to review.
-    if (w.events.includes('pull_request') && !w.closeOnly && !heard.has(w.name)) {
-      problems.push(
-        `${w.file} ("${w.name}") runs on pull requests but isn't in ${GREEN}'s workflow_run list, so a draft it finishes last is never reviewed: add it in jbhirsh/ci`,
-      );
-    }
-  }
+  problems.push(...greenProblems(workflows));
   return [...new Set(problems)];
 }
 

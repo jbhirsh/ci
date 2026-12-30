@@ -209,21 +209,9 @@ function missing(where: string, token: string, file: string, tree: Tree) {
   return tree.exists(normal) ? null : `${where}: ${token}: no ${normal} in this repo`;
 }
 
-/**
- * Problems in one action.yml.
- *
- * @param file its path from this repo's root
- * @param doc
- * @param exists
- * @param tree
- */
-export function lintAction(file: string, doc: unknown, exists: (target: string) => boolean, tree: Tree): string[] {
-  if (!isObject(doc)) return [`${file}: not a YAML mapping`];
-  // An action must be composite, and each `run` step must say its `shell`. Composite steps can't
-  // take `timeout-minutes`. No `${{ }}` in descriptions: the runner evaluates them at load. One it
-  // can't evaluate (`cancelled()`) fails every job using the action.
-  const action = doc as Doc;
-  const errors = [];
+/** Problems in an action's name, its description and its inputs' descriptions. */
+function headerErrors(file: string, action: Doc): string[] {
+  const errors: string[] = [];
   for (const key of ['name', 'description']) {
     if (typeof action[key] !== 'string') errors.push(`${file}: no ${key}`);
   }
@@ -239,6 +227,74 @@ export function lintAction(file: string, doc: unknown, exists: (target: string) 
       errors.push(`${file}: ${what} holds \${{ }}, which the runner evaluates; write it without`);
     }
   }
+  return errors;
+}
+
+/** Problems in what one of a step's expressions reads. */
+function expressionErrors(where: string, expression: string, { inputs, ids }: Declared): string[] {
+  const errors: string[] = [];
+  for (const name of names(expression, 'inputs')) {
+    if (!inputs.has(must(name))) errors.push(`${where}: inputs.${name} is not declared`);
+  }
+  for (const name of names(expression, 'steps')) {
+    if (!ids.has(name)) errors.push(`${where}: steps.${name} is not an earlier step`);
+  }
+  if (names(expression, 'secrets').length > 0) {
+    errors.push(`${where}: secrets are out of reach in an action; take them as inputs`);
+  }
+  return errors;
+}
+
+/** What a step may read. */
+type Declared = { inputs: Set<string>; ids: Set<unknown> };
+
+/** Problems in what one step says: its shell, its timeout, and the inputs, steps and secrets it reads. */
+function stepErrors(where: string, step: Doc, { inputs, ids }: Declared): string[] {
+  const errors: string[] = [];
+  if ('run' in step && typeof step.shell !== 'string') errors.push(`${where}: run without shell`);
+  if ('timeout-minutes' in step) errors.push(`${where}: timeout-minutes is not allowed in a composite step`);
+  for (const expression of expressions(step)) {
+    errors.push(...expressionErrors(where, expression, { inputs, ids }));
+  }
+  return errors;
+}
+
+/** A problem when a step's `uses` points into this repo at nothing. */
+function targetErrors(where: string, step: Doc, exists: (target: string) => boolean): string[] {
+  const target = ownPath(step.uses);
+  if (target === null || exists(must(target))) return [];
+  return [`${where}: ${String(step.uses)} names nothing here`];
+}
+
+/** Outputs that read a step which isn't there. */
+function outputErrors(file: string, action: Doc, ids: Set<unknown>): string[] {
+  if (!isObject(action.outputs)) return [];
+  const errors: string[] = [];
+  for (const [name, output] of Object.entries(action.outputs as Doc)) {
+    for (const expression of expressions(output)) {
+      for (const id of names(expression, 'steps')) {
+        if (!ids.has(id)) errors.push(`${file}: output ${name} reads steps.${id}, which no step has`);
+      }
+    }
+  }
+  return errors;
+}
+
+/**
+ * Problems in one action.yml.
+ *
+ * @param file its path from this repo's root
+ * @param doc
+ * @param exists
+ * @param tree
+ */
+export function lintAction(file: string, doc: unknown, exists: (target: string) => boolean, tree: Tree): string[] {
+  if (!isObject(doc)) return [`${file}: not a YAML mapping`];
+  // An action must be composite, and each `run` step must say its `shell`. Composite steps can't
+  // take `timeout-minutes`. No `${{ }}` in descriptions: the runner evaluates them at load. One it
+  // can't evaluate (`cancelled()`) fails every job using the action.
+  const action = doc as Doc;
+  const errors = headerErrors(file, action);
   const runs = isObject(action.runs) ? (action.runs as Doc) : {};
   if (runs.using !== 'composite') errors.push(`${file}: runs.using must be composite`);
   const steps = Array.isArray(runs.steps) ? runs.steps : [];
@@ -248,33 +304,11 @@ export function lintAction(file: string, doc: unknown, exists: (target: string) 
   steps.forEach((raw: unknown, i: number) => {
     const step = isObject(raw) ? (raw as Doc) : {};
     const where = `${file}: step ${i + 1}${typeof step.name === 'string' ? ` (${step.name})` : ''}`;
-    if ('run' in step && typeof step.shell !== 'string') errors.push(`${where}: run without shell`);
-    if ('timeout-minutes' in step) errors.push(`${where}: timeout-minutes is not allowed in a composite step`);
-    for (const expression of expressions(step)) {
-      for (const name of names(expression, 'inputs')) {
-        if (!inputs.has(must(name))) errors.push(`${where}: inputs.${name} is not declared`);
-      }
-      for (const name of names(expression, 'steps')) {
-        if (!ids.has(name)) errors.push(`${where}: steps.${name} is not an earlier step`);
-      }
-      if (names(expression, 'secrets').length > 0) {
-        errors.push(`${where}: secrets are out of reach in an action; take them as inputs`);
-      }
-    }
-    const target = ownPath(step.uses);
-    if (target !== null && !exists(must(target))) errors.push(`${where}: ${String(step.uses)} names nothing here`);
+    errors.push(...stepErrors(where, step, { inputs, ids }), ...targetErrors(where, step, exists));
     errors.push(...lintActionPaths(where, path.posix.dirname(file), step, tree));
     ids.add(step.id);
   });
-  if (isObject(action.outputs)) {
-    for (const [name, output] of Object.entries(action.outputs as Doc)) {
-      for (const expression of expressions(output)) {
-        for (const id of names(expression, 'steps')) {
-          if (!ids.has(id)) errors.push(`${file}: output ${name} reads steps.${id}, which no step has`);
-        }
-      }
-    }
-  }
+  errors.push(...outputErrors(file, action, ids));
   return errors;
 }
 
@@ -393,6 +427,34 @@ const WORKSPACE = /^(?:\$GITHUB_WORKSPACE|\$\{GITHUB_WORKSPACE\})\//;
  */
 const inWorkspace = (...parts: string[]) => path.posix.normalize(path.posix.join(...parts));
 
+/** What one step names in the workspace: `[what it says, the path]`. */
+function namedBy(step: Doc, jobDir: string): [string, string][] {
+  const named: [string, string][] = [];
+  if (typeof step.uses === 'string' && step.uses.startsWith('./')) {
+    named.push([`uses ${step.uses}`, `${inWorkspace(step.uses)}/action.yml`]);
+  }
+  const stepDir = step['working-directory'];
+  const dir = typeof stepDir === 'string' ? stepDir : jobDir;
+  if (typeof step.run === 'string') named.push(...scriptPaths(step.run, dir));
+  return named;
+}
+
+/** The workspace paths of the scripts a `run` names. */
+function scriptPaths(text: string, dir: string): [string, string][] {
+  // After a `cd`, a relative path is from wherever it went.
+  const anchored = !dir.includes('$') && !dir.startsWith('/') && !/(^|[\s;&|(])cd\s/.test(text);
+  const named: [string, string][] = [];
+  for (const script of scriptsIn(text)) {
+    const rest = script.replace(WORKSPACE, '');
+    if (rest !== script) {
+      if (!rest.includes('$')) named.push([`runs ${script}`, inWorkspace(rest)]);
+    } else if (!script.includes('$') && !script.startsWith('/') && anchored) {
+      named.push([`runs ${script}`, inWorkspace(dir, script)]);
+    }
+  }
+  return named;
+}
+
 /** The keys that give a step something to do. */
 const ACTS = ['run', 'uses', 'wait', 'wait-all', 'cancel'];
 
@@ -455,29 +517,7 @@ export function lintScripts(file: string, doc: unknown, tree: Tree): string[] {
       const where = `${file}: job ${id} step ${i + 1}${typeof step.name === 'string' ? ` (${step.name})` : ''}`;
       // actionlint's message for this is ignored in ci.yml, for `parallel:`.
       if (!ACTS.some((key) => step[key] !== undefined)) errors.push(`${where}: has neither run nor uses`);
-      const named: [string, string][] = [];
-      if (typeof step.uses === 'string' && step.uses.startsWith('./')) {
-        named.push([`uses ${step.uses}`, `${inWorkspace(step.uses)}/action.yml`]);
-      }
-      const stepDir = step['working-directory'];
-      const dir = typeof stepDir === 'string' ? stepDir : jobDir;
-      if (typeof step.run === 'string') {
-        for (const script of scriptsIn(step.run)) {
-          const rest = script.replace(WORKSPACE, '');
-          if (rest !== script) {
-            if (!rest.includes('$')) named.push([`runs ${script}`, inWorkspace(rest)]);
-          } else if (
-            !script.includes('$') &&
-            !script.startsWith('/') &&
-            !dir.includes('$') &&
-            !dir.startsWith('/') &&
-            // After a `cd`, a relative path is from wherever it went.
-            !/(^|[\s;&|(])cd\s/.test(step.run)
-          ) {
-            named.push([`runs ${script}`, inWorkspace(dir, script)]);
-          }
-        }
-      }
+      const named = namedBy(step, jobDir);
       for (const [token, at] of named) {
         const rel = inRepo(at);
         const problem = rel === null ? null : missing(where, token, rel, tree);

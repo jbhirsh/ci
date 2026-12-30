@@ -537,7 +537,10 @@ describe('scopeEntries', () => {
       base: { 'src/rules.ts': barrel, 'src/rules-fit.ts': 'f', 'src/rules.test.ts': 'it(1)' },
       head: { 'src/rules.ts': barrel, 'src/rules-fit.ts': 'f' },
     });
-    expect(await scopeEntries([], rules, gone, ['src/rules.test.ts'])).toEqual(['src/rules.ts', 'src/rules-fit.ts']);
+    expect(await scopeEntries([], rules, gone, { removed: ['src/rules.test.ts'] })).toEqual([
+      'src/rules.ts',
+      'src/rules-fit.ts',
+    ]);
   });
 
   it('maps a really changed test to its source, and a reformatted one to nothing', async () => {
@@ -564,8 +567,8 @@ describe('scopeEntries', () => {
 
   it('maps no deleted test to what it covered without testSubjects', async () => {
     const off = { ...rules, testSubjects: false };
-    expect(await scopeEntries([], off, r, ['src/tested.test.ts'])).toEqual([]);
-    expect(await scopeEntries([], rules, r, ['src/tested.test.ts'])).toEqual(['src/tested.ts']);
+    expect(await scopeEntries([], off, r, { removed: ['src/tested.test.ts'] })).toEqual([]);
+    expect(await scopeEntries([], rules, r, { removed: ['src/tested.test.ts'] })).toEqual(['src/tested.ts']);
   });
 
   it('keeps to the globs, and lists a file once', async () => {

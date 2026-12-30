@@ -53,7 +53,7 @@ describe('narrow, for any report value', () => {
         (files, now, first, span) => {
           const last = first + span;
           const text = now.join('\n');
-          const out = narrow({ files }, [`src/a.ts:${first}-${last}`], '/repo', () => text);
+          const out = narrow({ files }, [`src/a.ts:${first}-${last}`], '/repo', { read: () => text });
           const source = files['src/a.ts']?.source;
           for (const m of out.files?.['src/a.ts']?.mutants ?? []) {
             const start = Number(m.location?.start?.line);

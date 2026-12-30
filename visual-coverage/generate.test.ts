@@ -169,9 +169,7 @@ describe('generate', () => {
         ready: async () => undefined,
         shoot: async () => undefined,
       },
-      0,
-      '',
-      mkdtempSync(path.join(tmpdir(), 'generate-')),
+      { worker: 0, suffix: '', base: mkdtempSync(path.join(tmpdir(), 'generate-')) },
     );
     expect(prepared).toBeGreaterThan(1);
     expect(registered).toBe(1);
@@ -201,7 +199,13 @@ describe('generate', () => {
         ready: async () => undefined,
         shoot: async (_: unknown, name: string) => void shot.push(name),
       };
-      const { offered } = await generate(page, 'http://localhost', adapter, 0, suffix, base, [], slice);
+      const { offered } = await generate(page, 'http://localhost', adapter, {
+        worker: 0,
+        suffix,
+        base,
+        checks: [],
+        slice,
+      });
       return { offered: offered.length, shot, moved };
     };
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -265,9 +269,7 @@ describe('generate, over one page or several', () => {
         },
         another: more ? async () => blank() : undefined,
       },
-      0,
-      suffix,
-      base,
+      { worker: 0, suffix, base },
     );
     const logged = log.mock.calls.flat();
     log.mockRestore();
@@ -342,12 +344,20 @@ describe('generate, a crashed page', () => {
   /** A run of one screen in two themes. `dies` numbers the shots' loads that crash their page. */
   const run = async (
     dies: readonly number[],
-    more = true,
-    themes = ['dark', 'light'],
-    broken = false,
-    /** Crashes inside the first shot's mouse move, which then never returns. */
-    midMove = false,
-    stuck = false,
+    {
+      more = true,
+      themes = ['dark', 'light'],
+      broken = false,
+      midMove = false,
+      stuck = false,
+    }: {
+      more?: boolean;
+      themes?: string[];
+      broken?: boolean;
+      /** Crashes inside the first shot's mouse move, which then never returns. */
+      midMove?: boolean;
+      stuck?: boolean;
+    } = {},
   ) => {
     const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -411,12 +421,13 @@ describe('generate, a crashed page', () => {
           return [];
         },
       },
-      0,
-      '',
-      base,
-      [{ watch: (p) => void watched.add(p), find: async () => '' }, { find: async () => '' }],
-      // A slice hovers from the corner even on one page.
-      { index: 1, of: 1 },
+      {
+        worker: 0,
+        suffix: '',
+        base,
+        checks: [{ watch: (p) => void watched.add(p), find: async () => '' }, { find: async () => '' }],
+        slice: { index: 1, of: 1 },
+      },
     );
     const said = logged();
     log.mockRestore();
@@ -433,20 +444,20 @@ describe('generate, a crashed page', () => {
   });
 
   it('says in the log why a screen did not open', async () => {
-    const { failed, said } = await run([], true, ['dark'], false, false, true);
+    const { failed, said } = await run([], { themes: ['dark'], stuck: true });
     expect(failed).toEqual(['shoot: Timeout\n- element is not stable']);
     expect(said).toContain('route-home-dark: did not open: shoot: Timeout');
   });
 
   it('gives up a call the crash cuts off, which never returns', async () => {
-    const { failed, shot, said } = await run([], true, ['dark', 'light'], false, true);
+    const { failed, shot, said } = await run([], { midMove: true });
     expect(failed).toEqual([]);
     expect(shot).toHaveLength(2);
     expect(said).toContain('shooting it again on a new one');
   });
 
   it('keeps the new page for later shots, its answers recorded and its checks watching', async () => {
-    const { failed, shot, made, recorded, watched } = await run([1], true, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+    const { failed, shot, made, recorded, watched } = await run([1], { themes: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] });
     expect(failed).toEqual([]);
     expect(shot).toHaveLength(7);
     expect({ made, recorded, watched }).toEqual({ made: 4, recorded: 4, watched: 4 });
@@ -454,7 +465,7 @@ describe('generate, a crashed page', () => {
 
   it('throws what the run itself throws on a live page', async () => {
     const log = vi.spyOn(console, 'log');
-    await expect(run([], true, ['dark'], true)).rejects.toThrow('the fixture broke');
+    await expect(run([], { themes: ['dark'], broken: true })).rejects.toThrow('the fixture broke');
     log.mockRestore();
   });
 
@@ -465,7 +476,7 @@ describe('generate, a crashed page', () => {
   });
 
   it('fails the screens, and calls nothing, when the app offers no other page', async () => {
-    const { failed, shot, made } = await run([1], false);
+    const { failed, shot, made } = await run([1], { more: false });
     expect(failed).toEqual([expect.stringContaining('the app offers no other')]);
     expect(shot).toEqual([]);
     expect(made).toBe(1);
@@ -487,18 +498,20 @@ describe('generate, its checks', () => {
         shoot: async () => undefined,
         another: async () => blank(),
       },
-      0,
-      '',
-      mkdtempSync(path.join(tmpdir(), 'generate-')),
-      [
-        {
-          watch: (p) => void watched.push(p),
-          find: async (_, name) => {
-            found.push(name);
-            return 'too small';
+      {
+        worker: 0,
+        suffix: '',
+        base: mkdtempSync(path.join(tmpdir(), 'generate-')),
+        checks: [
+          {
+            watch: (p) => void watched.push(p),
+            find: async (_, name) => {
+              found.push(name);
+              return 'too small';
+            },
           },
-        },
-      ],
+        ],
+      },
     );
     log.mockRestore();
     expect(new Set(watched).size).toBe(3);
@@ -526,10 +539,12 @@ describe('generate, its checks', () => {
         ready: async () => undefined,
         shoot: async () => undefined,
       },
-      0,
-      '',
-      mkdtempSync(path.join(tmpdir(), 'generate-')),
-      [check('lint', { atEnd: true }), check('keys', {}), check('axe', { everyTheme: true })],
+      {
+        worker: 0,
+        suffix: '',
+        base: mkdtempSync(path.join(tmpdir(), 'generate-')),
+        checks: [check('lint', { atEnd: true }), check('keys', {}), check('axe', { everyTheme: true })],
+      },
     );
     log.mockRestore();
     expect(ran).toEqual(['keys dark', 'axe dark', 'axe light', 'lint light']);
@@ -538,7 +553,7 @@ describe('generate, its checks', () => {
 
 describe('generate, a screen that breaks', () => {
   /** One run, both themes, over a page with one key. */
-  async function broke(shoot: () => Promise<void>, checks?: Parameters<typeof generate>[6]) {
+  async function broke(shoot: () => Promise<void>, checks?: NonNullable<Parameters<typeof generate>[3]>['checks']) {
     const page = {
       addInitScript: async () => undefined,
       on: () => undefined,
@@ -560,10 +575,7 @@ describe('generate, a screen that breaks', () => {
         ready: async () => undefined,
         shoot,
       },
-      0,
-      '',
-      mkdtempSync(path.join(tmpdir(), 'generate-')),
-      checks,
+      { worker: 0, suffix: '', base: mkdtempSync(path.join(tmpdir(), 'generate-')), checks },
     );
     log.mockRestore();
     return out;
@@ -680,9 +692,7 @@ describe('generate, for an app that describes its owner', () => {
             }
           : undefined,
       },
-      0,
-      '',
-      base,
+      { worker: 0, suffix: '', base },
     );
     log.mockRestore();
     const written = JSON.parse(readFileSync(path.join(base, SIDE, 'offered-0.json'), 'utf8')) as { owner: boolean };
@@ -738,9 +748,7 @@ describe('generate, for an app that describes its owner', () => {
           settled: async () => undefined,
         },
       },
-      0,
-      '',
-      base,
+      { worker: 0, suffix: '', base },
     );
     log.mockRestore();
     const written = JSON.parse(readFileSync(path.join(base, SIDE, 'answers-0.json'), 'utf8')) as {
@@ -867,13 +875,15 @@ describe('generate, the trace of a failed screen', () => {
         },
         ...(o.strays ? { strays: () => strays } : {}),
       },
-      0,
-      '',
-      base,
-      [
-        { everyTheme: true, find: async (_, name) => (o.find ? o.find(name) : 'broken') },
-        { atEnd: true, find: async (_, name) => (atEnd.push(name), '') },
-      ],
+      {
+        worker: 0,
+        suffix: '',
+        base,
+        checks: [
+          { everyTheme: true, find: async (_, name) => (o.find ? o.find(name) : 'broken') },
+          { atEnd: true, find: async (_, name) => (atEnd.push(name), '') },
+        ],
+      },
     );
     log.mockClear();
     replaying = true;

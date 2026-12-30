@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { blocks, partMarker } from '../describe/describe.ts';
 import { attach, main, readHandoff, withoutAppended } from './attach.ts';
 import { parseRecord, recordLine } from './record.ts';
-import type { Handoff } from './review.ts';
+import type { Handoff } from './review-types.ts';
 import type { Io } from './attach.ts';
 
 const REPO = 'jbhirsh/app';

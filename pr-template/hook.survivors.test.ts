@@ -1,7 +1,8 @@
 // Other hook.ts gaps: chain splitting, `cd`, `git -C` and pre-verb options.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { afterCommit, apiCall, pushing, pushOf, readyCall, split, verdict, workDir } from './hook.ts';
+import { afterCommit, pushing, pushOf, verdict, workDir } from './hook.ts';
+import { apiCall, readyCall, split } from './command-line.ts';
 import type { Deps } from './hook.ts';
 
 afterEach(() => {

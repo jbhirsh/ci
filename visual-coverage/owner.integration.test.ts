@@ -8,7 +8,7 @@ import type { Browser, Page as Real } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { crawl, onPages, replay } from './crawl.ts';
 import type { Crawl } from './crawl.ts';
-import { openNow } from './crawl.ts';
+import { openNow } from './triggers.ts';
 import type { Owner } from './owner.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
@@ -162,7 +162,7 @@ describe.skipIf(!runs)('the owner crawl, in WebKit', () => {
     await onPages(await Promise.all([0, 1, 2, 3].map(appPage)), HERS, async (page, key) => {
       try {
         const o = found.offered.find((one) => one.key === key)!;
-        await replay(page, ORIGIN, o.path, o.steps, { owner: OWNER });
+        await replay(page, ORIGIN, o.path, { steps: o.steps, seams: { owner: OWNER } });
         const open = (await openNow(page)).map((p) => p.name);
         replayed.set(key, { open, pressed: await page.evaluate('window.pressed') });
       } catch (error) {

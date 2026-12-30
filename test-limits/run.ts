@@ -20,6 +20,7 @@ import { confirmed, HARD_LIMIT, judge, type Judged, LIMIT, type Verdict } from '
 import type { Times } from './reporter.ts';
 import { speedFactor } from './speed.ts';
 import type { Start } from './starts.ts';
+import { must } from '../lib/must.ts';
 
 const REPORTER = fileURLToPath(new URL('reporter.ts', import.meta.url));
 const STARTS = pathToFileURL(fileURLToPath(new URL('starts.ts', import.meta.url))).href;
@@ -47,16 +48,20 @@ export const runTimed: Runner = ([program, ...args], cwd) => {
   try {
     // naming a reporter drops Vitest's own, and a failure would print nothing
     const shown = args.some((arg) => arg.startsWith('--reporter')) ? [] : defaults();
-    const { status } = spawnSync(program, [...args, ...shown, '--includeTaskLocation', `--reporter=${REPORTER}`], {
-      cwd,
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        TEST_TIMES: out,
-        TEST_STARTS: starts,
-        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${STARTS}`.trim(),
+    const { status } = spawnSync(
+      must(program),
+      [...args, ...shown, '--includeTaskLocation', `--reporter=${REPORTER}`],
+      {
+        cwd,
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          TEST_TIMES: out,
+          TEST_STARTS: starts,
+          NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${STARTS}`.trim(),
+        },
       },
-    });
+    );
     const times = existsSync(out) ? (JSON.parse(readFileSync(out, 'utf8')) as Times) : null;
     if (times && existsSync(starts)) {
       const lines = readFileSync(starts, 'utf8').trim().split('\n');

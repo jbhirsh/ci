@@ -61,6 +61,26 @@ const UNOWNED = new Set(['(garbage collector)', '(program)', '(idle)']);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+const textOf = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** A profile's nodes, and each child's parent; null when a node has no numeric id. */
+function profileNodes(given: unknown[]) {
+  const nodes: Profile['nodes'] = [];
+  const parent = new Map<number, number>();
+  for (const n of given) {
+    if (!isObject(n) || !finite(n.id)) return null;
+    const frame = isObject(n.callFrame) ? n.callFrame : {};
+    nodes.push({
+      id: n.id,
+      functionName: textOf(frame.functionName),
+      url: textOf(frame.url),
+      parent: null,
+    });
+    if (Array.isArray(n.children)) for (const c of n.children) if (finite(c)) parent.set(c, n.id);
+  }
+  return { nodes, parent };
+}
+
 /**
  * A profile from parsed JSON, or null: nodes with numeric ids, one finite delta per sample, each
  * naming a node.
@@ -71,19 +91,9 @@ export function parseProfile(value: unknown): Profile | null {
   if (!finite(startTime) || !finite(endTime)) return null;
   if (!Array.isArray(samples) || !Array.isArray(timeDeltas)) return null;
   if (samples.length !== timeDeltas.length || !timeDeltas.every(finite)) return null;
-  const nodes: Profile['nodes'] = [];
-  const parent = new Map<number, number>();
-  for (const n of value.nodes) {
-    if (!isObject(n) || !finite(n.id)) return null;
-    const frame = isObject(n.callFrame) ? n.callFrame : {};
-    nodes.push({
-      id: n.id,
-      functionName: typeof frame.functionName === 'string' ? frame.functionName : '',
-      url: typeof frame.url === 'string' ? frame.url : '',
-      parent: null,
-    });
-    if (Array.isArray(n.children)) for (const c of n.children) if (finite(c)) parent.set(c, n.id);
-  }
+  const read = profileNodes(value.nodes);
+  if (!read) return null;
+  const { nodes, parent } = read;
   const ids = new Set(nodes.map((n) => n.id));
   if (!samples.every((s): s is number => finite(s) && ids.has(s))) return null;
   for (const n of nodes) n.parent = parent.get(n.id) ?? null;
