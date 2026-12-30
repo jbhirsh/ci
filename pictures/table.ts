@@ -53,12 +53,13 @@ export function pictureTable(
   { columns, width }: { columns: number; width: number },
 ) {
   const n = Math.min(columns, pictures.length);
-  const row = (cells: string[]) => `| ${[...cells, ...Array(n - cells.length).fill('')].join(' | ')} |`;
+  const row = (cells: string[]) =>
+    `| ${[...cells, ...Array.from({ length: n - cells.length }, () => '')].join(' | ')} |`;
   const lines: string[] = [];
   for (let i = 0; i < pictures.length; i += n) {
     const chunk = pictures.slice(i, i + n);
     const captions = chunk.map((p) => cellText(p.caption));
-    if (i === 0) lines.push(row(captions), row(Array(n).fill('---')));
+    if (i === 0) lines.push(row(captions), row(Array.from({ length: n }, () => '---')));
     else lines.push(row(captions.map((c) => `**${c}**`)));
     lines.push(row(chunk.map((p) => imageCell(p.url, p.caption, width))));
   }

@@ -45,7 +45,7 @@ export async function selftest(root: string, log: (line: string) => void = conso
     raw = appConfig('gif', root);
     settings = parseSettings(raw);
   } catch (error) {
-    return [`settings: ${error instanceof Error ? error.message : error}`];
+    return [`settings: ${error instanceof Error ? error.message : String(error)}`];
   }
   if (Object.keys(raw).length === 0) {
     log('gif: no gif settings; the defaults parse, nothing more to check');
@@ -79,7 +79,7 @@ export async function selftest(root: string, log: (line: string) => void = conso
       problems.push(...found.map((p) => `${settings.setup}: ${p}`));
       if (found.length === 0) log(`gif: setup module ${settings.setup} loads`);
     } catch (error) {
-      problems.push(`${settings.setup}: ${error instanceof Error ? error.message : error}`);
+      problems.push(`${settings.setup}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   if (settings.scenarios) {
@@ -98,7 +98,7 @@ export async function selftest(root: string, log: (line: string) => void = conso
           problems.push(...found.map((p) => `${file}: ${p}`));
           if (found.length === 0) count += 1;
         } catch (error) {
-          problems.push(`${file}: ${error instanceof Error ? error.message : error}`);
+          problems.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
       if (count === 0 && problems.length === 0) problems.push(`gif.scenarios: no scenario in ${settings.scenarios}`);
@@ -120,7 +120,7 @@ export async function selftest(root: string, log: (line: string) => void = conso
       log(`gif: the app's Playwright ${version.join('.')} resolves, with WebKit and page.screencast`);
     }
   } catch (error) {
-    problems.push(`Playwright: ${error instanceof Error ? error.message : error}`);
+    problems.push(`Playwright: ${error instanceof Error ? error.message : String(error)}`);
   }
   return problems;
 }

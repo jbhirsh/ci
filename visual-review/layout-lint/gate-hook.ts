@@ -64,7 +64,7 @@ function editsByText(tool = '', t: Record<string, unknown> = {}): boolean {
 export function verdict(input: string): Verdict {
   let event: { tool_name?: string; tool_input?: Record<string, unknown> };
   try {
-    event = JSON.parse(input);
+    event = JSON.parse(input) as typeof event;
   } catch {
     return { code: 0, message: '' };
   }

@@ -246,7 +246,7 @@ function join(root: string, s: Settings, from: string, count: number, env: Recor
   for (let n = 1; n <= count; n++) {
     const file = path.join(from, PARTS, `${n}.json`);
     if (!existsSync(file)) throw new Error(`part ${n} of ${count} uploaded no shots: re-run its job`);
-    const { mockup } = JSON.parse(readFileSync(file, 'utf8')) as { mockup?: unknown };
+    const { mockup } = JSON.parse(readFileSync(file, 'utf8')) as { mockup?: string | number | null };
     const issue = mockupIssue(mockup === null || mockup === undefined ? '' : String(mockup));
     if (issue !== null) issues.add(issue);
   }

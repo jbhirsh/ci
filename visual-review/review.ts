@@ -85,7 +85,7 @@ export type Io = {
   appToken?: string;
   /** the event ticked a box, or a description run finished (run.ts) */
   ticked?: boolean;
-  graphql: (query: string, variables: Record<string, unknown>) => unknown;
+  graphql: (query: string, variables: Record<string, string | number | boolean>) => unknown;
   /**
    * downloads a run's visual-shots artifact into `dir`: 'none' if none, 'expired' if gone. Other
    * failures throw, never passing for "no shots"
@@ -289,7 +289,7 @@ type PullData = {
  * The PR, as the status rule reads it.
  */
 function pullFacts(io: Io, number: number) {
-  const [owner, name] = io.repo.split('/');
+  const [owner = '', name = ''] = io.repo.split('/');
   const data = io.graphql(
     `query($owner: String!, $name: String!, $number: Int!) {
         repository(owner: $owner, name: $name) {
@@ -350,7 +350,7 @@ type ForcePush = {
  * new head; after a rebase the mark sits on the replaced one.
  */
 function forcePushedHeads(io: Io, number: number): string[] {
-  const [owner, name] = io.repo.split('/');
+  const [owner = '', name = ''] = io.repo.split('/');
   const data = io.graphql(
     `query($owner: String!, $name: String!, $number: Int!, $last: Int!) {
         repository(owner: $owner, name: $name) {

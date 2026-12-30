@@ -43,7 +43,7 @@ export function markersOf(body: string): string[] {
 
 /** The box's line: its `[x]` is group 1, its reason group 2. */
 function waiverPattern(): RegExp {
-  return /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*no gif needed\b[*_]*:?[ \t]*(.*)$/im;
+  return /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+[*_]*(?:you:[*_]*(?:[ \t]+[*_]*)?)?no gif needed\b(.*)$/im;
 }
 
 /**
@@ -54,6 +54,7 @@ export function waiverOf(body: string): GifFacts['waiver'] {
   const m = waiverPattern().exec(blanked(body));
   if (!m) return { state: 'absent' };
   const reason = must(m[2])
+    .replace(/^[*_]*:?[ \t]*/, '')
     .replace(/[*_<>]/g, '')
     .trim();
   return m[1] === ' ' ? { state: 'open', reason } : { state: 'ticked', reason };

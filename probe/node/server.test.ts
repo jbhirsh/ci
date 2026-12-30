@@ -139,11 +139,7 @@ describe('serveOnce, as it reports and what it leaves to the answer', () => {
   });
 
   it('says the port on stdout, and exits the process, when given neither', async () => {
-    const written: string[] = [];
-    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      written.push(String(chunk));
-      return true;
-    });
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     let exited!: (code: number) => void;
     const code = new Promise<number>((resolve) => (exited = resolve));
     const exit = vi.spyOn(process, 'exit').mockImplementation(((c: number) => {
@@ -153,7 +149,6 @@ describe('serveOnce, as it reports and what it leaves to the answer', () => {
       let listening!: (line: string) => void;
       const line = new Promise<string>((resolve) => (listening = resolve));
       write.mockImplementation((chunk) => {
-        written.push(String(chunk));
         if (String(chunk).startsWith(LISTENING)) listening(String(chunk));
         return true;
       });

@@ -182,7 +182,7 @@ export async function waitForRun(
       continue;
     }
     seen = true;
-    const r: Run = JSON.parse(reply.stdout);
+    const r = JSON.parse(reply.stdout) as Run;
     if (r.status === 'completed') {
       if (r.conclusion === 'cancelled') {
         throw new Error(`Run ${runId} was cancelled before it finished: run this again`);
@@ -279,7 +279,7 @@ export async function beforeRun(repo: string, videos: VideoSettings, sha: string
   let reply = run('gh', ['api', ...dispatch, '-F', 'return_run_details=true'], { allowFail: true });
   if (reply.status !== 0 && /422|return_run_details/.test(reply.stderr)) reply = run('gh', ['api', ...dispatch]);
   else if (reply.status !== 0) throw new Error(`Starting the run on main failed: ${reply.stderr.slice(0, 500)}`);
-  const answer: { workflow_run_id?: unknown } = reply.stdout.trim() ? JSON.parse(reply.stdout) : {};
+  const answer = (reply.stdout.trim() ? JSON.parse(reply.stdout) : {}) as { workflow_run_id?: unknown };
   const named = answer.workflow_run_id;
   if (typeof named === 'number') return { id: named };
   const passedOver: Set<number> = new Set();
@@ -581,7 +581,7 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
           recorded[name] = await cutWaits(must(recorded[name]), ring);
         } catch (err) {
           log(
-            `  warning: ${name}: cutting its waits failed (${err instanceof Error ? err.message : err}); keeping it whole`,
+            `  warning: ${name}: cutting its waits failed (${err instanceof Error ? err.message : String(err)}); keeping it whole`,
           );
         }
       }
@@ -596,7 +596,7 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
       try {
         return make();
       } catch (err) {
-        log(`  warning: ${what}: ${err instanceof Error ? err.message : err}`);
+        log(`  warning: ${what}: ${err instanceof Error ? err.message : String(err)}`);
         return null;
       }
     };

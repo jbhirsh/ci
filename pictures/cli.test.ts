@@ -90,7 +90,7 @@ async function run(values: Record<string, string | undefined>, cwd: string, fake
   const logs: string[] = [];
   const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'));
   try {
-    const url = await main({ env: values, cwd, gh: fake.gh, log: (l) => logs.push(l) });
+    const url = main({ env: values, cwd, gh: fake.gh, log: (l) => logs.push(l) });
     expect(fetch).not.toHaveBeenCalled();
     return { url, logs };
   } finally {

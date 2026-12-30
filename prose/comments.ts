@@ -36,7 +36,7 @@ export interface Comment {
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)(?:\.tmpl)?$/;
 const HASH = /\.(?:ya?ml|sh)(?:\.tmpl)?$/;
 const NOT_OURS = ['__snapshots__', 'gql', 'generated', 'drizzle', 'patches'];
-const GENERATED = /@generated|\bdo not (?:hand-)?edit\b|^\W*(?:auto-?)?generated (?:by|from)\b/im;
+const GENERATED = /@generated|\bdo not (?:hand-)?edit\b|^[^\w\n\r\u2028\u2029]*(?:auto-?)?generated (?:by|from)\b/im;
 /** A sentence that starts with a tool's name is prose, though `directives` takes it. */
 const NAMES_A_TOOL =
   /^\W*(?:eslint|knip|stryker|jscpd|codeql|type-coverage|dependency-cruiser|depcruise|actionlint|zizmor|webpack|prettier)(?:['’]s|[.,]| (?!disable|enable|restore|ignore)[a-z])/i;
@@ -66,7 +66,7 @@ function wordsOf(lines: string[]): string {
 function blockLines(comment: string): string[] {
   return comment
     .replace(/\/\*+!?[ \t]?/, '')
-    .replace(/[ \t]*\*+\//, '')
+    .replace(/(?<![ \t])[ \t]*(?<!\*)\*+\//, '')
     .split('\n')
     .map((line) => line.replace(/^[ \t]*\*(?!\*)[ \t]?/, ''));
 }

@@ -351,7 +351,7 @@ interface Crashing {
  */
 export function reasonOf(error: unknown): string {
   const text = stripVTControlCharacters(String(error instanceof Error ? error.message : error));
-  const [head = '', ...log] = text.split(/^\s*Call log:\s*$/m);
+  const [head = '', ...log] = text.split(/^[ \t]*Call log:[ \t]*\r?$/m);
   const lines = (part: string) => part.split('\n').filter((line) => line.trim());
   const tail = lines(log.join('\n')).slice(-3);
   return [...lines(head).slice(0, 5), ...tail].map((line) => line.trim().slice(0, 300)).join('\n');
@@ -496,7 +496,7 @@ export async function generate<P extends Page & { url(): string }>(
     mkdirSync(path.dirname(shared.search), { recursive: true });
     writeFileSync(shared.search, JSON.stringify(left));
     console.log(`search: ${found.offered.length} screen(s) found`);
-    return { offered: found.offered, failed: {}, broken: {}, retrace: async () => undefined };
+    return { offered: found.offered, failed: {}, broken: {}, retrace: () => Promise.resolve(undefined) };
   }
   // An excused screen is left to compare.ts, so it is not replayed for not opening.
   const skip = excused(base);

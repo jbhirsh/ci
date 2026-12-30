@@ -108,32 +108,59 @@ const redirects = (command: string) =>
     .map(([, to, double, single, bare]) => bare ?? (to === undefined ? '' : (double ?? single)))
     .join('\n');
 
+/**
+ * `command` with each heredoc swapped for what `swap` returns. It gets the rest of the opening
+ * line, the text and where it starts.
+ */
+function withoutHeredocs(command: string, swap: (after: string, text: string, at: number) => string): string {
+  const open = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)/g;
+  let out = '';
+  let from = 0;
+  for (let mark = open.exec(command); mark; mark = open.exec(command)) {
+    // The delimiter is a word, so it goes into the pattern as it is.
+    const close = new RegExp(`\\n[ \\t]*${must(mark[2])}[ \\t]*(?=\\n|$)`, 'g');
+    // The body starts on the next line.
+    const body = open.lastIndex + 1;
+    close.lastIndex = body;
+    const ends = command.charAt(open.lastIndex) === '\n' ? close.exec(command) : null;
+    if (!ends) {
+      open.lastIndex = mark.index + 1;
+      continue;
+    }
+    out += command.slice(from, mark.index) + swap(must(mark[3]), command.slice(body, ends.index), mark.index);
+    from = close.lastIndex;
+    open.lastIndex = from;
+  }
+  return out + command.slice(from);
+}
+
 /** Splits a command line into what it holds. */
 export function split(command: string): Line {
   let heredoc: string | null = null;
   const files = new Map<string, string>();
   const others: string[] = [];
-  const rest = command.replace(
-    /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g,
-    (_m: string, _q: string, _tag: string, after: string, text: string, at: number) => {
-      heredoc ??= text;
-      const [before] = /[^\n;&|]*$/.exec(command.slice(0, at)) as RegExpExecArray;
-      const [same] = /^[^;&|]*/.exec(after) as RegExpExecArray;
-      const whole = `${before} ${same}`;
-      const to = /(?<![\d>])(>>?)[ \t]*(['"]?)([^\s'"<>]+)\2/.exec(whole);
-      if (to && whole.replace(to[0], '').trim() === 'cat') {
-        const file = path.normalize(must(to[3]));
-        // What `>>` adds is known only when the command wrote the start of the file too.
-        const start = to[1] === '>>' ? files.get(file) : '';
-        if (start !== undefined) {
-          files.set(file, `${start}${text}\n`);
-          return KNOWN + after;
-        }
+  const rest = withoutHeredocs(command, (after, text, at) => {
+    heredoc ??= text;
+    const before =
+      command
+        .slice(0, at)
+        .split(/[\n;&|]/)
+        .at(-1) ?? '';
+    const [same] = /^[^;&|]*/.exec(after) as RegExpExecArray;
+    const whole = `${before} ${same}`;
+    const to = /(?<![\d>])(>>?)[ \t]*(['"]?)([^\s'"<>]+)\2/.exec(whole);
+    if (to && whole.replace(to[0], '').trim() === 'cat') {
+      const file = path.normalize(must(to[3]));
+      // What `>>` adds is known only when the command wrote the start of the file too.
+      const start = to[1] === '>>' ? files.get(file) : '';
+      if (start !== undefined) {
+        files.set(file, `${start}${text}\n`);
+        return KNOWN + after;
       }
-      others.push(text);
-      return after;
-    },
-  );
+    }
+    others.push(text);
+    return after;
+  });
   // Outside quotes, `&&`, `||`, `;`, `|` and a newline end a command.
   const commands: string[] = [];
   let quote: string | null = null;
@@ -512,7 +539,6 @@ export function verdict(command: string, deps: Deps): string | null {
     if (call?.body != null) {
       const found = checkCall({ ...call, body: call.body }, deps);
       if (found) return found;
-      continue;
     }
   }
   return null;

@@ -71,7 +71,7 @@ export function pushCommits(sh: Sh, base: string): Commit[] {
         sha: must(sha).slice(0, 7),
         login: /\[bot\]/.test(must(name) + must(email)) ? 'dependabot[bot]' : '',
         parents: must(parents).trim() === '' ? 0 : must(parents).trim().split(/\s+/).length,
-        message: message.join('\x1f').replace(/\n+$/, ''),
+        message: message.join('\x1f').replace(/(?<!\n)\n+$/, ''),
       };
     });
 }
@@ -261,7 +261,7 @@ export async function appChecks(deps: Deps, files: string[]): Promise<Result> {
   // At the same time, so the push waits for the slowest check, not their sum.
   const ran = deps.runAll
     ? await deps.runAll(due.map(({ command, args, cwd, timeoutMs }) => ({ command, args, cwd, timeoutMs })))
-    : await Promise.all(due.map((j) => deps.run(j.command, j.args, j.cwd, j.timeoutMs)));
+    : await Promise.all(due.map((j) => Promise.resolve(deps.run(j.command, j.args, j.cwd, j.timeoutMs))));
   const problems: string[] = [];
   const notes: string[] = [];
   // Read again: a check says nothing about content that changed while it ran.
@@ -422,7 +422,7 @@ export const realRunAll = (jobs: Job[]): Promise<Ran[]> =>
               const stopped = (error as { killed?: unknown } | null)?.killed === true;
               resolve({
                 status: error === null ? 0 : typeof code === 'number' && !stopped ? code : null,
-                output: `${stdout}${stderr}${error !== null && typeof code !== 'number' ? String(error) : ''}`,
+                output: `${stdout}${stderr}${error !== null && typeof code !== 'number' ? Error.prototype.toString.call(error) : ''}`,
               });
             },
           );

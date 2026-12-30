@@ -35,7 +35,7 @@ export function settings(config: Record<string, unknown>): Settings {
     throw new Error('.github/ci.json: readme-screenshots.source must be text');
   }
   return {
-    dir: dir.replace(/\/+$/, ''),
+    dir: dir.replace(/(?<!\/)\/+$/, ''),
     shows: globList(config.shows, 'readme-screenshots.shows', DEFAULT_SHOWS),
     ignore: globList(config.ignore, 'readme-screenshots.ignore', DEFAULT_IGNORE),
     source,

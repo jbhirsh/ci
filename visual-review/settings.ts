@@ -36,7 +36,7 @@ function globs(value: unknown, name: string) {
   ) {
     throw new Error(`.github/ci.json: visual-review.${name} must list globs inside the checkout`);
   }
-  return (value as string[]).map((g) => g.replace(/\/+$/, ''));
+  return (value as string[]).map((g) => g.replace(/(?<!\/)\/+$/, ''));
 }
 
 /**

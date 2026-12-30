@@ -20,11 +20,11 @@ export function directives(comment: string): string[] {
     .map((line) =>
       line
         .replace(/^\s*(?:\/\/\/?|\/\*+|\*+(?!\/)|#)\s*/, '')
-        .replace(/\s*\*+\/\s*$/, '')
+        .replace(/(?<!\s)\s*(?<!\*)\*+\/\s*$/, '')
         .trim(),
     )
     .filter((line) => DIRECTIVE.test(line))
-    .map((line) => (line.startsWith('eslint') ? line.replace(/\s+--\s.*/, '') : line));
+    .map((line) => (line.startsWith('eslint') ? line.replace(/(?<!\s)\s+--\s.*/, '') : line));
 }
 
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)(?:\.tmpl)?$/;

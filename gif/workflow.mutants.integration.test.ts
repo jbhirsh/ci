@@ -53,7 +53,7 @@ describe('main', () => {
       const second = repo.commit('second');
       process.env.APP_ROOT = repo.root;
       const out = path.join(repo.root, '..', `out-${path.basename(repo.root)}`);
-      await main(['changed'], {
+      main(['changed'], {
         env: { ...pr(out), BASE_SHA: first, HEAD_SHA: second },
         log: () => {},
       });
@@ -66,7 +66,7 @@ describe('main', () => {
       const repo = gitRepo({ '.github/ci.json': JSON.stringify({ gif: { scenarios: 's' } }) });
       repo.commit('first');
       process.env.APP_ROOT = repo.root;
-      await expect(main(['changed'], { env: pr(path.join(repo.root, 'o')), log: () => {} })).rejects.toThrow(
+      expect(() => main(['changed'], { env: pr(path.join(repo.root, 'o')), log: () => {} })).toThrow(
         /^pr-gif: git merge-base b{40} a{40} failed: .+/,
       );
     });
@@ -79,7 +79,7 @@ describe('main', () => {
       const repo = gitRepo({ '.github/ci.json': '{}' });
       const commit = repo.commit('first');
       process.env.APP_ROOT = repo.root;
-      await main(['record'], { env, run: () => 0, log: () => {} });
+      main(['record'], { env, run: () => 0, log: () => {} });
       expect(readManifest(readFileSync(path.join(repo.root, 'pr-gif', 'pr-gif.json'))).head).toBe(commit);
     });
   });

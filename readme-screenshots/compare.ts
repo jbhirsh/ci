@@ -51,7 +51,7 @@ export function compare({ fresh, docs, out, pixels }: { fresh: string; docs: str
   return replaced;
 }
 
-export async function main(argv: string[], root: string = appRoot()) {
+export function main(argv: string[], root: string = appRoot()) {
   const [fresh, out] = argv;
   if (!fresh || !out) throw new Error('usage: compare.ts <fresh dir> <out dir>');
   const { dir } = settings(appConfig('readme-screenshots', root));
@@ -66,7 +66,7 @@ export async function main(argv: string[], root: string = appRoot()) {
 }
 
 if (isMain(import.meta.url)) {
-  const replaced = await main(process.argv.slice(2));
+  const replaced = main(process.argv.slice(2));
   console.error(`readme-screenshots: ${replaced.length} replaced`);
   for (const name of replaced) console.error(`  ${name}`);
 }

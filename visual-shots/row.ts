@@ -44,7 +44,9 @@ export function main(env: Env, api: Api = ghApi, log: (line: string) => void = c
       api('POST', route, body, token ? { token } : {});
     } catch (error) {
       if (!token) throw error;
-      log(`::warning::The app's token couldn't post "${body.context}", so the Actions token does: ${String(error)}`);
+      log(
+        `::warning::The app's token couldn't post "${body.context as string}", so the Actions token does: ${String(error)}`,
+      );
       api('POST', route, body, {});
     }
   };

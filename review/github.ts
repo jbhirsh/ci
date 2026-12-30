@@ -67,6 +67,6 @@ export function github(token: string, fetchImpl: Fetch = fetch): GitHub {
  * The `rel="next"` URL of a Link header, if any.
  */
 export function nextLink(link: string | null): string | null {
-  const m = /<([^>]+)>;\s*rel="next"/.exec(link ?? '');
+  const m = /<([^<>]+)>;\s*rel="next"/.exec(link ?? '');
   return m ? must(m[1]) : null;
 }

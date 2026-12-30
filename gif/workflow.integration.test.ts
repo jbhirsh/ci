@@ -56,7 +56,7 @@ describe('main', () => {
       GITHUB_STEP_SUMMARY: summary,
     };
     try {
-      expect(await main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(0);
+      expect(main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(0);
       expect(fetch).not.toHaveBeenCalled();
     } finally {
       fetch.mockRestore();

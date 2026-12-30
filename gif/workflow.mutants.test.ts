@@ -311,7 +311,7 @@ describe('main', () => {
     it('says it ran by hand', async () => {
       app({});
       const logs: string[] = [];
-      await main(['changed'], {
+      main(['changed'], {
         env: { EVENT_NAME: 'workflow_dispatch', PR: '9', SCENARIOS: 'a.ts' },
         log: (l) => logs.push(l),
       });
@@ -322,9 +322,9 @@ describe('main', () => {
       const out = path.join(folder({}), 'output');
       const logs: string[] = [];
       app({ source: 'ci-videos', scenarios: 'e2e/gifs' });
-      await main(['changed'], { env: pr(out), git: noGit, log: (l) => logs.push(l) });
+      main(['changed'], { env: pr(out), git: noGit, log: (l) => logs.push(l) });
       app({});
-      await main(['changed'], { env: pr(out), git: noGit, log: (l) => logs.push(l) });
+      main(['changed'], { env: pr(out), git: noGit, log: (l) => logs.push(l) });
       expect(logs).toEqual([
         "pr-gif: this app's CI records its scenarios: pr-gif-attach.yml takes its run",
         'pr-gif: #12 changes no scenario in (gif.scenarios unset): nothing to record',
@@ -336,13 +336,13 @@ describe('main', () => {
       const out = path.join(folder({}), 'output');
       const diff = (text: string) => (args: string[]) => (args[0] === 'merge-base' ? `${base}\n` : text);
       const logs: string[] = [];
-      await main(['changed'], {
+      main(['changed'], {
         env: pr(out),
         git: diff('M\0README.md\0'),
         log: (l) => logs.push(l),
       });
       expect(readFileSync(out, 'utf8')).toBe(`pr=12\nscenarios=\nhead=${HEAD}\nautomatic=true\nrecord=false\n`);
-      await main(['changed'], {
+      main(['changed'], {
         env: pr(out),
         git: diff('M\0scripts/gif-scenarios/a.ts\0A\0scripts/gif-scenarios/b.ts\0'),
         log: (l) => logs.push(l),
@@ -358,20 +358,20 @@ describe('main', () => {
     it('stops with every output false, and says why', async () => {
       app({});
       const w = world({ ...event, conclusion: 'cancelled' });
-      expect(await w.check()).toBe(0);
+      expect(w.check()).toBe(0);
       expect(w.text()).toBe(`go=false\nrecord=false\nreport=false\npr=\nhead=${HEAD}\n`);
       expect(w.logs).toEqual(['pr-gif: nothing to do: the run ended cancelled']);
     });
 
     it('needs a workflow_run event', async () => {
       app({});
-      await expect(world(null).check()).rejects.toThrow('pr-gif: check runs on a workflow_run event');
+      expect(() => world(null).check()).toThrow('pr-gif: check runs on a workflow_run event');
     });
 
     it('says which head it found no PR for', async () => {
       app({});
       const w = world({ ...event, pull_requests: undefined });
-      await w.check();
+      w.check();
       expect(w.logs).toEqual([`pr-gif: nothing to do: no open PR has aaaaaaa as its head`]);
     });
 
@@ -392,7 +392,7 @@ describe('main', () => {
             'repos/o/r/actions/runs/5/jobs': jobs,
           },
         );
-        await w.check();
+        w.check();
         expect(w.logs).toEqual(["pr-gif: #12 is a fork's: nothing is attached"]);
       }
     });
@@ -410,7 +410,7 @@ describe('main', () => {
         'repos/o/r/pulls/12/files': '{"filename":"scripts/gif-scenarios/a.ts","status":"added"}',
         'repos/o/r/actions/runs/5/jobs': jobs,
       });
-      await w.check();
+      w.check();
       expect(w.calls.at(-1)).toEqual([
         '-X',
         'POST',
@@ -433,7 +433,7 @@ describe('main', () => {
         'repos/o/r/pulls/12': pull,
       };
       const w = world(event, answers, { GITHUB_SERVER_URL: 'https://ghe.example' });
-      await w.check();
+      w.check();
       expect(w.outputs()).toEqual({
         go: 'true',
         record: 'true',
@@ -460,7 +460,7 @@ describe('main', () => {
       ]);
       const github = world(event, answers);
       delete (github.env as Record<string, string | undefined>).GITHUB_SERVER_URL;
-      await github.check();
+      github.check();
       expect(github.outputs()['run-url']).toBe('https://github.com/o/r/actions/runs/77');
     });
 
@@ -470,7 +470,7 @@ describe('main', () => {
         { ...event, html_url: 'https://github.com/o/r/actions/runs/5\nx=1' },
         { 'repos/o/r/pulls/12': pull, 'repos/o/r/actions/runs/5/jobs': jobs },
       );
-      await expect(w.check()).rejects.toThrow('pr-gif: output run-url holds a line break');
+      expect(() => w.check()).toThrow('pr-gif: output run-url holds a line break');
     });
   });
 
@@ -485,7 +485,7 @@ describe('main', () => {
         symlinkSync('/nonexistent-target', path.join(root, 'pr-gif', 'dangling'));
         return 0;
       };
-      expect(await main(['record'], { env, run, git: () => `${HEAD}\n`, log: () => {} })).toBe(0);
+      expect(main(['record'], { env, run, git: () => `${HEAD}\n`, log: () => {} })).toBe(0);
       expect(readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')))).toMatchObject({
         recorded: ['a'],
       });
@@ -499,10 +499,10 @@ describe('main', () => {
       };
       const manifest = () => readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')));
       const git = () => `${HEAD}\n`;
-      expect(await main(['record'], { env, run: made(0), git, log: () => {} })).toBe(0);
+      expect(main(['record'], { env, run: made(0), git, log: () => {} })).toBe(0);
       expect(manifest()).toMatchObject({ recorded: [], failed: [] });
       app({});
-      expect(await main(['record'], { env, run: made(1), git, log: () => {} })).toBe(1);
+      expect(main(['record'], { env, run: made(1), git, log: () => {} })).toBe(1);
     });
 
     it('says which scenarios or PR failed, as each app runs them', async () => {
@@ -510,9 +510,9 @@ describe('main', () => {
       const logs: string[] = [];
       const log = (l: string) => logs.push(l);
       app({ source: 'ci-videos' });
-      await main(['record'], { env: { PR: '7' }, run: () => 1, git, log });
+      main(['record'], { env: { PR: '7' }, run: () => 1, git, log });
       app({ source: 'ci-videos' });
-      await main(['record'], {
+      main(['record'], {
         env: {
           PR: '7',
           SCENARIOS: 'swipe,sheet',
@@ -537,9 +537,9 @@ describe('main', () => {
         'pr-gif/s/s-after.gif': GIF,
         'pr-gif/pr-gif.json': manifestFile({ head: 'c'.repeat(40), recorded: ['s'] }),
       });
-      await expect(main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd })).rejects.toMatchObject({
-        message: 'pr-gif: the artifact was recorded at ccccccc, not aaaaaaa',
-      });
+      expect(() => main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd })).toThrow(
+        new Error('pr-gif: the artifact was recorded at ccccccc, not aaaaaaa'),
+      );
     });
   });
 });

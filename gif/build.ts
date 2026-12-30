@@ -55,7 +55,7 @@ export function addBaseTree(root: string, ref: string, tree: string) {
  */
 export function buildEnv(shell: Record<string, string | undefined>, settings: BuildSettings) {
   const env = { ...shell, ...settings.env };
-  for (const name of settings.unsetEnv) delete env[name];
+  for (const name of settings.unsetEnv) Reflect.deleteProperty(env, name);
   return env;
 }
 

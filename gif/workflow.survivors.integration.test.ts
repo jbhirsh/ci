@@ -32,7 +32,7 @@ describe('the record step', () => {
       NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE,
     };
     vi.spyOn(console, 'log').mockImplementation(() => {});
-    expect(await main(['record'], { env, log: () => {} })).toBe(1);
+    expect(main(['record'], { env, log: () => {} })).toBe(1);
     expect(manifestOf(root)).toMatchObject({ recorded: [], failed: ['missing'] });
   });
 });

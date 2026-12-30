@@ -197,7 +197,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
       setsCookieHere = setsBypassCookie(response, target);
       await response.dispose();
     } catch (error) {
-      problems.add(`the bypass cookie's request failed: ${error instanceof Error ? error.message : error}`);
+      problems.add(`the bypass cookie's request failed: ${error instanceof Error ? error.message : String(error)}`);
       return false;
     }
     if (status >= 200 && status <= 299) return true;
@@ -285,7 +285,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
         });
       } catch (error) {
         // A request still in flight as the context closes has nowhere to go.
-        if (!closing) problems.add(`route: ${error instanceof Error ? error.message : error}`);
+        if (!closing) problems.add(`route: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
 
@@ -323,7 +323,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
       try {
         await tab.goto(url.href, { waitUntil: 'load', timeout: limit });
       } catch (error) {
-        problems.add(`${page.path}: didn't load: ${error instanceof Error ? error.message : error}`);
+        problems.add(`${page.path}: didn't load: ${error instanceof Error ? error.message : String(error)}`);
         return;
       }
       // Held ones are left out. WebKit's timing includes the hold; a cold flag there would include

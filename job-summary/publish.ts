@@ -68,7 +68,7 @@ export function runsIn(site: string): RunMeta[] {
   return readdirSync(dir)
     .flatMap((id) => {
       try {
-        const meta: RunMeta = JSON.parse(readFileSync(path.join(dir, id, 'meta.json'), 'utf8'));
+        const meta = JSON.parse(readFileSync(path.join(dir, id, 'meta.json'), 'utf8')) as RunMeta;
         return [meta];
       } catch {
         return [];
@@ -258,7 +258,7 @@ export function publish(env: Record<string, string | undefined>, run: Run = real
     const own = found(Number(runId));
     const batch: { meta: Omit<RunMeta, 'jobs'>; dir: string }[] = [];
     if (own || alongside) {
-      const info: SiblingRun = JSON.parse(run(['gh', 'api', `repos/${repo}/actions/runs/${runId}`]));
+      const info = JSON.parse(run(['gh', 'api', `repos/${repo}/actions/runs/${runId}`])) as SiblingRun;
       if (own) batch.push({ meta: metaOf(Number(runId), info), dir: own });
       if (alongside) {
         let listed: unknown = null;

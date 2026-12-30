@@ -27,9 +27,7 @@ export interface Page {
   locator(selector: string): Locator;
   waitForFunction(expression: string, arg: undefined, options: { timeout: number }): Promise<unknown>;
   /** its requests, which a click's end waits for (settle.ts). A fake with none waits for nothing. */
-  on?(event: 'request', listener: (request: PageRequest) => void): unknown;
-  on?(event: 'requestfinished', listener: (request: PageRequest) => void): unknown;
-  on?(event: 'requestfailed', listener: (request: PageRequest) => void): unknown;
+  on?(event: 'request' | 'requestfinished' | 'requestfailed', listener: (request: PageRequest) => void): unknown;
   addInitScript?(script: { content: string }): Promise<unknown>;
 }
 export interface PageRequest {

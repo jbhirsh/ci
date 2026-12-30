@@ -32,7 +32,7 @@ export const PAGES = 30;
  */
 export function statusOf(error: unknown): number | null {
   if (typeof error !== 'object' || error === null) return null;
-  const e = error as { status?: unknown; message?: unknown; stderr?: unknown };
+  const e = error as { status?: unknown; message?: string; stderr?: string | Buffer };
   if (typeof e.status === 'number' && e.status >= 100) return e.status;
   const text = `${String(e.message ?? '')}\n${String(e.stderr ?? '')}`;
   const m = /HTTP (\d{3})/.exec(text);

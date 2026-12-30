@@ -12,7 +12,7 @@ import { findSelftests } from './selftests.ts';
 import type { Json } from './test-json.ts';
 
 /** A static import or re-export, with what it imports (its clause). */
-const STATIC = /^\s*(?:import|export)\s(?:([^'";]*?)\sfrom\s)?\s*['"]([^'"]+)['"]/gm;
+const STATIC = /^[ \t]*(?:import|export)(?=\s)(?:([^'";]+?)(?<=\s)from\b)?\s*['"]([^'"]+)['"]/gm;
 
 /** A dynamic import of a literal, with `typeof` before it and a member after. */
 const DYNAMIC =
@@ -23,7 +23,17 @@ const DYNAMIC =
  * import. Naive about a comment marker inside a string, which only hides an
  * import that sits on the same line.
  */
-const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+function code(text: string): string {
+  let out = '';
+  let from = 0;
+  for (let open = text.indexOf('/*'); open !== -1; open = text.indexOf('/*', from)) {
+    const close = text.indexOf('*/', open + 2);
+    if (close === -1) break;
+    out += text.slice(from, open);
+    from = close + 2;
+  }
+  return (out + text.slice(from)).replace(/(^|[^:'"`])\/\/.*/g, '$1');
+}
 
 /**
  * Whether a static import's clause is erased whole: `type X`, `type { X }`,
@@ -42,7 +52,7 @@ function specifiers(text: string, ts: boolean): string[] {
   const source = code(text);
   const found: string[] = [];
   for (const [, clause, specifier] of source.matchAll(STATIC)) {
-    if (clause === undefined || !typeOnly(clause)) found.push(specifier);
+    if (clause === undefined || !typeOnly(clause.trim())) found.push(specifier);
   }
   for (const [, typeOf, specifier, member] of source.matchAll(DYNAMIC)) {
     const asType = typeOf !== undefined || (member !== undefined && !member.endsWith('('));

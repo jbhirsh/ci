@@ -17,7 +17,7 @@ export type ExceptionsBox = 'ticked' | 'open' | 'missing';
 
 /** The box's line: its `[x]` is group 1. (A function, so every read has a pattern of its own.) */
 function boxPattern(): RegExp {
-  return /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*new exceptions approved\b/gim;
+  return /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+[*_]*(?:you:[*_]*(?:[ \t]+[*_]*)?)?new exceptions approved\b/gim;
 }
 
 /**

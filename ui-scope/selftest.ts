@@ -13,12 +13,12 @@ import { leavesScreens } from './scope.ts';
 /** A call that writes a screenshot, the shared shooter included. */
 const SHOOTS = /\b(?:toHaveScreenshot|shoot)\s*\(/;
 /** A workflow that calls one of its own repo's. */
-const CALLS_LOCAL = /^\s*uses:\s*["']?\.\/\.github\/workflows\//m;
+const CALLS_LOCAL = /^[ \t]*uses:\s*["']?\.\/\.github\/workflows\//m;
 
 /** An import of a spec, whose change would then count for nothing. */
-const IMPORTS_SPEC = /(?:\bfrom|\bimport\s*\(?)\s*['"]\.[^'"]*\.spec(?:\.[jt]sx?)?['"]/;
+const IMPORTS_SPEC = /(?:\bfrom|\bimport(?:\s*\()?)\s*['"]\.[^'"]*\.spec(?:\.[jt]sx?)?['"]/;
 /** What a workflow tells ui-scope takes the screenshots. */
-const NAMED = /^\s*screenshots:\s*["']?([^"'\s#]+)/gm;
+const NAMED = /^[ \t]*screenshots:\s*["']?([^"'\s#]+)/gm;
 
 /** The app's visual review workflow, from its settings. */
 function reviewed(root: string): unknown {
@@ -66,7 +66,7 @@ export function cli(argv: string[], log: (line: string) => void = console.log): 
     if (found.length === 0) log('ui-scope: every screenshot spec and workflow is one the rules know.');
     return found.length === 0 ? 0 : 1;
   } catch (error) {
-    log(`ui-scope self-test failed: ${error instanceof Error ? error.message : error}`);
+    log(`ui-scope self-test failed: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }

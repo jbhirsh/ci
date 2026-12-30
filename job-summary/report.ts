@@ -88,7 +88,7 @@ export function repack(page: string): string | null {
   const [whole, between, data] = found;
   let model: Model;
   try {
-    model = JSON.parse(must(data));
+    model = JSON.parse(must(data)) as typeof model;
   } catch {
     return null;
   }
@@ -129,7 +129,7 @@ export function split(page: string): { page: string; files: Record<string, strin
  * @param artifact the job's artifact name (history.ts artifactName)
  */
 export function reportUrl(base: string, runId: number | string, artifact: string) {
-  return `${base.replace(/\/+$/, '')}/runs/${runId}/${artifact.replace(/^job-summary-/, '')}/`;
+  return `${base.replace(/(?<!\/)\/+$/, '')}/runs/${runId}/${artifact.replace(/^job-summary-/, '')}/`;
 }
 
 /**

@@ -48,7 +48,7 @@ export function main(
     renameSync(tmp, files.notes);
     say(`Noted ${all.map(([label]) => label).join(', ') || 'nothing'} in ${files.notes}`);
   } catch (error) {
-    say(`::warning::job-summary/note: ${error instanceof Error ? error.message : error}`);
+    say(`::warning::job-summary/note: ${error instanceof Error ? error.message : String(error)}`);
   }
   return said;
 }

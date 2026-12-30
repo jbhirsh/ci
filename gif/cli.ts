@@ -243,7 +243,7 @@ export async function main(argv: readonly string[]) {
     const failed = (side: Side, error: unknown) => {
       if (progress.stopping || side !== 'before' || !options.beforeMayFail) throw error;
       console.warn(
-        `pr-gif: "before" failed (${error instanceof Error ? error.message : error}); "after" alone, as for a screen main doesn't have`,
+        `pr-gif: "before" failed (${error instanceof Error ? error.message : String(error)}); "after" alone, as for a screen main doesn't have`,
       );
       sides.splice(
         sides.findIndex((s) => s.side === 'before'),

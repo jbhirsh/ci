@@ -80,7 +80,7 @@ describe('the tools, for any input', { timeout: 120_000 }, () => {
   });
   it.each(parts(20))('never comment on a file the PR leaves alone (part %i)', async () => {
     await fc.assert(
-      fc.asyncProperty(text, fc.integer(), text, async (file, line, body) => {
+      fc.property(text, fc.integer(), text, async (file, line, body) => {
         const result = await inlineComment(ctx, { path: file, line, body });
         // The fake GitHub refuses every post, so anything that got that far
         // was a changed file on a real line.

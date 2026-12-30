@@ -75,7 +75,7 @@ export async function cli(argv: string[], log: (line: string) => void = console.
     for (const line of await selftest(path.resolve(argv[0] ?? '.'))) log(line);
     return 0;
   } catch (error) {
-    log(`readme-screenshots self-test failed: ${error instanceof Error ? error.message : error}`);
+    log(`readme-screenshots self-test failed: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }

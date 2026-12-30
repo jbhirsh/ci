@@ -61,7 +61,7 @@ export function escapeXml(text: string) {
  */
 function attributes(tag: string): Record<string, string> {
   const found: Record<string, string> = {};
-  for (const m of tag.matchAll(/([\w:.-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
+  for (const m of tag.matchAll(/(?<![\w:.-])([\w:.-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
     found[must(m[1])] = unescapeXml(m[3] ?? m[4] ?? '');
   }
   return found;

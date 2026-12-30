@@ -473,7 +473,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
    */
   const pass = async <T>(
     items: readonly T[],
-    task: (on: Page, item: T, sink: Sink) => Promise<(() => void) | void>,
+    task: (on: Page, item: T, sink: Sink) => Promise<(() => void) | undefined>,
     hold?: (item: T, part: Part) => boolean,
   ): Promise<void> => {
     const parts = await onPages(pages, items, async (on, item) => {
@@ -510,9 +510,11 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
   };
   // Every blank probe is handed out before any saved-data one, which an idle page takes beside
   // pass 2. Those finds are committed last, so a pop-up both reach stays a first visit's.
-  const savedProbe = (on: Page, { route, path }: { route: string; path: string }, sink: Sink) =>
+  const savedProbe = async (on: Page, { route, path }: { route: string; path: string }, sink: Sink) => {
     // Its own record of inert controls: pass 4 reads the blank probe's alone.
-    probe(on, origin, { ...startOf(route, path), saved: true }, seams, { ...sink, inertAt: () => new Set() });
+    await probe(on, origin, { ...startOf(route, path), saved: true }, seams, { ...sink, inertAt: () => new Set() });
+    return undefined;
+  };
   /** the finds of pass 3 made early, in the routes' order */
   const early: Part[] = [];
   const probedEarly = new Set<string>();

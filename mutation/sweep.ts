@@ -144,7 +144,7 @@ export function plan({
   if (files.length === 0) {
     throw new Error(`no tracked file matches the mutate globs (${mutate.join(', ')})`);
   }
-  const known = results ? reportWeights(results, cwd, testsStatic) : new Map();
+  const known = results ? reportWeights(results, cwd, testsStatic) : new Map<string, number>();
   return {
     shards: splitShards(fileWeights(files, lines, known), count),
     fromResults: known.size > 0,

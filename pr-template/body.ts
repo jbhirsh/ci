@@ -277,7 +277,7 @@ const COMMIT = /\/commit\/[0-9a-f]{7,40}/;
 const CHANGE_SLOT = /^pr-changes:change:\d+$/;
 /** What the template's example change says. */
 const SAMPLE_HEADING = /^ {0,3}### +\d+\.[ \t]+The first change, as a goal\b/i;
-const SAMPLE_WHY = /^\s*(?:[-*]|\d+\.)?\s*Why this change\.\s*$/im;
+const SAMPLE_WHY = /^[ \t]*(?:(?:[-*]|\d+\.)[ \t]*)?Why this change\.[ \t\r]*$/im;
 /**
  * The plan table's template row: this PR's row with an empty "What", HTML or the older Markdown.
  */

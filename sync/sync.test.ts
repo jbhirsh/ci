@@ -48,6 +48,27 @@ const branchCommits = (bare: string, base: string) =>
 
 const onBranch = (bare: string, file: string) => git(bare)(['show', `refs/heads/${BRANCH}:${file}`]);
 
+type Call = { args: string[]; env?: Record<string, string> };
+
+/** `git`, with each call noted in `calls`. */
+const recording =
+  (calls: Call[]) =>
+  (g: Git): Git =>
+  (args, options) => {
+    calls.push({ args, env: options?.env });
+    return g(args, options);
+  };
+
+/** An API whose compare also lists a file the sync doesn't write. */
+const withExtraFile =
+  (inner: Api): Api =>
+  (method, route, body) => {
+    const answer = inner(method, route, body);
+    if (!route.includes('/compare/')) return answer;
+    const c = answer as { files: unknown[] };
+    return { ...c, files: [...c.files, { filename: 'package.json', status: 'modified', sha: 'x' }] };
+  };
+
 describe('publish', () => {
   it('opens one PR with a commit per file, byte-identical, auto-merge bound to its head', async () => {
     const ci = ciRoot();
@@ -503,15 +524,7 @@ describe('publish', () => {
     const ci = ciRoot();
     const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
     const github = fakeGitHub('jbhirsh/BoardGames', remote.bare);
-    const api: Api = (method, route, body) => {
-      const answer = github.api(method, route, body);
-      if (!route.includes('/compare/')) return answer;
-      const c = answer as { files: unknown[] };
-      return {
-        ...c,
-        files: [...c.files, { filename: 'package.json', status: 'modified', sha: 'x' }],
-      };
-    };
+    const api = withExtraFile(github.api);
     await expect(run({ app: 'BoardGames', ci, remote, github: { ...github, api } })).rejects.toThrow(
       /^BoardGames: the guard refused bot\/sync-files at \w{7}; auto-merge is off:\n {2}- package.json is not a file the sync writes$/,
     );
@@ -1245,19 +1258,12 @@ describe('guard, in detail', () => {
 });
 
 describe('publish, what it hands git and GitHub', () => {
-  type Call = { args: string[]; env?: Record<string, string> };
-
   it('gives the token to the commands that reach GitHub, and to no other', async () => {
     const ci = ciRoot();
     const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
     const github = fakeGitHub('jbhirsh/BoardGames', remote.bare);
     const calls: Call[] = [];
-    const wrapGit =
-      (g: Git): Git =>
-      (args, options) => {
-        calls.push({ args, env: options?.env });
-        return g(args, options);
-      };
+    const wrapGit = recording(calls);
     await run({ app: 'BoardGames', ci, remote, github, wrapGit });
     const token = {
       GIT_CONFIG_COUNT: '1',
@@ -1278,12 +1284,7 @@ describe('publish, what it hands git and GitHub', () => {
     const github = fakeGitHub('jbhirsh/fog-and-frontier', remote.bare);
     github.state.refuseCreate = true;
     const calls: Call[] = [];
-    const wrapGit =
-      (g: Git): Git =>
-      (args, options) => {
-        calls.push({ args, env: options?.env });
-        return g(args, options);
-      };
+    const wrapGit = recording(calls);
     await expect(run({ app: 'fog-and-frontier', ci, remote, github, wrapGit })).rejects.toThrow();
     const unpush = calls.filter((c) => c.args.at(-1) === `:refs/heads/${BRANCH}`);
     expect(unpush).toHaveLength(1);
@@ -1568,15 +1569,7 @@ describe('publish, more of what it does', () => {
     const github = fakeGitHub('jbhirsh/BoardGames', remote.bare);
     await run({ app: 'BoardGames', ci, remote, github });
     writeFileSync(path.join(ci, 'sync/callers/hello.yml'), `${HELLO}# newer\n`);
-    const api: Api = (method, route, body) => {
-      const answer = github.api(method, route, body);
-      if (!route.includes('/compare/')) return answer;
-      const c = answer as { files: unknown[] };
-      return {
-        ...c,
-        files: [...c.files, { filename: 'package.json', status: 'modified', sha: 'x' }],
-      };
-    };
+    const api = withExtraFile(github.api);
     await expect(run({ app: 'BoardGames', ci, remote, github: { ...github, api } })).rejects.toThrow(
       'the guard refused',
     );

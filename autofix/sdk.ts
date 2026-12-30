@@ -122,7 +122,7 @@ export function queryOptions({
       PreToolUse: [
         {
           hooks: [
-            async (input) => {
+            (input) => {
               const { tool_name, tool_input } = input as { tool_name: string; tool_input: unknown };
               const args = (tool_input ?? {}) as Record<string, unknown>;
               let refused: string | null = null;
@@ -134,15 +134,17 @@ export function queryOptions({
                 const decision = guard.before(tool_name, tool_input);
                 if (!decision.allow) refused = decision.reason;
               }
-              return refused
-                ? {
-                    hookSpecificOutput: {
-                      hookEventName: 'PreToolUse',
-                      permissionDecision: 'deny',
-                      permissionDecisionReason: refused,
-                    },
-                  }
-                : { continue: true };
+              return Promise.resolve(
+                refused
+                  ? {
+                      hookSpecificOutput: {
+                        hookEventName: 'PreToolUse',
+                        permissionDecision: 'deny',
+                        permissionDecisionReason: refused,
+                      },
+                    }
+                  : { continue: true },
+              );
             },
           ],
         },
@@ -150,18 +152,18 @@ export function queryOptions({
       PostToolUse: [
         {
           hooks: [
-            async (input) => {
+            (input) => {
               const { tool_name, tool_response } = input as {
                 tool_name: string;
                 tool_response: unknown;
               };
               // Pages it may open come from search results and gh's view of the
               // PR. Not other commands, which could print any URL.
-              const { tool_input } = input as { tool_input?: { command?: unknown } };
+              const { tool_input } = input as { tool_input?: { command?: string } };
               // gh alone: `gh x && echo <url>` would print a URL of its choosing.
               const fromGh = tool_name === 'Bash' && /^\s*gh\s[^;&|`$<>\n]*$/.test(String(tool_input?.command ?? ''));
               guard.after(fromGh ? 'mcp__review__pr' : tool_name, tool_response);
-              return { continue: true };
+              return Promise.resolve({ continue: true });
             },
           ],
         },

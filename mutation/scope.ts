@@ -79,9 +79,9 @@ export function subjects(file: string, exists: (file: string) => boolean) {
 
 // What a module's text loads: `from`, `import`, `require` and the runners' `importActual`, of a
 // relative path. A type-only import loads nothing, and nor does `vi.mock`.
-const TYPE_ONLY = /^\s*(?:import|export)\s+type\s[^'";=]*\bfrom\s*['"][^'"]*['"]/gm;
+const TYPE_ONLY = /^[ \t]*(?:import|export)\s+type(?=\s)[^'";=]*\bfrom\s*['"][^'"]*['"]/gm;
 const IMPORTED =
-  /(?:\bfrom|\bimport|\b(?:require|requireActual|importActual)(?:<[^()]*>)?\s*\()\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+  /(?:\bfrom|\bimport|\b(?:require|requireActual|importActual)(?:<[^()]*>)?\s*\()\s*(?:\(\s*)?['"](\.{1,2}\/[^'"]+)['"]/g;
 
 /**
  * The files a test at `test` loads by a relative path, as far as `exists` finds them.

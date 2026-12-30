@@ -43,9 +43,9 @@ export function scheduledTasks(root: string, settings: AutofixSettings): string[
     const text = readFileSync(path.join(dir, file), 'utf8');
     for (const part of text.split(SCHEDULED).slice(1)) {
       const call = part.split(/\buses:/)[0];
-      const task = /^\s*task:\s*["']?([^"'\s]+)/m.exec(call)?.[1];
+      const task = /^[ \t]*task:\s*["']?([^"'\s]+)/m.exec(call)?.[1];
       if (!task) throw new Error(`${file}: a scheduled autofix call names no task`);
-      const fromCi = /^\s*task_from:\s*["']?ci\b/m.test(call);
+      const fromCi = /^[ \t]*task_from:\s*["']?ci\b/m.test(call);
       const body = readOrNull(path.join(fromCi ? CI_ROOT : root, task));
       if (body === null) throw new Error(`${file}: the scheduled task ${task} doesn't exist`);
       const prompt = renderScheduled(settings, {

@@ -32,7 +32,7 @@ export function gitCommits(root: string): Commit[] {
         sha,
         login: author === 'dependabot[bot]' ? author : '',
         parents: parents.split(' ').filter(Boolean).length,
-        message: message.replace(/\n+$/, ''),
+        message: message.replace(/(?<!\n)\n+$/, ''),
       };
     });
 }

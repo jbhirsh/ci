@@ -35,7 +35,7 @@ function web(root: string, log: (line: string) => void): string[] {
   try {
     settings = loadSettings(root);
   } catch (error) {
-    return [`settings: ${error instanceof Error ? error.message : error}`];
+    return [`settings: ${error instanceof Error ? error.message : String(error)}`];
   }
   if (!settings) {
     log("probe: no probe settings; the app doesn't use the probe yet");
@@ -46,7 +46,7 @@ function web(root: string, log: (line: string) => void): string[] {
   try {
     log(`probe: the app's lockfile pins Playwright ${appPackageVersion(root, 'playwright')}`);
   } catch (error) {
-    problems.push(`Playwright: ${error instanceof Error ? error.message : error}`);
+    problems.push(`Playwright: ${error instanceof Error ? error.message : String(error)}`);
   }
   const caller = callers(root, CALL, log);
   return caller ? [...problems, caller] : problems;
@@ -58,7 +58,7 @@ function node(root: string, log: (line: string) => void): string[] {
   try {
     settings = loadNodeSettings(root);
   } catch (error) {
-    return [`settings: ${error instanceof Error ? error.message : error}`];
+    return [`settings: ${error instanceof Error ? error.message : String(error)}`];
   }
   if (!settings) {
     log("probe: no probe-node settings; the app doesn't use the node driver yet");

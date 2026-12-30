@@ -100,7 +100,7 @@ describe('places', () => {
       { x: 16, y: 0, w: 5, h: 1 },
     ]);
     // The same a row down, so their tops are equal but not 0.
-    const down = (p: string) => p.replace(/\d+$/, (y) => String(Number(y) + 1));
+    const down = (p: string) => p.replace(/(?<!\d)\d+$/, (y) => String(Number(y) + 1));
     expect(placesOf(48, 41, ...narrow.map(down), ...slanted.map(down))).toEqual([
       { x: 8, y: 1, w: 33, h: 33 },
       { x: 16, y: 1, w: 5, h: 1 },

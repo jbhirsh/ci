@@ -29,7 +29,7 @@ describe('selftest', () => {
 
   it("fails when the check doesn't ask for the new revision's row, or rejects it filled (ci#140)", async () => {
     const real = await import('../pr-template/body.ts');
-    let check: (body: string, sha: string) => string[] = () => [];
+    const check = vi.fn<(body: string, sha: string) => string[]>(() => []);
     vi.resetModules();
     vi.doMock('../pr-template/body.ts', () => ({
       ...real,
@@ -40,7 +40,9 @@ describe('selftest', () => {
       // A check that accepts the placeholder.
       expect(() => fresh(app({ [TEMPLATE]: master }))).toThrow(/ask only for the new revision's row/);
       // A check that keeps asking once the row is filled.
-      check = (body, sha) => real.bodyProblems(body.replace('| A change | Its reason |', '|  |  |'), sha);
+      check.mockImplementation((body, sha) =>
+        real.bodyProblems(body.replace('| A change | Its reason |', '|  |  |'), sha),
+      );
       expect(() => fresh(app({ [TEMPLATE]: master }))).toThrow(/once filled; it says/);
     } finally {
       vi.doUnmock('../pr-template/body.ts');

@@ -235,7 +235,7 @@ export async function timedRun(
     return {
       problem: why
         ? `${name}: the server ${why}`
-        : `${name}: the request failed: ${error instanceof Error ? error.message : error}`,
+        : `${name}: the request failed: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
   const why = ended(child, await child.exited, settings.timeout);

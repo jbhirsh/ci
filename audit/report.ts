@@ -138,9 +138,9 @@ export function jscpdFindings(report: unknown, root: string): Findings {
     }))
     .sort((a, b) => b.lines - a.lines);
   if (clones.length === 0) return { count: 0, markdown: '', keys: [] };
-  const name = (loc: Record<string, unknown>) => relative(String(loc.name ?? '?'), root);
+  const name = (loc: Record<string, unknown>) => relative(String((loc.name as string | undefined) ?? '?'), root);
   const keys = clones.map((c) => [name(c.first), name(c.second)].sort().join(' '));
-  const at = (loc: Record<string, unknown>) => `\`${relative(String(loc.name ?? '?'), root)}:${loc.start}-${loc.end}\``;
+  const at = (loc: Record<string, unknown>) => `\`${name(loc)}:${loc.start as number}-${loc.end as number}\``;
   const total = record(record(record(report).statistics).total);
   const percentage = typeof total.percentage === 'number' ? total.percentage : 0;
   const n = clones.length;
@@ -162,7 +162,7 @@ export function jscpdFindings(report: unknown, root: string): Findings {
  */
 function statusText(status: unknown) {
   if (typeof status === 'string') return status;
-  const s = record(status);
+  const s = record(status) as { code?: string | number; text?: string };
   if (s.code) return `${s.code}${s.text ? ` ${s.text}` : ''}`;
   return typeof s.text === 'string' ? s.text : JSON.stringify(status);
 }

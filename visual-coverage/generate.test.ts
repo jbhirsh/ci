@@ -19,11 +19,11 @@ import { SIDE } from './record.ts';
 
 /** A page that hands its responses to whoever listens. */
 function pageWith() {
-  let listener: (r: Response) => void = () => undefined;
+  const listener = vi.fn<(r: Response) => void>();
   return {
     page: {
       on(_event: 'response', cb: (r: Response) => void) {
-        listener = cb;
+        listener.mockImplementation(cb);
       },
     },
     emit: (r: Response) => listener(r),
@@ -35,6 +35,20 @@ const response = (method: string, postData: string | null, body: () => Promise<u
   json: body,
 });
 const post = (query: unknown, body: () => Promise<unknown>) => response('POST', JSON.stringify({ query }), body);
+
+/** A page with nothing on it, which answers every load. */
+const blank = () => ({
+  mouse: { move: async () => undefined },
+  addInitScript: async () => undefined,
+  on: () => undefined,
+  url: () => 'http://localhost/',
+  goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+  evaluate: async () => [],
+  waitForFunction: async () => undefined,
+  locator: (): never => {
+    throw new Error('nothing on the page to click');
+  },
+});
 
 describe('recordAnswers', () => {
   it('records the query as sent with the data it was answered with', async () => {
@@ -462,18 +476,6 @@ describe('generate, its checks', () => {
   it('lets each watch every page before its loads, then finds on the first theme under the shot’s name', async () => {
     const watched: unknown[] = [];
     const found: string[] = [];
-    const blank = () => ({
-      mouse: { move: async () => undefined },
-      addInitScript: async () => undefined,
-      on: () => undefined,
-      url: () => 'http://localhost/',
-      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-      evaluate: async () => [],
-      waitForFunction: async () => undefined,
-      locator: (): never => {
-        throw new Error('nothing on the page to click');
-      },
-    });
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const { broken } = await generate(
       blank(),
@@ -507,18 +509,6 @@ describe('generate, its checks', () => {
   it('runs a check marked atEnd once, after every other check, on the last theme', async () => {
     const ran: string[] = [];
     const themes = new Map<unknown, string>();
-    const blank = () => ({
-      mouse: { move: async () => undefined },
-      addInitScript: async () => undefined,
-      on: () => undefined,
-      url: () => 'http://localhost/',
-      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-      evaluate: async () => [],
-      waitForFunction: async () => undefined,
-      locator: (): never => {
-        throw new Error('nothing on the page to click');
-      },
-    });
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const check = (label: string, extra: { everyTheme?: boolean; atEnd?: boolean }) => ({
       ...extra,
@@ -709,14 +699,14 @@ describe('generate, for an app that describes its owner', () => {
 
   it('leaves her answers out of the ones the fixture check reads', async () => {
     const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
-    let emit: (r: Response) => void = () => undefined;
+    const emit = vi.fn<(r: Response) => void>();
     const answer = (query: string) => emit(post(query, async () => ({ data: {} })));
     let switched = false;
     const page = {
       addInitScript: async () => undefined,
       // The answers' listener alone: the crawl listens for requests on the same page.
       on: (event: string, cb: (r: never) => void) => {
-        if (event === 'response') emit = cb as (r: Response) => void;
+        if (event === 'response') emit.mockImplementation(cb as (r: Response) => void);
       },
       url: () => 'http://localhost/',
       goto: async () => {

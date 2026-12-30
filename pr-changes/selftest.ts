@@ -101,7 +101,7 @@ export function cli(argv: string[], log: (line: string) => void = console.log): 
     for (const line of selftest(path.resolve(argv[0] ?? '.'))) log(line);
     return 0;
   } catch (error) {
-    log(`pr-changes self-test failed: ${error instanceof Error ? error.message : error}`);
+    log(`pr-changes self-test failed: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }

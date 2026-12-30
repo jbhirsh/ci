@@ -25,7 +25,7 @@ export type Target = { inputs: Map<string, boolean>; secrets: Map<string, boolea
 export type Tree = { exists: (file: string) => boolean; glob: (pattern: string) => string[] };
 
 const EXPRESSION = /\$\{\{([\s\S]*?)\}\}/g;
-const OWN = /^jbhirsh\/ci\/(.+?)@.+$/i;
+const OWN = /^jbhirsh\/ci\/(.[^@]*)@.+$/i;
 
 const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -121,6 +121,20 @@ const VALUE_FLAGS = new Set([
 /** The node options whose value is a module it loads, checked as a script is. */
 const MODULE_FLAGS = new Set(['-r', '--require', '--import', '--loader', '--experimental-loader']);
 
+/** `line` with each quoted run that holds a space blanked: its words are data, not commands. */
+function blankQuoted(line: string): string {
+  let out = '';
+  for (let i = 0; i < line.length; i++) {
+    const quote = line.charAt(i);
+    const end = quote === '"' || quote === "'" ? line.indexOf(quote, i + 1) : -1;
+    if (end !== -1 && /\s/.test(line.slice(i + 1, end))) {
+      out += ' ';
+      i = end;
+    } else out += quote;
+  }
+  return out;
+}
+
 /**
  * A run line as the shell reads its words. Comments, heredoc bodies and quoted text holding a space
  * (an echo's message) are left out.
@@ -133,7 +147,7 @@ function shellText(run: string) {
       if (line.trim() === heredoc) heredoc = null;
       continue;
     }
-    const kept = line.replace(/"[^"]*\s[^"]*"|'[^']*\s[^']*'/g, ' ').replace(/(^|\s)#.*$/, '$1');
+    const kept = blankQuoted(line).replace(/(^|\s)#.*/, '$1');
     const opens = /<<-?\s*['"]?(\w+)/.exec(kept);
     if (opens) heredoc = must(opens[1]);
     text += `${kept}\n`;
@@ -158,7 +172,7 @@ export function scriptsIn(run: string): string[] {
       .replace(/\$\{\{[\s\S]*?\}\}/g, '$EXPRESSION'),
   )
     .split(/[\s;|&()<>]/)
-    .map((word) => word.replace(/\\$/, '').replace(/^["']+|["']+$/g, ''))
+    .map((word) => word.replace(/\\$/, '').replace(/^["']+|(?<!["'])["']+$/g, ''))
     .filter(Boolean);
   const found: Set<string> = new Set();
   const add = (word: string | undefined) => {
@@ -213,9 +227,9 @@ export function lintAction(file: string, doc: unknown, exists: (target: string) 
   for (const key of ['name', 'description']) {
     if (typeof action[key] !== 'string') errors.push(`${file}: no ${key}`);
   }
-  const described = [
+  const described: [string, unknown][] = [
     ['description', action.description],
-    ...Object.entries(isObject(action.inputs) ? (action.inputs as Doc) : {}).map(([name, input]) => [
+    ...Object.entries(isObject(action.inputs) ? (action.inputs as Doc) : {}).map(([name, input]): [string, unknown] => [
       `input ${name}'s description`,
       isObject(input) ? (input as Doc).description : undefined,
     ]),
@@ -418,7 +432,7 @@ export function lintScripts(file: string, doc: unknown, tree: Tree): string[] {
       .filter((step) => typeof step.uses === 'string' && /^actions\/checkout@/.test(step.uses))
       .map((step) => {
         const given = isObject(step.with) ? (step.with as Doc) : {};
-        const repository = given.repository;
+        const repository = given.repository as string | undefined;
         return {
           dir: inWorkspace(typeof given.path === 'string' ? given.path : '.'),
           mine: repository === undefined ? !reusable : /^jbhirsh\/ci$/i.test(String(repository)),
@@ -554,7 +568,7 @@ export function main(root: string, app: string | null) {
       const on = isObject(doc) ? triggers(doc as Doc) : new Set<string>();
       return !(on.size === 1 && on.has('workflow_call'));
     });
-    const names = new Set(runs.map(([file, doc]) => String(doc?.name ?? rel(base, file))));
+    const names = new Set(runs.map(([file, doc]) => String((doc?.name as string | undefined) ?? rel(base, file))));
     return { docs, names };
   };
   // This repo's own PR GIF callers meet the apps' rules too (ci#176),

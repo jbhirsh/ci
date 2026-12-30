@@ -62,7 +62,9 @@ export function readHandoff(dir: string, target?: { kind: string; number: number
     strings(h.legacy, /^\S+$/);
   if (!ok) throw new Error(`visual-review: ${file} isn't a hand-off from the review job`);
   if (target && (h.kind !== target.kind || h.number !== target.number)) {
-    throw new Error(`visual-review: the hand-off is for ${h.kind} #${h.number}, not ${target.kind} #${target.number}`);
+    throw new Error(
+      `visual-review: the hand-off is for ${h.kind as string} #${h.number as number}, not ${target.kind} #${target.number}`,
+    );
   }
   const handoff = h as unknown as Handoff;
   for (const p of handoff.pictures) {

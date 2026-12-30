@@ -187,7 +187,7 @@ export function lastAssistantText(transcript: string): string {
 export const realStop: StopDeps = {
   active: () => {
     const f = join(flowDir(), 'active.json');
-    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null;
+    return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as ReturnType<StopDeps['active']>) : null;
   },
   approved: (repo, issue) => isApproved(repo, issue),
   hasPr: (repo, issue) => {

@@ -100,7 +100,7 @@ export async function frozenPage(page: VisualPage, received: Received): Promise<
 export const stateName = (title: string) =>
   title
     .replace(/[^\w-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-+|(?<!-)-+$/g, '')
     .slice(0, 80) || 'state';
 
 /** The widest screen that is a phone's: the newest iPhones are 402 to 440px. */

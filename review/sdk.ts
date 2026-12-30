@@ -318,18 +318,20 @@ export function queryOptions({
       PreToolUse: [
         {
           hooks: [
-            async (input) => {
+            (input) => {
               const { tool_name, tool_input } = input as { tool_name: string; tool_input: unknown };
               const decision = guard.before(tool_name, tool_input);
-              return decision.allow
-                ? { continue: true }
-                : {
-                    hookSpecificOutput: {
-                      hookEventName: 'PreToolUse',
-                      permissionDecision: 'deny',
-                      permissionDecisionReason: decision.reason,
+              return Promise.resolve(
+                decision.allow
+                  ? { continue: true }
+                  : {
+                      hookSpecificOutput: {
+                        hookEventName: 'PreToolUse' as const,
+                        permissionDecision: 'deny' as const,
+                        permissionDecisionReason: decision.reason,
+                      },
                     },
-                  };
+              );
             },
           ],
         },
@@ -337,13 +339,13 @@ export function queryOptions({
       PostToolUse: [
         {
           hooks: [
-            async (input) => {
+            (input) => {
               const { tool_name, tool_response } = input as {
                 tool_name: string;
                 tool_response: unknown;
               };
               guard.after(tool_name, tool_response);
-              return { continue: true };
+              return Promise.resolve({ continue: true });
             },
           ],
         },

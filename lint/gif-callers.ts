@@ -21,7 +21,7 @@ export function triggers(doc: Doc): Set<string> {
   return new Set(isObject(on) ? Object.keys(on as Doc) : []);
 }
 
-const squash = (expression: unknown) => String(expression ?? '').replace(/\s+/g, '');
+const squash = (expression: unknown) => String((expression as string | undefined) ?? '').replace(/\s+/g, '');
 
 /** The token expression a recording caller may pass. */
 const EVENT = "${{ github.event_name == 'workflow_dispatch' && secrets.BOT_PR_TOKEN || '' }}";
@@ -45,7 +45,7 @@ function lintJob(where: string, kind: 'record' | 'attach', job: Doc, doc: Doc, a
     errors.push(`${where}: pull_request_target runs with secrets in the PR's reach: never`);
   }
   const permissions = isObject(job.permissions) ? (job.permissions as Doc) : {};
-  const token = isObject(secrets) ? (secrets as Doc)['bot-token'] : undefined;
+  const token = (isObject(secrets) ? (secrets as Doc)['bot-token'] : undefined) as string | undefined;
   /** The workflow runs only when started by hand (sift: its CI is the recording). */
   const manual = on.size === 1 && on.has('workflow_dispatch');
   if (kind === 'record') {

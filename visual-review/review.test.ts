@@ -622,7 +622,7 @@ describe('review', () => {
       review(PR, { s: boardGames(), io: f.io });
       const { section } = f.handoffs[0].handoff;
       const rows = section.match(/^<b>/gm)?.length ?? 0;
-      const trimmed = Number(/(\d+) more screens? changed, not shown/.exec(section)?.[1]);
+      const trimmed = Number(/(?<!\d)(\d+) more screens? changed, not shown/.exec(section)?.[1]);
       expect(section).toContain('Visual changes: 60 screens changed');
       expect(section).toContain('**10 pictures not shown.**');
       expect(trimmed).toBeGreaterThan(0);

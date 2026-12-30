@@ -60,7 +60,7 @@ export function passLog(files: string[]): string {
     if (!Array.isArray(messages)) continue;
     const result = lastResult(messages);
     const words = typeof result?.result === 'string' ? result.result : '';
-    const how = `${String(result?.subtype ?? 'no result')}, ${messages.length} messages`;
+    const how = `${String((result?.subtype as string | undefined) ?? 'no result')}, ${messages.length} messages`;
     return `${how}\n\n${words.slice(-MAX_LOG)}`.trim();
   }
   return 'The pass left no execution file.';

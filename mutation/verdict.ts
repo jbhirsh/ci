@@ -60,7 +60,7 @@ export function withoutKnown(results: Report, survived: Survivor[], cwd: string)
       !missed(m) || !known.has(`${relativeName(name, cwd)} ${key(m, m.location?.start?.line)}`);
     return [name, { ...file, mutants: file.mutants?.filter(kept) }];
   });
-  return { ...results, files: Object.fromEntries(files) };
+  return { ...results, files: Object.fromEntries(files) as Report['files'] };
 }
 
 /** The list scope.ts wrote, empty without one. */

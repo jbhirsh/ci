@@ -214,7 +214,7 @@ export function readLogs(dir: string): ShardLog[] {
     return [];
   }
   return names
-    .map((name) => ({ name, shard: Number(/(\d+)$/.exec(name)?.[1]) }))
+    .map((name) => ({ name, shard: Number(/(?<!\d)(\d+)$/.exec(name)?.[1]) }))
     .filter(({ shard }) => Number.isInteger(shard) && shard > 0)
     .sort((a, b) => a.shard - b.shard)
     .map(({ name, shard }) => ({
