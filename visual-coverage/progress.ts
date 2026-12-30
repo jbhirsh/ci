@@ -124,7 +124,7 @@ export default class Progress implements Reporter {
       .replace(PREFIX, '')
       .split(' · ')
       .map((segment) => SEGMENT.exec(segment));
-    return new Map(parts.flatMap((m) => (m ? [[Number(m[1]), m[2] as string]] : [])));
+    return new Map(parts.flatMap((m) => (m ? [[Number(m[1]), String(m[2])]] : [])));
   }
 
   private runUrl(): string {
