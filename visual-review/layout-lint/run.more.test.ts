@@ -98,9 +98,7 @@ describe('runStates', () => {
   it('runs only the states named, and names every unknown one', async () => {
     const m = readManifest(manifest([ok, { ...ok, name: 'b' }]));
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const seen: string[] = [];
-    const grab = (async (url: string) => {
-      seen.push(url);
+    const grab = (async () => {
       return {
         screen: { width: 402, height: 300, items: [item('t', 100)] },
         png: Buffer.from('p'),

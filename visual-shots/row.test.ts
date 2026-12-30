@@ -32,6 +32,15 @@ function github(checks: { context: string; integration_id?: number }[] | null, r
   return { api, posts, lines, log: (line: string) => lines.push(line) };
 }
 
+/** An API that fails every POST, after `tried` hears of it. */
+const refusesPosts =
+  (tried: () => void): Api =>
+  (method) => {
+    if (method !== 'POST') return [];
+    tried();
+    throw new Error('HTTP 500');
+  };
+
 describe('the run’s row', () => {
   it('posts the old row while the rule requires it, and never passes the verdict’s', () => {
     const hub = github([{ context: 'Shots' }, { context: 'Visual changes', integration_id: 42 }]);
@@ -131,11 +140,7 @@ describe('the run’s row', () => {
   it('doesn’t retry, or blame the app’s token, where it posted with the Actions one', () => {
     const lines: string[] = [];
     let tries = 0;
-    const api: Api = (method) => {
-      if (method !== 'POST') return [];
-      tries += 1;
-      throw new Error('HTTP 500');
-    };
+    const api = refusesPosts(() => (tries += 1));
     expect(() => main(env, api, (line) => lines.push(line))).toThrow('HTTP 500');
     expect(tries).toBe(1);
     expect(lines).toEqual([]);
@@ -157,11 +162,7 @@ describe('the run’s row', () => {
 
   it('fails at once when the Actions token can’t post, with no second try', () => {
     let tries = 0;
-    const api: Api = (method) => {
-      if (method !== 'POST') return [];
-      tries += 1;
-      throw new Error('HTTP 500');
-    };
+    const api = refusesPosts(() => (tries += 1));
     expect(() => main({ ...env, APP_TOKEN: '' }, api, () => {})).toThrow('HTTP 500');
     expect(tries).toBe(1);
   });

@@ -56,7 +56,10 @@ export function quoted(text: string): string {
   return text.replace(/“[^“”]*”|(?<![\p{L}\p{N}])"[^"]*"(?![\p{L}\p{N}])/gu, (q) => {
     const [end] = /[.!?]?["”]$/.exec(q) as RegExpExecArray;
     const inside = q.slice(0, q.length - end.length);
-    const words = inside.split(/(?<=[\p{L}\p{N}].*)\s+(?=[^\s\p{L}\p{N}]*[\p{L}\p{N}])/u);
+    // Splits at the spaces after the first letter or digit, keeping what comes before it on the first word.
+    const first = Math.max(0, inside.search(/[\p{L}\p{N}]/u));
+    const words = inside.slice(first).split(/(?<!\s)\s+(?=[^\s\p{L}\p{N}]*[\p{L}\p{N}])/u);
+    words[0] = inside.slice(0, first) + must(words[0]);
     return (words.length > 3 ? masked(inside) : words.map(masked).join(' ')) + end;
   });
 }

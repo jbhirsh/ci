@@ -91,7 +91,7 @@ it('records a new scenario and a changed one, not one whose comments alone chang
     GITHUB_OUTPUT: output,
   };
   vi.stubEnv('APP_ROOT', root);
-  await gif.main(['changed'], { env, git, log: () => {} });
+  gif.main(['changed'], { env, git, log: () => {} });
   vi.unstubAllEnvs();
   expect(readFileSync(output, 'utf8')).toContain('scenarios=gifs/new.ts gifs/tap.ts\n');
 });

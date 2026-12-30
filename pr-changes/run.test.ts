@@ -207,6 +207,15 @@ function fakeIo({
 const WHERE = { repo: REPO, number: 5 };
 const DESC = `## Changes\n\n${SLOT}\n`;
 
+/** Answers the PR's body, then each route in `routes`. */
+const answerBody = (routes: Record<string, unknown>, body: unknown) =>
+  vi.mocked(ghApi).mockImplementation((method, route) => {
+    const key = `${method} ${route}`;
+    if (key === `GET repos/${REPO}/issues/5`) return { body };
+    if (!(key in routes)) throw new Error(`unexpected ${key}`);
+    return routes[key];
+  });
+
 describe('changes', () => {
   it('draws the counts as pictures, uploading each distinct pair once, and writes once', async () => {
     const { io, state } = fakeIo({ body: DESC });
@@ -1157,13 +1166,7 @@ describe('main outside Actions', () => {
     NUMBER: '5',
     ...extra,
   });
-  const answer = (body: unknown) =>
-    vi.mocked(ghApi).mockImplementation((method, route) => {
-      const key = `${method} ${route}`;
-      if (key === `GET repos/${REPO}/issues/5`) return { body };
-      if (!(key in routes)) throw new Error(`unexpected ${key}`);
-      return routes[key];
-    });
+  const answer = (body: unknown) => answerBody(routes, body);
 
   it('says why it will not upload, and writes the counts as plain text', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -1426,13 +1429,7 @@ describe('changes: the level uploaded for is the level the write shows', () => {
 describe('main with a token', () => {
   afterEach(() => vi.unstubAllEnvs());
   const indexed = `## Changes\n\n${SLOT}\n\n<!-- pr-changes:index -->\n\n<!-- /pr-changes:index -->\n`;
-  const answer = (body: string) =>
-    vi.mocked(ghApi).mockImplementation((method, route) => {
-      const key = `${method} ${route}`;
-      if (key === `GET repos/${REPO}/issues/5`) return { body };
-      if (!(key in routes)) throw new Error(`unexpected ${key}`);
-      return routes[key];
-    });
+  const answer = (body: unknown) => answerBody(routes, body);
   const env = (extra: Record<string, string>) => ({
     GITHUB_REPOSITORY: REPO,
     NUMBER: '5',

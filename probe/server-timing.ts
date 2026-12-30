@@ -18,7 +18,7 @@ export interface TimingEntry {
 /** RFC 9110's token characters. */
 const TOKEN_CHAR = /[!#$%&'*+.^_`|~0-9A-Za-z-]/;
 /** A plain decimal number, with an exponent if any: no sign, hex or Infinity. */
-const NUMBER = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 // A number not finite and at least 0 is dropped, so no row is negative or NaN. An entry with no
 // `dur` (the `cold` flag) still counts: hasEntry finds it.
 const NUMERIC = ['dur', 'calls', 'slowest', 'start', 'span'] as const;

@@ -663,11 +663,11 @@ function checkStep(
     // GitHub leaves a fork's run without its PR: find it by its branch.
     const owner = run.head_repository?.owner?.login ?? '';
     const label = encodeURIComponent(`${owner}:${run.head_branch ?? ''}`);
-    const open: Pull[] = JSON.parse(api([`repos/${repo}/pulls?state=open&head=${label}&per_page=100`]));
+    const open = JSON.parse(api([`repos/${repo}/pulls?state=open&head=${label}&per_page=100`])) as Pull[];
     pull = open.find((p) => p.head.sha === run.head_sha);
   } else {
     const number = run.pull_requests?.[0]?.number;
-    if (number) pull = JSON.parse(api([`repos/${repo}/pulls/${number}`]));
+    if (number) pull = JSON.parse(api([`repos/${repo}/pulls/${number}`])) as Pull;
   }
   if (!pull) return stop(`no open PR has ${run.head_sha.slice(0, 7)} as its head`);
   const settings = loadSettings(appRoot());
@@ -831,7 +831,7 @@ function recordStep(env: Record<string, string | undefined>, context: Context, l
  * A by-hand attach posts all GIFs. An automatic one checks the manifest, attaches and marks failures. It drops
  * automatic blocks of scenarios no longer changed, stops if the head moved, and fails if a scenario did.
  */
-async function attachStep(
+function attachStep(
   env: Record<string, string | undefined>,
   context: Context,
   cwd: string,
@@ -936,7 +936,7 @@ async function attachStep(
 /**
  * Runs one step; returns its exit code.
  */
-export async function main(argv: readonly string[], context: Context = {}) {
+export function main(argv: readonly string[], context: Context = {}) {
   const { env = process.env, cwd = process.cwd(), log = console.log } = context;
   const [step] = argv;
   if (step === 'source') {
@@ -957,7 +957,10 @@ export async function main(argv: readonly string[], context: Context = {}) {
 }
 
 /** Runs main, keeping its exit code; a failure becomes its message, cause's, and exit 1. */
-export async function runEntry(argv: readonly string[], run: (argv: readonly string[]) => Promise<number> = main) {
+export async function runEntry(
+  argv: readonly string[],
+  run: (argv: readonly string[]) => number | Promise<number> = main,
+) {
   try {
     process.exitCode = await run(argv);
   } catch (error) {

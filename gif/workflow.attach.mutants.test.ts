@@ -28,7 +28,7 @@ describe('main', () => {
       });
       const w = world(event);
       app({ scenarios: 'scripts/gif-scenarios' });
-      await expect(main(['check'], { env: w.env, log: () => {} })).rejects.toThrow(
+      expect(() => main(['check'], { env: w.env, log: () => {} })).toThrow(
         new RegExp(`^pr-gif: gh api --paginate repos/o/r/pulls/12/files\\?per_page=100 failed: X{500}$`),
       );
     });
@@ -40,7 +40,7 @@ describe('main', () => {
       app({ scenarios: 's' });
       program('gh', (args) => (args.includes('--paginate') ? { status: 1, stdout: printed } : JSON.stringify(pull)));
       const w = world(event);
-      await expect(main(['check'], { env: w.env, log: () => {} })).rejects.toThrow(says);
+      expect(() => main(['check'], { env: w.env, log: () => {} })).toThrow(says);
     });
 
     it('takes an answer of tens of megabytes', async () => {
@@ -48,7 +48,7 @@ describe('main', () => {
       const closed = JSON.stringify({ number: 12, state: 'closed', pad: 'x'.repeat(2 * 1024 * 1024) });
       program('gh', (args) => (args.some((a) => a.includes('/jobs')) ? '{"jobs":[]}' : closed));
       const w = world(event);
-      await main(['check'], { env: w.env, log: (l) => w.logs.push(l) });
+      main(['check'], { env: w.env, log: (l) => w.logs.push(l) });
       expect(w.logs).toEqual(['pr-gif: #12 is closed']);
     });
   });
@@ -62,7 +62,7 @@ describe('main', () => {
       });
       const summary = path.join(cwd, 'summary.md');
       const logs: string[] = [];
-      const code = await main(['attach'], {
+      const code = main(['attach'], {
         env: { ...attachEnv, RECORD: 'true', GITHUB_STEP_SUMMARY: summary },
         cwd,
         log: (l) => logs.push(l),
@@ -87,7 +87,7 @@ describe('main', () => {
         SCENARIOS: 'sheet',
         GITHUB_STEP_SUMMARY: summary,
       };
-      expect(await main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(1);
+      expect(main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(1);
       expect(readFileSync(summary, 'utf8')).toBe('Not updated, as recording failed: `sheet`.\n');
       expect(logs).toContain('pr-gif: the recording left no pr-gif.json: nothing to attach');
       expect(logs.some((l) => l.includes('the description links'))).toBe(false);
@@ -100,7 +100,7 @@ describe('main', () => {
       const summary = path.join(cwd, 'summary.md');
       const logs: string[] = [];
       const env = { ...attachEnv, RECORD: 'false', GITHUB_STEP_SUMMARY: summary };
-      expect(await main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(0);
+      expect(main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(0);
       expect(readFileSync(summary, 'utf8')).toBe(
         "Brought [#12](https://github.com/o/r/pull/12)'s GIF blocks up to date.\n",
       );
@@ -112,7 +112,7 @@ describe('main', () => {
       attachingGh();
       const cwd = folder({});
       const env = { ...attachEnv, RECORD: 'true', SCENARIOS: 'e2e/gifs/a.yaml' };
-      expect(await main(['attach'], { env, cwd, log: () => {} })).toBe(0);
+      expect(main(['attach'], { env, cwd, log: () => {} })).toBe(0);
     });
 
     it("attaches nothing of a scenario the manifest doesn't name, whatever GIFs the artifact holds", async () => {
@@ -122,7 +122,7 @@ describe('main', () => {
         'pr-gif/other/other-after.gif': GIF,
         'pr-gif/pr-gif.json': manifestFile(),
       });
-      await main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} });
+      main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} });
       expect(gh.body()).toContain('<!-- pr-gif:sheet -->');
       expect(gh.body()).not.toContain('other');
     });
@@ -131,7 +131,7 @@ describe('main', () => {
       const gh = attachingGh();
       const cwd = folder({ 'pr-gif/sheet/sheet-after.gif': GIF });
       const env = { ...attachEnv, RECORD: 'true' };
-      expect(await main(['attach'], { env, cwd, log: () => {} })).toBe(0);
+      expect(main(['attach'], { env, cwd, log: () => {} })).toBe(0);
       expect(gh.body()).toBe('What changes.');
     });
 
@@ -141,7 +141,7 @@ describe('main', () => {
         'pr-gif/sheet/sheet-after.gif': GIF,
         'pr-gif/pr-gif.json': manifestFile(),
       });
-      await expect(main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).rejects.toThrow(
+      expect(() => main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).toThrow(
         /gh broke|failed/,
       );
     });
@@ -152,7 +152,7 @@ describe('main', () => {
         'pr-gif/sheet/sheet-after.gif': GIF,
         'pr-gif/pr-gif.json': manifestFile(),
       });
-      await expect(main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).rejects.toThrow(
+      expect(() => main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).toThrow(
         "pr-gif: the description's blocks link 0 attachment(s), not the 1 attached",
       );
     });
@@ -163,10 +163,10 @@ describe('main', () => {
       const run = (cwd: string, env: Record<string, string>) =>
         main(['attach'], { env: { ...attachEnv, ...env }, cwd, log: () => {} });
       // Not recording, whatever the folder holds, or recording with no manifest to say what is in it.
-      expect(await run(folder(bad), { RECORD: 'false' })).toBe(0);
-      expect(await run(folder(bad), { RECORD: 'true' })).toBe(0);
+      expect(run(folder(bad), { RECORD: 'false' })).toBe(0);
+      expect(run(folder(bad), { RECORD: 'true' })).toBe(0);
       expect(
-        await run(folder({ ...bad, 'pr-gif/pr-gif.json': manifestFile({ recorded: [] }) }), {
+        run(folder({ ...bad, 'pr-gif/pr-gif.json': manifestFile({ recorded: [] }) }), {
           RECORD: 'false',
         }),
       ).toBe(0);
@@ -178,9 +178,7 @@ describe('main', () => {
         'pr-gif/sheet/sheet-after.gif': GIF,
         'pr-gif/pr-gif.json': manifestFile(),
       });
-      await expect(main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).rejects.toThrow(
-        /./,
-      );
+      expect(() => main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).toThrow(/./);
     });
   });
 });

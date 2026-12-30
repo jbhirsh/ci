@@ -474,9 +474,9 @@ describe('addRevision and budgeted', () => {
             );
           }
           // A revision that is kept has every row it had, as it was: only whole oldest ones go.
-          const before = new Map(first.rows.map((r) => [r.sha + r.rev, r.rows]));
+          const before = new Map(first.rows.map((r) => [`${r.sha}${r.rev}`, r.rows]));
           for (const r of kept.rows) {
-            const had = before.get(r.sha + r.rev);
+            const had = before.get(`${r.sha}${r.rev}`);
             if (had && had.length > 0) expect(r.rows).toEqual(had);
           }
           expect(kept.rows.filter((r) => r.current && r.sha === head)).toHaveLength(1);

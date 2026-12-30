@@ -192,7 +192,7 @@ export type OwnerLabel = (typeof OWNER_LABELS)[number];
  */
 function marks(text: string) {
   const box =
-    /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(screens approved|new exceptions approved|no gif needed|slow tests approved)\b/gim;
+    /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+[*_]*(?:you:[*_]*(?:[ \t]+[*_]*)?)?(screens approved|new exceptions approved|no gif needed|slow tests approved)\b/gim;
   return [...text.matchAll(box)].map((m) => ({
     at: m.index + must(m[1]).length,
     ticked: m[2] !== ' ',
@@ -318,6 +318,9 @@ export function status({
         state: 'failure',
         description: clip(`No screenshots: ${result.job} failed`),
       };
+    case 'compared':
+    case 'no-shots':
+      break;
   }
   if (result.kind === 'compared' && result.tall?.length) {
     // A capture of a whole scrolling page (ci#247): never a screen anyone reviews.

@@ -64,7 +64,7 @@ export function setup({ home = homedir(), clone = CLONE, cloud = false } = {}): 
 
   const shared = JSON.parse(readFileSync(join(clone, 'sync', 'claude', 'settings.json'), 'utf8')) as Settings;
   const file = join(home, '.claude', 'settings.json');
-  const current: Settings = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { autoMode: AUTO_MODE };
+  const current = (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { autoMode: AUTO_MODE }) as Settings;
   writeFileSync(file, JSON.stringify(withHooks(current, shared), null, 2) + '\n');
 }
 

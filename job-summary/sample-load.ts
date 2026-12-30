@@ -112,7 +112,7 @@ export function start(env: Record<string, string | undefined> = process.env, run
     child.unref();
     return `Sampling the machine's CPU every ${SAMPLE_MS / 1000} s into ${files.load}`;
   } catch (error) {
-    return `::warning::job-summary/sample-load: ${error instanceof Error ? error.message : error}`;
+    return `::warning::job-summary/sample-load: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 

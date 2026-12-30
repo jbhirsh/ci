@@ -112,7 +112,7 @@ export function cli(
     for (const line of selftest(path.resolve(argv[0] ?? '.'), appName(env))) log(line);
     return 0;
   } catch (error) {
-    log(`sync self-test failed: ${error instanceof Error ? error.message : error}`);
+    log(`sync self-test failed: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }

@@ -74,7 +74,7 @@ describe('main', () => {
     const fresh = temp();
     writeFileSync(path.join(fresh, 'a.png'), testPng(10, 10, 50));
     const out = path.join(temp(), 'out');
-    expect(await main([fresh, out], root)).toEqual(['a.png']);
+    expect(main([fresh, out], root)).toEqual(['a.png']);
   });
 
   it('sets the changed output to the names it replaced, space apart', async () => {
@@ -86,12 +86,12 @@ describe('main', () => {
     writeFileSync(path.join(fresh, 'b.png'), testPng());
     const file = path.join(temp(), 'output');
     vi.stubEnv('GITHUB_OUTPUT', file);
-    await main([fresh, path.join(temp(), 'out')], root);
+    main([fresh, path.join(temp(), 'out')], root);
     expect(readFileSync(file, 'utf8')).toMatch(/changed<<(\S+)\na.png b.png\n\1\n/);
   });
 
   it('needs both folders', async () => {
-    await expect(main(['x'], temp())).rejects.toThrow('usage');
+    expect(() => main(['x'], temp())).toThrow('usage');
   });
 });
 

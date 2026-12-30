@@ -130,7 +130,7 @@ describe('revisions', () => {
 
   describe('a description without the revisions pair', () => {
     const INDEX = '<!-- pr-changes:index -->\n<!-- /pr-changes:index -->';
-    const bare = BODY.replace(PAIR, '').replace(/\n+$/, '\n');
+    const bare = BODY.replace(PAIR, '').replace(/(?<!\n)\n+$/, '\n');
 
     it('gets the pair when a push moved the head, then the table', () => {
       const f = fake({ body: `${bare}\n${INDEX}\n` });

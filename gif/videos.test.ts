@@ -75,11 +75,10 @@ function answer(
   }
   if (cmd === 'unzip') {
     const into = args[args.indexOf('-d') + 1];
-    const id = String(args[2]).includes('zip') ? '' : '';
     for (const name of world.videos[path.basename(into).split('-')[0]] ?? []) {
       const file = path.join(into, name);
       mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, `video ${id}`);
+      writeFileSync(file, 'video ');
     }
     return ok('');
   }

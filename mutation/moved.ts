@@ -27,7 +27,7 @@ const TEST = /^[fx]?(it|test)$/;
 const SUITE = /^([fx]?describe|suite)$/;
 
 /** A test file's name, wherever a file says it. */
-const TEST_NAME = /[\w.-]+\.test\.[cm]?[jt]sx?\b/g;
+const TEST_NAME = /(?<![\w.-])[\w.-]+\.test\.[cm]?[jt]sx?\b/g;
 
 /** Vitest's own word for the environment a file runs in: the one comment that matters. */
 const ENVIRONMENT = /@(?:vitest|jest)-environment[^\n*]*/g;

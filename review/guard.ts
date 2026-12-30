@@ -45,9 +45,10 @@ function inside(file: string, roots: string[]): boolean {
  */
 export function normalUrl(url: string): string {
   return url
-    .replace(/#.*$/, '')
-    .replace(/[.,;:!?]+$/, '')
-    .replace(/\/+$/, '');
+    .split('#', 1)
+    .join('')
+    .replace(/(?<![.,;:!?])[.,;:!?]+$/, '')
+    .replace(/(?<!\/)\/+$/, '');
 }
 
 // Reads stay in checkout, SHARED_CI and SDK output, symlinks resolved, blocking /proc/self/environ

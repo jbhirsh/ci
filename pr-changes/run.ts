@@ -110,7 +110,7 @@ export function gitHubIo({
         // Attach-only tokens mustn't lose the fill: retry once, immediately, with the Actions
         // token. The check may stay red until the description is edited.
         log(
-          `::warning::pr-changes: the final write with the token failed (${error instanceof Error ? error.message : error}): writing with the Actions token, so the check may stay red until the description is edited`,
+          `::warning::pr-changes: the final write with the token failed (${error instanceof Error ? error.message : String(error)}): writing with the Actions token, so the check may stay red until the description is edited`,
         );
         api('PATCH', issue, { body });
       }
@@ -164,7 +164,7 @@ export async function fetchVerify(link: string, sha: string, log: (line: string)
     if (!same) log(`::notice::pr-changes: ${link} answered with other bytes than were attached`);
     return same;
   } catch (error) {
-    log(`::notice::pr-changes: ${link} did not answer (${error instanceof Error ? error.message : error})`);
+    log(`::notice::pr-changes: ${link} did not answer (${error instanceof Error ? error.message : String(error)})`);
     return false;
   }
 }
@@ -306,7 +306,7 @@ async function resolve(
     } catch (error) {
       // Whatever gh left in the description, the final write drops the staging block;
       // the pictures earlier edits attached are kept.
-      const why = error instanceof Error ? error.message : error;
+      const why = error instanceof Error ? error.message : String(error);
       io.log(
         from === 0
           ? `::warning::pr-changes: attaching the pictures failed (${why}): their counts stay plain text`

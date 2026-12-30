@@ -161,7 +161,7 @@ function partedDiffs(calls: ToolCall[]): string[][] {
  * Path relative to the repo, for a Read of an absolute path inside it.
  */
 function relative(path: string, repoDir: string): string {
-  const root = repoDir.replace(/\/+$/, '');
+  const root = repoDir.replace(/(?<!\/)\/+$/, '');
   return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path.replace(/^\.\//, '');
 }
 
@@ -245,7 +245,7 @@ export function toolCalls(execution: unknown): ToolCall[] {
     const o = node as Record<string, unknown>;
     if (o.type === 'tool_use' && typeof o.name === 'string' && o.input && typeof o.input === 'object') {
       uses.push({
-        id: String(o.id ?? ''),
+        id: String((o.id as string | number | undefined) ?? ''),
         call: { name: o.name, input: o.input as Record<string, unknown> },
       });
     } else if (o.type === 'tool_result' && typeof o.tool_use_id === 'string') {

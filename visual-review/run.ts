@@ -71,7 +71,7 @@ function realGh(token: string, args: string[]): string {
     timeout: 300_000,
   });
   // A command that couldn't start printed nothing, whatever the types say.
-  process.stderr.write(result.stderr ?? '');
+  process.stderr.write((result as { stderr: string | null }).stderr ?? '');
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw Object.assign(new Error(`Command failed: gh ${args.join(' ')}`), {
@@ -121,7 +121,7 @@ export function gitHubIo({
     graphql: (query, variables) => {
       const args = ['api', 'graphql', '-f', `query=${query}`];
       for (const [k, v] of Object.entries(variables)) {
-        args.push(typeof v === 'number' ? '-F' : '-f', `${k}=${v}`);
+        args.push(typeof v === 'number' ? '-F' : '-f', `${k}=${String(v)}`);
       }
       return (JSON.parse(gh(token, args)) as { data: unknown }).data;
     },

@@ -159,7 +159,7 @@ export interface Core {
    * records an offered state (one whose key is known is dropped). True when adding left the page
    * changed, so it must be loaded again (owner.ts).
    */
-  add(o: Offered): void | Promise<boolean>;
+  add(o: Offered): undefined | Promise<boolean>;
   /** notes a control the pass could not click */
   skip(why: string): void;
 }

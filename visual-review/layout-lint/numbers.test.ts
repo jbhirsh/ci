@@ -35,6 +35,12 @@ const item = (id: string, box: Box, extra: Partial<Item> = {}): Item => ({
 });
 const screen = (items: Item[], width = 402): Screen => ({ width, height: 800, items });
 
+/** Two siblings in a column, `gap` apart. */
+const col = (gap: number) => [
+  item('a', at(16, 0, 200, 20), { parent: 'p' }),
+  item('b', at(16, 20 + gap, 200, 20), { parent: 'p' }),
+];
+
 describe('edge contrast', () => {
   const edge = (ratio: number, what: 'border' | 'fill' = 'border') => ({
     fg: '#444444',
@@ -105,10 +111,6 @@ describe('the spacing scale', () => {
     expect(onScale(9)).toBe(false);
   });
 
-  const col = (gap: number) => [
-    item('a', at(16, 0, 200, 20), { parent: 'p' }),
-    item('b', at(16, 20 + gap, 200, 20), { parent: 'p' }),
-  ];
   it('passes siblings on the scale, touching, and a break too wide to be spacing', () => {
     expect(gapScale(screen(col(12)))).toEqual([]);
     expect(gapScale(screen(col(0)))).toEqual([]);
@@ -323,10 +325,6 @@ describe('the boundaries', () => {
     for (const g of [3.24, 4.76, 7.24, 8.76, 20, 28, 31.24, 32.76, 36]) expect(onScale(g)).toBe(false);
   });
   it('a gap is spacing from 2px to 60px', () => {
-    const col = (gap: number) => [
-      item('a', at(16, 0, 200, 20), { parent: 'p' }),
-      item('b', at(16, 20 + gap, 200, 20), { parent: 'p' }),
-    ];
     expect(gapScale(screen(col(1.9)))).toHaveLength(0);
     expect(gapScale(screen(col(2)))).toHaveLength(1);
     expect(gapScale(screen(col(60)))).toHaveLength(1);

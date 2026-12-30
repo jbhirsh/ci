@@ -180,7 +180,7 @@ const STRUCTURAL = /<(?=\/?(?:table|thead|tbody|tfoot|tr|td|th|colgroup|col|capt
  * Comments and block tags are made harmless. Escapes read back unchanged and aren't re-escaped.
  */
 const lineText = (text: string) =>
-  inert(text.replace(/\s*[\r\n\u2028\u2029]\s*/g, ' ').trim()).replace(STRUCTURAL, '&lt;');
+  inert(text.replace(/\s+/g, (run) => (/[\r\n\u2028\u2029]/.test(run) ? ' ' : run)).trim()).replace(STRUCTURAL, '&lt;');
 
 /**
  * Defuses typed `(current)` the check would misread, with a zero-width space. A line already
@@ -209,7 +209,7 @@ const twoCells = (row: string) => {
     .slice(1)
     .map((c) => c.trim())
     .join(' \\| ');
-  return `| ${first} | ${rest} |`.replace(/ {2,}\|$/, ' |');
+  return `| ${first} | ${rest} |`.replace(/(?<! ) {2,}\|$/, ' |');
 };
 
 /** A `|` in a table cell the author didn't escape: it would end the cell. */
@@ -529,7 +529,7 @@ export function parseTable(inner: string, repo: string): Table {
         const why = must(h[4])
           .trim()
           .replace(/\r\n?|[\u2028\u2029]/g, '\n')
-          .replace(/\s*\n\s*\n\s*/g, '<br><br>');
+          .replace(/\s+/g, (run) => (run.indexOf('\n') === run.lastIndexOf('\n') ? run : '<br><br>'));
         const entry = { what: [] as string[], why: lineText(why) };
         old.set(row, entry);
         rows.push(row);

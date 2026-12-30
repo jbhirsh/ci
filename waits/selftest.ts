@@ -28,7 +28,7 @@ export function cli(argv: string[], app = process.env.APP_NAME, log: (line: stri
     for (const line of lines) log(line);
     return passed ? 0 : 1;
   } catch (error) {
-    log(`waits self-test failed: ${error instanceof Error ? error.message : error}`);
+    log(`waits self-test failed: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }

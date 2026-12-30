@@ -61,7 +61,10 @@ export function semgrepArgs({ paths }: { paths: string[] }, jsonOutput?: string)
 export function allowedGlobs({ paths }: { paths: string[] }): string[] {
   if (paths.length === 0) return ['**'];
   return paths.flatMap((p) => {
-    const clean = p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+    const clean = p
+      .replace(/\\/g, '/')
+      .replace(/^\.\//, '')
+      .replace(/(?<!\/)\/+$/, '');
     return clean === '.' || clean === '' ? ['**'] : [clean, `${clean}/**`];
   });
 }

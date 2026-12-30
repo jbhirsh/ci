@@ -125,7 +125,8 @@ export function packageFindings(text: string, exempt: Set<string> = new Set()): 
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     const from = text.indexOf(JSON.stringify(field));
     for (const [name, spec] of Object.entries(record(pkg[field]))) {
-      const range = typeof spec === 'string' ? rangeOf(spec) : null;
+      if (typeof spec !== 'string') continue;
+      const range = rangeOf(spec);
       if (range === null || !isPinnedRange(range) || exempt.has(name) || explains(pins, name)) {
         continue;
       }
@@ -141,7 +142,8 @@ export function packageFindings(text: string, exempt: Set<string> = new Set()): 
   const from = text.indexOf('"overrides"');
   for (const key of Object.keys(record(pkg.overrides))) {
     // A key may carry a version selector: `foo@^1`, `@scope/foo@2`.
-    const name = key.replace(/(?<=.)@.*$/, '');
+    const at = key.indexOf('@', 1);
+    const name = at === -1 || /[\r\n\u2028\u2029]/.test(key.slice(at)) ? key : key.slice(0, at);
     if (explains(because, name) || explains(because, key)) continue;
     findings.push({
       file: 'package.json',

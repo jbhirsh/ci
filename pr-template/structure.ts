@@ -17,7 +17,7 @@ export const PAIRS = ['describe:visual-review', 'pr-changes:change:1', 'pr-chang
  */
 export function problems(template: string): string[] {
   const found: string[] = [];
-  const seen = [...template.matchAll(/^## (.+?)\s*$/gm)].map((m) => m[1]);
+  const seen = [...template.matchAll(/^## (.+)/gm)].map((m) => must(m[1]).trimEnd());
   // Revisions is optional: a PR has the section once it has a revision (ci#111: the changes tool writes it).
   const wanted = seen.includes('Revisions') ? HEADINGS : HEADINGS.slice(0, -1);
   if (seen.length !== wanted.length || !wanted.every((names, i) => names.includes(must(seen[i])))) {

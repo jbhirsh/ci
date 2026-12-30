@@ -28,19 +28,35 @@ const tidy = (s: string) => s.replace(GLYPHS, ' ').replace(/\s+/g, ' ').trim();
 /** a value that a label above or beside it gives its meaning ("Any", "4", "2–7") */
 const valueLike = (s: string) => /^(any|[\d][\d–\-.,]*)$/i.test(s);
 /**
+ * What comes before the first mark that ends a clause, at least 12 characters of it on one line.
+ * A dash ends one only with a space each side.
+ */
+function firstClause(s: string): string | undefined {
+  for (const mark of s.matchAll(/(?:[.!?—–]|(?<=\s)-)(?=\s|$)/g)) {
+    let start = mark.index;
+    while (start > 0 && /\s/.test(s.charAt(start - 1))) start--;
+    const end = Math.max(start, 12);
+    if (end > (mark[0] === '-' ? mark.index - 1 : mark.index)) continue;
+    const clause = s.slice(0, end);
+    return /[\r\n\u2028\u2029]/.test(clause) ? undefined : clause;
+  }
+  return undefined;
+}
+
+/**
  * A sentence over 40 characters, as its first clause or words (cut at a word, never "…"). "30
  * games, 10 min to 8 hrs. What fits tonight?" gives "30 games, 10 min to 8 hrs".
  */
 export function shorten(s: string): string {
   if (s.length <= 40 || !/\s/.test(s)) return s;
-  const clause = /^(.{12,}?)\s*(?:[.!?—–]|\s-)(?:\s|$)/.exec(s)?.[1];
-  if (clause && clause.length <= 40) return clause.replace(/[,:;\s]+$/, '');
+  const clause = firstClause(s);
+  if (clause && clause.length <= 40) return clause.replace(/(?<![,:;\s])[,:;\s]+$/, '');
   let out = '';
   for (const w of s.split(/\s+/)) {
     if ((out ? `${out} ${w}` : w).length > 40) break;
     out = out ? `${out} ${w}` : w;
   }
-  return must(out || s.split(/\s+/)[0]).replace(/[,:;\s]+$/, '');
+  return must(out || s.split(/\s+/)[0]).replace(/(?<![,:;\s])[,:;\s]+$/, '');
 }
 const finish = (s: string) => shorten(tidy(s).replace(/^([^\s:]+(?: [^\s:]+)?) Any$/, '$1: Any')) || s;
 const quoted = (s: string) => /^"[\s\S]*"$/.test(s);
@@ -116,7 +132,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
     if (parts.join('').replace(/\s/g, '') !== flat(text)) {
       // the label is the pieces run together: put a space between a lowercase letter and a capital or a number
       const split = tidy(text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2'));
-      const lv = /(.+?) (Any|\d[\d–\-.,]*)$/.exec(split);
+      const lv = /^(.+?) (Any|\d[\d–\-.,]*)$/.exec(split);
       return lv ? `${lv[1]}: ${lv[2]}` : split;
     }
     if (parts.length === 2 && valueLike(must(parts[1]))) return `${parts[0]}: ${parts[1]}`;

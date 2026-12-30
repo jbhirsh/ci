@@ -40,9 +40,9 @@ export function appFacts(root: string): AppFacts {
   const bins: Set<string> = new Set();
   const lock = read('package-lock.json');
   if (lock !== null) {
-    const parsed: {
+    const parsed = JSON.parse(lock) as {
       packages?: Record<string, { bin?: Record<string, string> | string; name?: string }>;
-    } = JSON.parse(lock);
+    };
     for (const [where, entry] of Object.entries(parsed.packages ?? {})) {
       if (typeof entry.bin === 'string') bins.add(entry.name ?? where.replace(/^.*node_modules\//, ''));
       else for (const name of Object.keys(entry.bin ?? {})) bins.add(name);

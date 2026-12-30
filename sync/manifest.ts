@@ -259,7 +259,7 @@ export function parseManifest(text: string): Manifest {
   try {
     value = JSON.parse(text);
   } catch (error) {
-    throw manifestError([`is not JSON: ${error instanceof Error ? error.message : error}`]);
+    throw manifestError([`is not JSON: ${error instanceof Error ? error.message : String(error)}`]);
   }
   const problems = manifestProblems(value);
   if (problems.length > 0) throw manifestError(problems);

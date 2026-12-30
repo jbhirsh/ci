@@ -202,9 +202,10 @@ export function parseSettings(raw: unknown): ProbeSettings {
     ) {
       throw fail(`${at}.expect`)('must list at least one name from probe.requests');
     }
-    const again = expect.find((name, i) => expect.indexOf(name) !== i);
+    const listed = expect as string[];
+    const again = listed.find((name, i) => listed.indexOf(name) !== i);
     if (again !== undefined) throw fail(`${at}.expect`)(`names "${again}" twice`);
-    return { path, expect: expect as string[] };
+    return { path, expect: listed };
   });
 
   const reads = list('reads', raw.reads, false, sendSpec);

@@ -26,7 +26,12 @@ const OWN = /^(waits\/|gif\/hold\.ts$)/;
 /** The one poll the owner decided to keep, on her Mac and never in CI (ci#293). */
 const DECIDED = /^local-review\/local-review\.sh$/;
 
-type Rule = { pattern: RegExp; message: string };
+type Rule = {
+  pattern: RegExp;
+  message: string;
+  /** a match this says is fine, given its line up to the match */
+  unless?: (before: string) => boolean;
+};
 
 const HOLD = 'Wait for the end state instead. In a GIF scenario, hold the frame with gif.hold(ms).';
 const EVENT = 'Wait for the event or condition, or fail at once and name what is missing.';
@@ -38,7 +43,7 @@ const SCRIPT: Rule[] = [
   {
     pattern: new RegExp(
       // `new Promise((r) =>` or `new Promise(function (r) {`, then `setTimeout(r, ms)` or `setTimeout(() => r(), ms)`.
-      String.raw`new Promise(?:<[^>]*>)?\s*\(\s*(?:async\s*)?(?:function\s*)?\(?\s*(\w+)(?:\s*,\s*\w+)*\s*\)?\s*(?:=>)?\s*\{?\s*` +
+      String.raw`new Promise(?:<[^>]*>)?\s*\(\s*(?:async\s*)?(?:function\s*)?(?:\(\s*)?(\w+)(?:\s*,\s*\w+)*\s*(?:\)\s*)?(?:=>\s*)?(?:\{\s*)?` +
         String.raw`(?:(?:window|globalThis)\.)?setTimeout\s*\(\s*(?:\1|\(\)\s*=>\s*\1\(\))\s*,(?!\s*0\s*[),])\s*[\w.$]*`,
       'g',
     ),
@@ -53,7 +58,12 @@ const TIMERS: Rule = {
   message: `timers/promises sleeps on the clock. ${EVENT}`,
 };
 const SHELL: Rule[] = [
-  { pattern: /(?<![\w./-]|name:.*)(?:\/bin\/)?sleep\s+(?=["'$\d.])/g, message: `sleep is a fixed wait. ${EVENT}` },
+  {
+    pattern: /(?<![\w./-])(?:\/bin\/)?sleep\s+(?=["'$\d.])/g,
+    message: `sleep is a fixed wait. ${EVENT}`,
+    // A step's name may say sleep.
+    unless: (before) => before.includes('name:'),
+  },
   { pattern: /--retries[= ]["']?[1-9]/g, message: `retries above 0. ${RETRY}` },
 ];
 const SWIFT: Rule[] = [
@@ -98,8 +108,9 @@ export function scan(file: string, lines: Line[]): Finding[] {
   let run: Line[] = [];
   const read = () => {
     const text = run.map((l) => code(file, l.text)).join('\n');
-    for (const { pattern, message } of rules) {
+    for (const { pattern, message, unless } of rules) {
       for (const match of text.matchAll(pattern)) {
+        if (unless?.(text.slice(text.lastIndexOf('\n', match.index - 1) + 1, match.index))) continue;
         const at = text.slice(0, match.index).split('\n').length - 1;
         const spanned = run.slice(at, at + match[0].split('\n').length);
         if (spanned.some((l) => !l.context)) found.push({ file, line: must(run[at]).number, message });

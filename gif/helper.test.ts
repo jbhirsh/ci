@@ -42,7 +42,7 @@ describe('a helper module among the scenarios', () => {
   it('is neither recorded nor failed by the record step, which passes', async () => {
     const root = app({});
     const env = { PR: '7', SCENARIOS: 'helper.ts', AUTOMATIC: 'true', HEAD_SHA: 'e'.repeat(40) };
-    expect(await step(['record'], { env, run: () => HELPER_EXIT, log: () => {} })).toBe(0);
+    expect(step(['record'], { env, run: () => HELPER_EXIT, log: () => {} })).toBe(0);
     expect(readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')))).toMatchObject({
       recorded: [],
       failed: [],
@@ -52,7 +52,7 @@ describe('a helper module among the scenarios', () => {
   it('is told apart from a failure: the same step fails on any other exit code', async () => {
     const root = app({});
     const env = { PR: '7', SCENARIOS: 'a.ts', AUTOMATIC: 'true', HEAD_SHA: 'e'.repeat(40) };
-    expect(await step(['record'], { env, run: () => 1, log: () => {} })).toBe(1);
+    expect(step(['record'], { env, run: () => 1, log: () => {} })).toBe(1);
     expect(readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')))).toMatchObject({ failed: ['a'] });
   });
 });

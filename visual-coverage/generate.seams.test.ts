@@ -155,12 +155,12 @@ describe('one crawl shared by a project’s runs', () => {
 
   /** One run of `generate`. Its crawl and each of its replays are answered a query of their own. */
   async function run(o: { shared?: Shared; suffix?: string; base?: string } = {}) {
-    let heard: Heard = () => undefined;
+    const heard = vi.fn<Heard>();
     const shots: string[] = [];
     const page = {
       mouse: { move: async () => undefined },
       addInitScript: async () => undefined,
-      on: (event: string, cb: unknown) => void (event === 'response' && (heard = cb as Heard)),
+      on: (event: string, cb: unknown) => void (event === 'response' && heard.mockImplementation(cb as Heard)),
       url: () => 'http://localhost/',
       goto: async () => null,
       evaluate: async () => [],

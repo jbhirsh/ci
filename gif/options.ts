@@ -89,7 +89,7 @@ export function parseOptions(
       options: { ...OWN, ...appOptions },
     });
   } catch (error) {
-    throw new Error(`${error instanceof Error ? error.message : error}\n${USAGE}`, {
+    throw new Error(`${error instanceof Error ? error.message : String(error)}\n${USAGE}`, {
       cause: error,
     });
   }

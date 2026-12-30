@@ -112,7 +112,9 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
   } catch (error) {
     // A repository with no .github/ci.json (this one) uses no visual review.
     if (
-      /\b404\b|Not Found/.test(`${(error as Error).message}${String((error as { stderr?: unknown }).stderr ?? '')}`)
+      /\b404\b|Not Found/.test(
+        `${(error as Error).message}${String((error as { stderr?: string | Buffer }).stderr ?? '')}`,
+      )
     ) {
       return undefined;
     }
@@ -238,7 +240,7 @@ function mergeNowIfClean(run: Gh, args: string[]): boolean {
     run(args);
     return false;
   } catch (error) {
-    const stderr = String((error as { stderr?: unknown }).stderr ?? '');
+    const stderr = String((error as { stderr?: string | Buffer }).stderr ?? '');
     if (!ALREADY_CLEAN.test(stderr)) throw error;
     run(args.filter((arg) => arg !== '--auto'));
     return true;
@@ -270,7 +272,7 @@ function turnOn(
     return mergeNowIfClean(merge, args);
   } catch (error) {
     // gh's stderr holds the reason; only token refusals are special.
-    const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
+    const stderr = String((error as { stderr?: string | Buffer }).stderr ?? '').trim();
     if (!REFUSED.test(stderr)) throw error;
     const said = stderr.split('\n')[0];
     throw new MergeTokenError(

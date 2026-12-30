@@ -24,7 +24,15 @@ function resolved(from: string, spec: string): string | null {
 
 /** Source text without its comments, so a call named in a comment is no call. */
 export function code(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*/gm, '');
+  let out = '';
+  let from = 0;
+  for (let open = text.indexOf('/*'); open !== -1; open = text.indexOf('/*', from)) {
+    const close = text.indexOf('*/', open + 2);
+    if (close === -1) break;
+    out += text.slice(from, open);
+    from = close + 2;
+  }
+  return (out + text.slice(from)).replace(/^[ \t]*\/\/.*/gm, '');
 }
 
 /**

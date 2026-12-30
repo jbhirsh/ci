@@ -28,18 +28,46 @@ function withoutBlocks(markdown: string): string {
       kept.push(line);
     }
   }
-  return (
-    kept
-      .join('\n')
-      // Whichever opens first wins: a backtick in a comment opens no code, nor code a comment.
-      .replace(
-        /<!--[\s\S]*?(?:-->|$)|<code[^>]*>[\s\S]*?<\/code>|(?<!`)(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?[^`]\1(?!`)/gi,
-        (all) => (all.startsWith('<!--') ? all : masked(all.replace(/\s+/g, ' '))),
-      )
-      .replace(/<!--\s*([\w-]+(?::[^\s<>]+)?)[^>]*-->[\s\S]*?<!--\s*\/\1\s*-->/g, '\n\n')
-      .replace(/<!--[\s\S]*?(?:-->|$)/g, '\n\n')
-      .replace(/<(summary|pre|blockquote)\b[^>]*>[\s\S]*?<\/\1>/gi, '\n\n')
-  );
+  const masks = kept
+    .join('\n')
+    // Whichever opens first wins: a backtick in a comment opens no code, nor code a comment.
+    .replace(
+      /<!--[\s\S]*?(?:-->|$)|<code[^>]*>[\s\S]*?<\/code>|(?<!`)(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?[^`]\1(?!`)/gi,
+      (all) => (all.startsWith('<!--') ? all : masked(all.replace(/\s+/g, ' '))),
+    );
+  return withoutTools(masks)
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '\n\n')
+    .replace(/<(summary|pre|blockquote)\b[^>]*>[\s\S]*?<\/\1>/gi, '\n\n');
+}
+
+/**
+ * `text` without each block a marker opens and its closing marker ends: a tool's writing, not
+ * prose. `<!-- name:key -->` is closed by `<!-- /name:key -->` or `<!-- /name -->`.
+ */
+function withoutTools(text: string): string {
+  let out = '';
+  let from = 0;
+  for (let at = text.indexOf('<!--'); at !== -1; at = text.indexOf('<!--', Math.max(from, at + 1))) {
+    const shut = text.indexOf('>', at + 4);
+    const marker = shut >= at + 6 && text.slice(shut - 2, shut) === '--' ? text.slice(at + 4, shut - 2) : '';
+    const name = /^\s*([\w-]+(?::[^\s<>]+)?)/.exec(marker)?.[1];
+    if (name === undefined) continue;
+    const end = closedAt(text, name, shut + 1);
+    if (end === -1) continue;
+    out += `${text.slice(from, at)}\n\n`;
+    from = end;
+  }
+  return out + text.slice(from);
+}
+
+/** Where the first closing marker of `name` after `start` ends, or -1. */
+function closedAt(text: string, name: string, start: number): number {
+  for (const closer of [name, must(name.split(':')[0])]) {
+    const close = new RegExp(`<!--\\s*\\/${closer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*-->`, 'g');
+    close.lastIndex = start;
+    if (close.exec(text)) return close.lastIndex;
+  }
+  return -1;
 }
 
 /** A paragraph's own words: links by their text, no images, tags or emphasis marks. */

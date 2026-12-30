@@ -110,13 +110,14 @@ export function layoutAfterEach(test: LayoutTest, ci: string | undefined = proce
   // test's cross-origin picture stand-ins don't answer.
   const pictures = new WeakMap<Page, Map<string, Response>>();
 
-  test.beforeEach(async ({ page }) => {
-    if (!ci) return;
+  test.beforeEach(({ page }) => {
+    if (!ci) return Promise.resolve();
     const seen = new Map<string, Response>();
     pictures.set(page, seen);
     page.on('response', (r) => {
       if (r.request().resourceType() === 'image') seen.set(r.url(), r);
     });
+    return Promise.resolve();
   });
 
   test.afterEach(async ({ page }, info) => {

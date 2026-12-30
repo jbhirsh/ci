@@ -67,7 +67,7 @@ export function fixtureFindings(gql: GraphQL, sdl: string, answers: readonly Ans
   ): void => {
     for (const node of selections) {
       if (node.kind === 'Field') {
-        const def = must(type.getFields).call(type)[must(node.name).value];
+        const def = must(type.getFields?.bind(type))()[must(node.name).value];
         const key = node.alias?.value ?? must(node.name).value;
         if (!def) continue;
         const field = `${type.name}.${must(node.name).value}`;
@@ -115,7 +115,7 @@ export function fixtureFindings(gql: GraphQL, sdl: string, answers: readonly Ans
       );
   for (const name of [...enums].sort()) {
     const named = must(schema.getType(name));
-    for (const v of must(named.getValues).call(named))
+    for (const v of must(named.getValues?.bind(named))())
       if (!seen.has(`${name}.${v.name}`))
         findings.push(`fixture: no answer holds ${name}.${v.name}: add a fixture row with that value`);
   }

@@ -14,7 +14,13 @@ import { isMain } from '../lib/entry.ts';
 /**
  * A workflow's `name:`, or null. Workflows are read as text, as no YAML parser ships here.
  */
-const nameOf = (text: string) => /^name:\s*["']?(.+?)["']?\s*$/m.exec(text)?.[1] ?? null;
+const nameOf = (text: string) => {
+  const name = /^name:(.*)/m
+    .exec(text)?.[1]
+    ?.trim()
+    .replace(/^["']|["']$/g, '');
+  return name === undefined || name === '' ? null : name;
+};
 
 /**
  * @returns what to print; throws on the first problem

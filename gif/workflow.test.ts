@@ -213,10 +213,10 @@ describe('main', () => {
     app({ source: 'ci-videos' });
     const output = path.join(folder({}), 'output');
     const logs: string[] = [];
-    expect(await main(['source'], { env: { GITHUB_OUTPUT: output }, log: (l) => logs.push(l) })).toBe(0);
+    expect(main(['source'], { env: { GITHUB_OUTPUT: output }, log: (l) => logs.push(l) })).toBe(0);
     expect(readFileSync(output, 'utf8')).toBe('source=ci-videos\n');
     expect(logs).toEqual(['gif.source: ci-videos']);
-    expect(await main(['source'], { env: {}, log: () => {} })).toBe(0);
+    expect(main(['source'], { env: {}, log: () => {} })).toBe(0);
   });
 
   it('records every scenario, failing the step if any failed', async () => {
@@ -226,10 +226,10 @@ describe('main', () => {
     const env = { PR: '7', SCENARIOS: 'a.ts b.ts c.ts' };
     const run = (args: string[]) => (ran.push(args), args[0] === 'b.ts' ? 1 : 0);
     const git = () => `${'f'.repeat(40)}\n`;
-    expect(await main(['record'], { env, run, git, log: (l) => logs.push(l) })).toBe(1);
+    expect(main(['record'], { env, run, git, log: (l) => logs.push(l) })).toBe(1);
     expect(ran).toEqual([['a.ts'], ['b.ts'], ['c.ts']]);
     expect(logs).toEqual(['pr-gif: b.ts failed; nothing will be attached']);
-    expect(await main(['record'], { env, run: () => 0, git })).toBe(0);
+    expect(main(['record'], { env, run: () => 0, git })).toBe(0);
   });
 
   it('names each web scenario by the folder its recording made, in a manifest of the commit', async () => {
@@ -244,7 +244,7 @@ describe('main', () => {
       return 0;
     };
     const env = { PR: '7', SCENARIOS: 'a.ts b.ts', AUTOMATIC: 'true', HEAD_SHA: head };
-    expect(await main(['record'], { env, run, log: (l) => logs.push(l) })).toBe(1);
+    expect(main(['record'], { env, run, log: (l) => logs.push(l) })).toBe(1);
     expect(readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')))).toEqual({
       pr: 7,
       head,
@@ -272,7 +272,7 @@ describe('main', () => {
       HEAD_SHA: head,
       AFTER_RUN: '55',
     };
-    expect(await main(['record'], { env, run, log: () => {} })).toBe(1);
+    expect(main(['record'], { env, run, log: () => {} })).toBe(1);
     expect(ran).toEqual([['7', '--out', 'pr-gif', '--after-run', '55', '--head', head, '--only', 'swipe,sheet']]);
     expect(readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')))).toMatchObject({
       recorded: ['swipe'],
@@ -281,7 +281,7 @@ describe('main', () => {
 
     // A run that made nothing, not even the folder: every one failed.
     const bare = app({ source: 'ci-videos' });
-    expect(await main(['record'], { env, run: () => 1, log: () => {} })).toBe(1);
+    expect(main(['record'], { env, run: () => 1, log: () => {} })).toBe(1);
     expect(readManifest(readFileSync(path.join(bare, 'pr-gif', 'pr-gif.json')))).toMatchObject({
       recorded: [],
       failed: ['swipe', 'sheet'],
@@ -291,11 +291,11 @@ describe('main', () => {
   it('stops without a token or GIFs, and on an unknown step', async () => {
     const cwd = folder({ 'pr-gif/sheet/sheet-after.gif': GIF });
     const env = { PR: '12', GH_TOKEN: 'token', GITHUB_REPOSITORY: 'o/r' };
-    await expect(main(['attach'], { env: { ...env, GH_TOKEN: '' }, cwd })).rejects.toThrow('no token to attach with');
-    await expect(main(['attach'], { env, cwd: folder({ 'pr-gif/x.txt': '' }) })).rejects.toThrow(
+    expect(() => main(['attach'], { env: { ...env, GH_TOKEN: '' }, cwd })).toThrow('no token to attach with');
+    expect(() => main(['attach'], { env, cwd: folder({ 'pr-gif/x.txt': '' }) })).toThrow(
       'no GIFs in pr-gif/ to attach',
     );
-    await expect(main(['wat'])).rejects.toThrow('usage: node gif/workflow.ts');
+    expect(() => main(['wat'])).toThrow('usage: node gif/workflow.ts');
   });
 
   it("passes a dispatch's inputs through, and finds the scenarios a pull_request changes", async () => {
@@ -328,7 +328,7 @@ describe('main', () => {
       BASE_SHA: base,
       HEAD_SHA: head,
     };
-    expect(await main(['changed'], { env, git, log: () => {} })).toBe(0);
+    expect(main(['changed'], { env, git, log: () => {} })).toBe(0);
     expect(asked).toEqual([
       ['merge-base', base, head],
       ['diff', '--name-status', '--no-renames', '-z', 'd'.repeat(40), head],
@@ -352,15 +352,15 @@ describe('main', () => {
       PR: '9',
       SCENARIOS: 'a.ts',
     };
-    expect(await main(['changed'], { env: inputs, git, log: () => {} })).toBe(0);
+    expect(main(['changed'], { env: inputs, git, log: () => {} })).toBe(0);
     expect(readFileSync(dispatch, 'utf8')).toBe('pr=9\nscenarios=a.ts\nhead=\nautomatic=false\nrecord=true\n');
 
     // sift records on its CI: nothing here.
     app({ source: 'ci-videos', scenarios: 'e2e/gifs' });
     const sift = path.join(root, 'sift');
-    expect(await main(['changed'], { env: { ...env, GITHUB_OUTPUT: sift }, git, log: () => {} })).toBe(0);
+    expect(main(['changed'], { env: { ...env, GITHUB_OUTPUT: sift }, git, log: () => {} })).toBe(0);
     expect(readFileSync(sift, 'utf8')).toContain('record=false');
-    await expect(main(['changed'], { env: { ...env, BASE_SHA: 'main' }, git, log: () => {} })).rejects.toThrow(
+    expect(() => main(['changed'], { env: { ...env, BASE_SHA: 'main' }, git, log: () => {} })).toThrow(
       "BASE_SHA and HEAD_SHA are the PR event's commit SHAs",
     );
   });
@@ -439,7 +439,7 @@ describe('main', () => {
       },
     });
     const logs: string[] = [];
-    expect(await main(['check'], { env: world.env, api: world.api, log: (l) => logs.push(l) })).toBe(0);
+    expect(main(['check'], { env: world.env, api: world.api, log: (l) => logs.push(l) })).toBe(0);
     expect(world.outputs()).toEqual({
       go: 'true',
       record: 'true',
@@ -478,7 +478,7 @@ describe('main', () => {
       'repos/o/r/pulls?state=open&head=x%3Afeature': [forkPull],
       'repos/o/r/pulls/12/files': '{"filename":"e2e/gifs/swipe.yaml","status":"added"}',
     });
-    expect(await main(['check'], { env: world.env, api: world.api, log: () => {} })).toBe(0);
+    expect(main(['check'], { env: world.env, api: world.api, log: () => {} })).toBe(0);
     expect(world.outputs()).toMatchObject({
       go: 'false',
       record: 'false',
@@ -503,7 +503,7 @@ describe('main', () => {
       ],
     ] as const) {
       const w = checkWorld(r, answers);
-      expect(await main(['check'], { env: w.env, api: w.api, log: () => {} }), what).toBe(0);
+      expect(main(['check'], { env: w.env, api: w.api, log: () => {} }), what).toBe(0);
       expect(w.outputs().go, what).toBe('false');
       expect(
         w.calls.some((c) => c[0] === '-X'),
@@ -526,18 +526,14 @@ describe('main', () => {
         }),
       });
     const record = { ...dropping, RECORD: 'true' };
-    await expect(main(['attach'], { env: record, cwd: manifest({ pr: 13 }) })).rejects.toThrow(
+    expect(() => main(['attach'], { env: record, cwd: manifest({ pr: 13 }) })).toThrow(
       "the artifact is #13's, not #12's",
     );
-    await expect(main(['attach'], { env: record, cwd: manifest({ head: 'c'.repeat(40) }) })).rejects.toThrow(
+    expect(() => main(['attach'], { env: record, cwd: manifest({ head: 'c'.repeat(40) }) })).toThrow(
       'recorded at ccccccc, not aaaaaaa',
     );
-    await expect(main(['attach'], { env: record, cwd: manifest({ automatic: false }) })).rejects.toThrow(
-      "a run by hand's",
-    );
-    await expect(main(['attach'], { env: { ...record, HEAD_SHA: '' }, cwd: manifest({}) })).rejects.toThrow(
-      'needs HEAD_SHA',
-    );
+    expect(() => main(['attach'], { env: record, cwd: manifest({ automatic: false }) })).toThrow("a run by hand's");
+    expect(() => main(['attach'], { env: { ...record, HEAD_SHA: '' }, cwd: manifest({}) })).toThrow('needs HEAD_SHA');
   });
 });
 
@@ -777,7 +773,7 @@ describe('a scenario whose change is comments alone', () => {
       GITHUB_OUTPUT: output,
     };
     vi.stubEnv('APP_ROOT', root);
-    await main(['changed'], { env, git, log: () => {} });
+    main(['changed'], { env, git, log: () => {} });
     vi.unstubAllEnvs();
     expect(readFileSync(output, 'utf8')).toContain('scenarios=\n');
     expect(readFileSync(output, 'utf8')).toContain('record=false\n');

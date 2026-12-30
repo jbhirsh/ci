@@ -70,7 +70,7 @@ describe('the record step', () => {
     const root = app();
     const env = { PR: '7', SCENARIOS: 'a--b.ts ok.ts' };
     const run = (args: string[]) => (args[0] === 'a--b.ts' ? 1 : 0);
-    expect(await main(['record'], { env, run, git: () => `${SHA}\n`, log: () => {} })).toBe(1);
+    expect(main(['record'], { env, run, git: () => `${SHA}\n`, log: () => {} })).toBe(1);
     expect(manifestOf(root)).toMatchObject({ recorded: ['ok'], failed: [] });
   });
 
@@ -82,7 +82,7 @@ describe('the record step', () => {
       symlinkSync(path.join(root, 'nowhere'), path.join(root, 'pr-gif', 'dangling'));
       return 0;
     };
-    expect(await main(['record'], { env, run, git: () => `${SHA}\n`, log: () => {} })).toBe(0);
+    expect(main(['record'], { env, run, git: () => `${SHA}\n`, log: () => {} })).toBe(0);
     expect(manifestOf(root).recorded).toEqual(['a']);
   });
 });

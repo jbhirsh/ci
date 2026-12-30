@@ -186,7 +186,7 @@ export function readReport(root: string): Record<string, unknown> {
     report = JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
     throw new Error(
-      `${REPORT} isn't valid JSON (${error instanceof Error ? error.message : error}): re-run the coverage run to write it again.`,
+      `${REPORT} isn't valid JSON (${error instanceof Error ? error.message : String(error)}): re-run the coverage run to write it again.`,
       { cause: error },
     );
   }

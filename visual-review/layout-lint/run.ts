@@ -101,7 +101,7 @@ export async function runStates(m: Manifest, only: string[] = [], grab?: typeof 
     if (failed(must(result).findings)) code = 1;
     const g = gateOf(m.out);
     if (notChecked && !s.mock) g.notChecked[s.name] = notChecked;
-    else delete g.notChecked[s.name];
+    else Reflect.deleteProperty(g.notChecked, s.name);
     writeGate(m.out, g);
   }
   // Stamped in `gate.json`, so the generator knows what is current.
@@ -128,7 +128,7 @@ export function watchStates(m: Manifest, grab?: typeof capture): void {
     for (const f of [localFile(s.url), localFile(s.mock)]) {
       if (!f) continue;
       let busy = false;
-      watch(f, async () => {
+      const rerun = async () => {
         if (busy) return;
         busy = true;
         try {
@@ -138,7 +138,8 @@ export function watchStates(m: Manifest, grab?: typeof capture): void {
         } finally {
           busy = false;
         }
-      });
+      };
+      watch(f, () => void rerun());
     }
   }
   console.log('watching the local pages of each state: Ctrl-C to stop');

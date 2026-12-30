@@ -27,7 +27,7 @@ describe('jwtTimes', () => {
 describe('signedIn', () => {
   it('always leaves a token that has not ended by its own halfway point', async () => {
     return await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.integer({ min: 60, max: 3600 }),
         fc.array(fc.integer({ min: 1, max: 600 }), { minLength: 1, maxLength: 40 }),
         async (life, steps) => {

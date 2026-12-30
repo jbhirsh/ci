@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { capture } from './capture.ts';
 import { readManifest, watchStates } from './run.ts';
 
-const watchers = vi.hoisted(() => [] as { file: string; fire: () => Promise<void> }[]);
+const watchers = vi.hoisted(() => [] as { file: string; fire: () => void }[]);
 vi.mock('node:fs', async (orig) => ({
   ...(await orig<typeof import('node:fs')>()),
-  watch: (file: string, cb: () => Promise<void>) => {
+  watch: (file: string, cb: () => void) => {
     watchers.push({ file, fire: cb });
   },
 }));
@@ -61,19 +61,21 @@ describe('watchStates', () => {
     }) as unknown as typeof capture;
     watchStates(m, grab);
     expect(watchers).toHaveLength(1);
-    const first = watchers[0].fire();
+    watchers[0].fire();
     // a change while it runs does not start another
-    await watchers[0].fire();
+    await vi.waitFor(() => expect(urls).toHaveLength(1));
+    watchers[0].fire();
     expect(urls).toHaveLength(1);
     release();
-    await first;
+    // the run ends in an error, as this screen has no items
+    await vi.waitFor(() => expect(err).toHaveBeenCalled());
     expect(urls.map((u) => path.basename(u))).toEqual(['a.html']);
     // only the state whose file changed ran, and it is free again afterwards
     broken = true;
-    await watchers[0].fire();
+    watchers[0].fire();
+    await vi.waitFor(() => expect(err).toHaveBeenCalledWith('a: page went away'));
     expect(urls).toHaveLength(2);
-    expect(err).toHaveBeenCalledWith('a: page went away');
-    await watchers[0].fire();
-    expect(urls).toHaveLength(3);
+    watchers[0].fire();
+    await vi.waitFor(() => expect(urls).toHaveLength(3));
   });
 });

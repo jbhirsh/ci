@@ -325,7 +325,7 @@ export async function main(env: Record<string, string | undefined> = process.env
       setOutput('artifact', name);
     }
   } catch (error) {
-    console.log(`::warning::job-summary: ${error instanceof Error ? error.message : error}`);
+    console.log(`::warning::job-summary: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

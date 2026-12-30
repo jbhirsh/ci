@@ -27,7 +27,7 @@ const BREAK = '\n';
 /** Whether a string reads as a sentence: a capital, then words, not class names or path data. */
 export function readsAsSentence(text: string): boolean {
   const t = text.trim();
-  if (!/^[\p{Lu}\p{N}“"]/u.test(t) || !/\p{Ll}{2,}[,;:]? \p{Ll}{2,}/u.test(t) || /[{}<>=]/.test(t)) return false;
+  if (!/^[\p{Lu}\p{N}“"]/u.test(t) || !/\p{Ll}{2}[,;:]? \p{Ll}{2}/u.test(t) || /[{}<>=]/.test(t)) return false;
   const tokens = t.split(' ');
   const classes = tokens.filter((w) => /^[a-z][a-z0-9-]*[-:][\w[(/-]|\[/.test(w)).length;
   return tokens.length > 3 && classes * 3 < tokens.length;

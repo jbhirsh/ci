@@ -55,7 +55,11 @@ export type Local = Commit & { parents: number; bot: boolean };
  * @param url
  */
 export function repoOf(url: string): string | null {
-  const m = /([^/:]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url.trim());
+  const bare = url
+    .trim()
+    .replace(/\/$/, '')
+    .replace(/(?<=[^/])\.git$/, '');
+  const m = /(?<![^/:])([^/:]+)\/([^/]+)$/.exec(bare);
   return m ? `${m[1]}/${m[2]}` : null;
 }
 

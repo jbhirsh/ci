@@ -315,7 +315,7 @@ describe('recheck', () => {
     });
     expect(() => recheck('lychee', d, () => {})).toThrow('lychee failed (exit 1)');
     const action = readFileSync(new URL('./action.yml', import.meta.url), 'utf8');
-    const args = /args: >-\n([\s\S]*?)\n\s*'\.\/\*\*\/\*\.md'/.exec(action)?.[1] ?? '';
+    const args = /args: >-\n([\s\S]*?)\n[ \t]*'\.\/\*\*\/\*\.md'/.exec(action)?.[1] ?? '';
     const words = args.replace('--root-dir "${{ github.workspace }}"', '').split(/\s+/);
     expect(words.filter(Boolean)).toEqual(LYCHEE_ARGS);
   });

@@ -171,12 +171,13 @@ export function listing(ctx: Context, flag: '--name-status' | '--stat'): Result 
 
 export function show(ctx: Context, { ref, path }: { ref?: unknown; path?: unknown }): Result {
   const refs = ['HEAD', `origin/${ctx.base}`];
-  if (!refs.includes(ref as string)) return refuse(`ref must be ${refs.join(' or ')}`);
+  const at = ref as string;
+  if (!refs.includes(at)) return refuse(`ref must be ${refs.join(' or ')}`);
   if (!isPath(path)) return refuse('path must be a repository path');
   try {
-    return { text: git(ctx.repoDir, ['show', `${ref}:${path}`]) };
+    return { text: git(ctx.repoDir, ['show', `${at}:${path}`]) };
   } catch {
-    return refuse(`${ref} holds no ${path}`);
+    return refuse(`${at} holds no ${path}`);
   }
 }
 

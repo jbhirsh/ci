@@ -479,7 +479,7 @@ function tokenEnv(token: string): Record<string, string> {
 
 /** What a failed command printed to stderr, or '' when it printed nothing. */
 function stderrOf(error: unknown) {
-  return String((error as { stderr?: unknown } | null)?.stderr ?? '');
+  return String((error as { stderr?: string | Buffer } | null)?.stderr ?? '');
 }
 
 /**
@@ -1057,7 +1057,7 @@ export function ghGraphql(query: string, variables: Record<string, unknown>): un
     stdio: ['pipe', 'pipe', 'pipe'],
     timeout: 30_000,
   });
-  const parsed: { data?: unknown; errors?: { message: string }[] } = JSON.parse(out);
+  const parsed = JSON.parse(out) as { data?: unknown; errors?: { message: string }[] };
   if (parsed.errors?.length) throw new Error(parsed.errors.map((e) => e.message).join('; '));
   return parsed.data;
 }

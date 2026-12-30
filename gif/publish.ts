@@ -22,8 +22,15 @@ export function repoFromRemote(url: string) {
   const trimmed = url.trim();
   const github = /github\.com[^/:]*[/:](?:\d+\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(trimmed);
   if (github) return github[1];
-  const proxy = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/.*?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(trimmed);
-  if (proxy) return proxy[1];
+  const proxy = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/(.*)$/.exec(trimmed);
+  // The last two segments, without the trailing slash or `.git`.
+  const tail =
+    proxy &&
+    must(proxy[1])
+      .replace(/\/$/, '')
+      .replace(/(?<=[^/])\.git$/, '');
+  const named = /(?<![\w.-])[\w.-]+\/[\w.-]+$/.exec(tail ?? '');
+  if (named) return named[0];
   throw new Error(`origin isn't a GitHub repository (${url}); pass --repo owner/name`);
 }
 

@@ -45,7 +45,7 @@ describe('main, attaching', () => {
       RUN_URL: runUrl,
       SCENARIOS: 'sheet,new,broken',
     };
-    expect(await main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(1);
+    expect(main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(1);
     const body = gh.body();
     expect(body).toContain(
       "<!-- pr-gif:sheet -->\nRecorded automatically at `aaaaaaa`. No before: main couldn't play this scenario.\n\n| Scenario |",
@@ -65,7 +65,7 @@ describe('main, attaching', () => {
   it('only drops when nothing was recorded', async () => {
     const gh = attachingGh();
     gh.setBody(auto);
-    expect(await main(['attach'], { env: dropping, cwd: folder({}), log: () => {} })).toBe(0);
+    expect(main(['attach'], { env: dropping, cwd: folder({}), log: () => {} })).toBe(0);
     expect(gh.body()).toBe('Intro');
   });
 
@@ -74,7 +74,7 @@ describe('main, attaching', () => {
     const logs: string[] = [];
     gh.setBody(auto);
     gh.setHead('b'.repeat(40));
-    expect(await main(['attach'], { env: dropping, cwd: folder({}), log: (l) => logs.push(l) })).toBe(0);
+    expect(main(['attach'], { env: dropping, cwd: folder({}), log: (l) => logs.push(l) })).toBe(0);
     expect(gh.body()).toBe(auto);
     expect(logs.at(-1)).toMatch(/head moved on to bbbbbbb from aaaaaaa/);
   });
@@ -93,7 +93,7 @@ describe('main, attaching', () => {
       RUN_URL: 'u',
       SCENARIOS: 'sheet',
     };
-    expect(await main(['attach'], { env, cwd: folder({}), log: () => {} })).toBe(1);
+    expect(main(['attach'], { env, cwd: folder({}), log: () => {} })).toBe(1);
     expect(gh.body()).toContain('<!-- pr-gif:sheet -->\n**Not updated for `aaaaaaa`');
     expect(gh.body()).toContain('<!-- pr-gif:other -->\nRecorded automatically');
   });
@@ -111,7 +111,7 @@ describe('main, attaching', () => {
       }),
     });
     const env = { PR: '12', GH_TOKEN: 'token', GITHUB_REPOSITORY: 'o/r' };
-    expect(await main(['attach'], { env, cwd, log: () => {} })).toBe(0);
+    expect(main(['attach'], { env, cwd, log: () => {} })).toBe(0);
     expect(gh.body()).toContain('<!-- pr-gif:sheet -->\nRecorded at `aaaaaaa`.\n\n| Scenario |');
   });
 });

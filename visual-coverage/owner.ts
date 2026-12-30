@@ -407,7 +407,6 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
       const below = clicksIn(next.steps) < DEPTH ? await explore(page, walked, next, () => true, false) : [];
       const tail = hasLastTap(next, now) ? next : undefined;
       finds.push({ offered: offeredOf(next), identity, finds: below, tail });
-      moved = true;
     }
     return finds;
   };

@@ -35,7 +35,7 @@ export type Context = {
 /**
  * Attaches the pictures; returns the target's URL.
  */
-export async function main(context: Context = {}) {
+export function main(context: Context = {}) {
   const { env = process.env, cwd = process.cwd(), gh = ghIn(cwd), log = console.log } = context;
   const inputs = parseInputs(env);
   const { repo, target, hostPr, block, files } = inputs;
@@ -117,9 +117,11 @@ export async function main(context: Context = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : error);
-    if (error instanceof Error && error.cause instanceof Error) console.error(error.cause.message);
-    process.exitCode = 1;
-  });
+  Promise.resolve()
+    .then(() => main())
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : error);
+      if (error instanceof Error && error.cause instanceof Error) console.error(error.cause.message);
+      process.exitCode = 1;
+    });
 }
