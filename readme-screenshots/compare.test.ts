@@ -65,7 +65,7 @@ describe('compare', () => {
 });
 
 describe('main', () => {
-  it("compares with the app's screenshots folder and lists the replacements", async () => {
+  it("compares with the app's screenshots folder and lists the replacements", () => {
     const root = temp();
     mkdirSync(path.join(root, '.github'));
     writeFileSync(path.join(root, '.github', 'ci.json'), '{"readme-screenshots":{"dir":"img"}}');
@@ -77,7 +77,7 @@ describe('main', () => {
     expect(main([fresh, out], root)).toEqual(['a.png']);
   });
 
-  it('sets the changed output to the names it replaced, space apart', async () => {
+  it('sets the changed output to the names it replaced, space apart', () => {
     const root = temp();
     mkdirSync(path.join(root, '.github'));
     writeFileSync(path.join(root, '.github', 'ci.json'), '{"readme-screenshots":{"dir":"img"}}');
@@ -90,7 +90,7 @@ describe('main', () => {
     expect(readFileSync(file, 'utf8')).toMatch(/changed<<(\S+)\na.png b.png\n\1\n/);
   });
 
-  it('needs both folders', async () => {
+  it('needs both folders', () => {
     expect(() => main(['x'], temp())).toThrow('usage');
   });
 });

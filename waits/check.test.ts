@@ -168,7 +168,7 @@ describe('changedFindings', () => {
 describe('prFiles', () => {
   it('reads every page', () => {
     const file = { filename: 'a', status: 'added' };
-    const api = vi.fn((route: string) => (route.endsWith('page=1') ? Array(100).fill(file) : [file]));
+    const api = vi.fn((route: string) => (route.endsWith('page=1') ? Array<typeof file>(100).fill(file) : [file]));
     expect(prFiles('o/r', '7', api)).toHaveLength(101);
     expect(api).toHaveBeenLastCalledWith('repos/o/r/pulls/7/files?per_page=100&page=2');
   });

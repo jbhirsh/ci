@@ -398,15 +398,17 @@ describe('the cap on stops', () => {
     let tabs = 0;
     const page = {
       // no modal, fifty controls, a new stop at every Tab, and none left unreached
-      evaluate: async (script: string) => {
-        if (script.endsWith('!== null')) return false;
-        if (script.includes('return window.__keysExpected.length')) return 50;
-        if (script.includes('window.__keysPrev = e')) return { stop: 'new', off: null, on: null };
-        return script.includes('filter((e) => !window.__keysSeen.has(e))') ? [] : undefined;
+      evaluate: (script: string) => {
+        if (script.endsWith('!== null')) return Promise.resolve(false);
+        if (script.includes('return window.__keysExpected.length')) return Promise.resolve(50);
+        if (script.includes('window.__keysPrev = e')) return Promise.resolve({ stop: 'new', off: null, on: null });
+        return Promise.resolve(script.includes('filter((e) => !window.__keysSeen.has(e))') ? [] : undefined);
       },
       keyboard: {
-        press: async () => {
+        press: () => {
           tabs++;
+
+          return Promise.resolve();
         },
       },
     };

@@ -233,23 +233,25 @@ describe('the command line', () => {
   });
 
   it("leaves a step's code as the exit code", async () => {
-    await runEntry(['x'], async () => 3);
+    await runEntry(['x'], () => Promise.resolve(3));
     expect(process.exitCode).toBe(3);
   });
 
   it('prints a failure, and its cause, and exits 1', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await runEntry([], async () => {
-      throw new Error('no button', { cause: new Error('timed out') });
+    await runEntry([], () => {
+      return Promise.reject(new Error('no button', { cause: new Error('timed out') }));
     });
     expect(process.exitCode).toBe(1);
     expect(error.mock.calls).toEqual([['no button'], ['timed out']]);
     error.mockClear();
-    await runEntry([], async () => {
-      throw new Error('alone');
+    await runEntry([], () => {
+      return Promise.reject(new Error('alone'));
     });
-    await runEntry([], async () => {
-      throw 'stopped';
+    await runEntry([], () => {
+      return Promise.resolve().then(() => {
+        throw 'stopped' as unknown;
+      });
     });
     expect(error.mock.calls).toEqual([['alone'], ['stopped']]);
   });
@@ -276,7 +278,7 @@ describe('the command line', () => {
 describe('main', () => {
   afterEach(() => {
     for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
       else process.env[name] = value;
     }
   });
@@ -298,7 +300,7 @@ describe('main', () => {
       throw new Error('git was asked');
     };
 
-    it('says it ran by hand', async () => {
+    it('says it ran by hand', () => {
       app({});
       const logs: string[] = [];
       main(['changed'], {
@@ -308,7 +310,7 @@ describe('main', () => {
       expect(logs).toEqual(['pr-gif: run by hand for #9']);
     });
 
-    it('asks no git of an app whose CI records its scenarios, or with no scenarios folder', async () => {
+    it('asks no git of an app whose CI records its scenarios, or with no scenarios folder', () => {
       const out = path.join(folder({}), 'output');
       const logs: string[] = [];
       app({ source: 'ci-videos', scenarios: 'e2e/gifs' });
@@ -321,7 +323,7 @@ describe('main', () => {
       ]);
     });
 
-    it('says what a web PR changes, or that it changes none', async () => {
+    it('says what a web PR changes, or that it changes none', () => {
       app({ scenarios: 'scripts/gif-scenarios' });
       const out = path.join(folder({}), 'output');
       const diff = (text: string) => (args: string[]) => (args[0] === 'merge-base' ? `${base}\n` : text);
@@ -345,7 +347,7 @@ describe('main', () => {
   });
 
   describe('check', () => {
-    it('stops with every output false, and says why', async () => {
+    it('stops with every output false, and says why', () => {
       app({});
       const w = world({ ...event, conclusion: 'cancelled' });
       expect(w.check()).toBe(0);
@@ -353,19 +355,19 @@ describe('main', () => {
       expect(w.logs).toEqual(['pr-gif: nothing to do: the run ended cancelled']);
     });
 
-    it('needs a workflow_run event', async () => {
+    it('needs a workflow_run event', () => {
       app({});
       expect(() => world(null).check()).toThrow('pr-gif: check runs on a workflow_run event');
     });
 
-    it('says which head it found no PR for', async () => {
+    it('says which head it found no PR for', () => {
       app({});
       const w = world({ ...event, pull_requests: undefined });
       w.check();
       expect(w.logs).toEqual([`pr-gif: nothing to do: no open PR has aaaaaaa as its head`]);
     });
 
-    it("finds a fork's PR by its head's SHA among the branch's open ones", async () => {
+    it("finds a fork's PR by its head's SHA among the branch's open ones", () => {
       app({ scenarios: 'scripts/gif-scenarios' });
       const other = {
         ...pull,
@@ -387,7 +389,7 @@ describe('main', () => {
       }
     });
 
-    it("links a fork's status to the recording's run, and a sift fork's to this one", async () => {
+    it("links a fork's status to the recording's run, and a sift fork's to this one", () => {
       app({ scenarios: 'scripts/gif-scenarios' });
       const forkRun = {
         ...event,
@@ -416,7 +418,7 @@ describe('main', () => {
       ]);
     });
 
-    it("asks no jobs of a sift run, and links this run's page on the server it runs on", async () => {
+    it("asks no jobs of a sift run, and links this run's page on the server it runs on", () => {
       app({ source: 'ci-videos', scenarios: 'e2e/gifs' });
       const answers = {
         'repos/o/r/pulls/12/files': '{"filename":"e2e/gifs/swipe.yaml","status":"added"}',
@@ -454,7 +456,7 @@ describe('main', () => {
       expect(github.outputs()['run-url']).toBe('https://github.com/o/r/actions/runs/77');
     });
 
-    it('refuses an output with a line break', async () => {
+    it('refuses an output with a line break', () => {
       app({});
       const w = world(
         { ...event, html_url: 'https://github.com/o/r/actions/runs/5\nx=1' },
@@ -467,7 +469,7 @@ describe('main', () => {
   describe('record', () => {
     const env = { PR: '7', SCENARIOS: 'a.ts' };
 
-    it('names a scenario by the folder its recording made, not a stray file or a broken link', async () => {
+    it('names a scenario by the folder its recording made, not a stray file or a broken link', () => {
       const root = app({});
       const run = () => {
         mkdirSync(path.join(root, 'pr-gif'), { recursive: true });
@@ -481,7 +483,7 @@ describe('main', () => {
       });
     });
 
-    it('leaves a folder name a description could not hold out of the manifest, but still fails', async () => {
+    it('leaves a folder name a description could not hold out of the manifest, but still fails', () => {
       const root = app({});
       const made = (code: number) => () => {
         mkdirSync(path.join(root, 'pr-gif', 'bad name'), { recursive: true });
@@ -495,7 +497,7 @@ describe('main', () => {
       expect(main(['record'], { env, run: made(1), git, log: () => {} })).toBe(1);
     });
 
-    it('says which scenarios or PR failed, as each app runs them', async () => {
+    it('says which scenarios or PR failed, as each app runs them', () => {
       const git = () => `${HEAD}\n`;
       const logs: string[] = [];
       const log = (l: string) => logs.push(l);
@@ -522,7 +524,7 @@ describe('main', () => {
   });
 
   describe('attach', () => {
-    it('says the commit that was recorded in full short, in the message it refuses with', async () => {
+    it('says the commit that was recorded in full short, in the message it refuses with', () => {
       const cwd = folder({
         'pr-gif/s/s-after.gif': GIF,
         'pr-gif/pr-gif.json': manifestFile({ head: 'c'.repeat(40), recorded: ['s'] }),

@@ -150,7 +150,7 @@ describe('the actions', () => {
     ]) {
       const list = steps as Step[];
       expect(list[1].id).toBe('check');
-      expect(list[1].run).toBe(`node "${script}" check`);
+      expect(list[1].run).toBe(`node "${script as string}" check`);
       for (const step of list.slice(2)) expect(step.if).toBe("steps.check.outputs.go == 'true'");
     }
     expect(prepareSteps[1].env.TOKEN_SET).toBe('${{ inputs.token-set }}');

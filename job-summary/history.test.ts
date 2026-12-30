@@ -42,7 +42,7 @@ const fakeGh =
   };
 
 describe('artifactName', () => {
-  it("is the job's name made safe for an artifact", async () => {
+  it("is the job's name made safe for an artifact", () => {
     expect(artifactName('E2E Tests (Maestro)')).toBe('job-summary-e2e-tests-maestro');
     expect(artifactName('Against sift')).toBe('job-summary-against-sift');
     expect(artifactName('!!!')).toBe('job-summary-job');
@@ -81,7 +81,7 @@ describe('current', () => {
     });
     expect(
       await current(env, () => {
-        throw 'odd';
+        throw 'odd' as unknown;
       }),
     ).toEqual({ problem: "the run's jobs couldn't be read (odd); the job needs actions: read." });
     const noRun = fakeGh({
@@ -163,7 +163,7 @@ describe('pastJob', () => {
 });
 
 describe('parseRecord', () => {
-  it("reads a record's tests, leaving out any it can't trust", async () => {
+  it("reads a record's tests, leaving out any it can't trust", () => {
     expect(
       parseRecord(
         JSON.stringify({
@@ -186,13 +186,13 @@ describe('parseRecord', () => {
     });
   });
 
-  it("reads the job's time, with or without tests", async () => {
+  it("reads the job's time, with or without tests", () => {
     expect(parseRecord('{"seconds": 90, "tests": null}')).toEqual({ tests: null, seconds: 90 });
     expect(parseRecord('{"seconds": 90, "tests": []}')).toEqual({ tests: [], seconds: 90 });
     expect(parseRecord('{"seconds": -1, "tests": []}')).toEqual({ tests: [], seconds: null });
   });
 
-  it("is null for what isn't a record", async () => {
+  it("is null for what isn't a record", () => {
     expect(parseRecord('not json')).toBeNull();
     expect(parseRecord('null')).toBeNull();
     expect(parseRecord('{"tests": "no"}')).toBeNull();
@@ -327,7 +327,7 @@ describe("measurements' history", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("keeps a version 3 record's measurements, and reads a version 2 record as before", async () => {
+  it("keeps a version 3 record's measurements, and reads a version 2 record as before", () => {
     const values = [{ name: 'games', phase: 'total', start: 'warm', ms: 34.1 }];
     expect(
       parseRecord(

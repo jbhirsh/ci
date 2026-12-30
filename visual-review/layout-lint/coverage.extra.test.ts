@@ -168,11 +168,11 @@ describe('the written result', () => {
 /** A fetch answering by address: text, or a status for a missing file. */
 function serve(files: Record<string, string>) {
   const asked: string[] = [];
-  vi.stubGlobal('fetch', async (u: URL | string) => {
+  vi.stubGlobal('fetch', (u: URL | string) => {
     const href = String(u);
     asked.push(href);
-    if (!(href in files)) return { ok: false, text: async () => 'NOT FOUND TEXT' };
-    return { ok: true, text: async () => files[href] };
+    if (!(href in files)) return Promise.resolve({ ok: false, text: () => Promise.resolve('NOT FOUND TEXT') });
+    return Promise.resolve({ ok: true, text: () => Promise.resolve(files[href]) });
   });
   return asked;
 }
@@ -234,15 +234,16 @@ describe('mainSource', () => {
 describe('checkCoverage, reading and comparing', () => {
   const browser =
     (opened: string[], pages: Record<string, Entry[]> = {}) =>
-    async () => {
+    () => {
       let url = '';
-      return {
-        newPage: async () => ({
-          goto: async (u: string) => (opened.push(u), (url = u)),
-          evaluate: async () => pages[url] ?? [],
-        }),
-        close: async () => undefined,
-      } as never;
+      return Promise.resolve({
+        newPage: () =>
+          Promise.resolve({
+            goto: (u: string) => Promise.resolve((opened.push(u), (url = u))),
+            evaluate: () => Promise.resolve(pages[url] ?? []),
+          }),
+        close: () => Promise.resolve(undefined),
+      } as never);
     };
   const manifest = (states: object[]) => ({ out: tmp(), states }) as unknown as Parameters<typeof checkCoverage>[0];
 
@@ -312,8 +313,8 @@ describe('checkCoverage, reading and comparing', () => {
   });
 
   it('falls back to the pages when the code cannot be read', async () => {
-    vi.stubGlobal('fetch', async () => {
-      throw new Error('offline');
+    vi.stubGlobal('fetch', () => {
+      return Promise.reject(new Error('offline'));
     });
     const r = await checkCoverage(
       manifest([{ name: 'a', url: 'http://b/', main: 'http://m/', notChecked: 'why' }]),
@@ -326,19 +327,20 @@ describe('checkCoverage, reading and comparing', () => {
 
 describe('runCoverage', () => {
   it('writes the result, prints it, and returns 1 only when something is not shown', async () => {
-    vi.stubGlobal('fetch', async () => {
-      throw new Error('offline');
+    vi.stubGlobal('fetch', () => {
+      return Promise.reject(new Error('offline'));
     });
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const open = (pages: Record<string, Entry[]>) => async () => {
+    const open = (pages: Record<string, Entry[]>) => () => {
       let url = '';
-      return {
-        newPage: async () => ({
-          goto: async (u: string) => (url = u),
-          evaluate: async () => pages[url] ?? [],
-        }),
-        close: async () => undefined,
-      } as never;
+      return Promise.resolve({
+        newPage: () =>
+          Promise.resolve({
+            goto: (u: string) => Promise.resolve((url = u)),
+            evaluate: () => Promise.resolve(pages[url] ?? []),
+          }),
+        close: () => Promise.resolve(undefined),
+      } as never);
     };
     const m = {
       out: tmp(),
@@ -388,14 +390,14 @@ describe('checkCoverage: the page it opens', () => {
     serve({});
     const seen: unknown[] = [];
     let closed = 0;
-    const open = async () =>
-      ({
-        newPage: async (o: unknown) => {
+    const open = () =>
+      Promise.resolve({
+        newPage: (o: unknown) => {
           seen.push(o);
-          return { goto: async () => undefined, evaluate: async () => [] };
+          return Promise.resolve({ goto: () => Promise.resolve(undefined), evaluate: () => Promise.resolve([]) });
         },
-        close: async () => void closed++,
-      }) as never;
+        close: () => Promise.resolve(void closed++),
+      } as never);
     await checkCoverage(
       manifest([
         {
@@ -426,12 +428,12 @@ describe('checkCoverage: the page it opens', () => {
     taken.set(inventoryKey('http://m/', [], ...size), [e('button', 'Time')]);
     taken.set(inventoryKey('http://m/', [], ...size, { lenient: true }), []);
     const opened: string[] = [];
-    const open = async () => {
+    const open = () => {
       opened.push('opened');
-      return {
-        newPage: async () => ({ goto: async () => undefined, evaluate: async () => [] }),
-        close: async () => undefined,
-      } as never;
+      return Promise.resolve({
+        newPage: () => Promise.resolve({ goto: () => Promise.resolve(undefined), evaluate: () => Promise.resolve([]) }),
+        close: () => Promise.resolve(undefined),
+      } as never);
     };
     const r = await checkCoverage(
       manifest([{ name: 'a', url: 'http://b/', main: 'http://m/', notChecked: 'why' }]),
@@ -448,15 +450,16 @@ describe('checkCoverage: the page it opens', () => {
       'http://m/': '<script src="/m.js">',
       'http://m/m.js': 'x="Shared sentence here"',
     });
-    const open = async () => {
+    const open = () => {
       let url = '';
-      return {
-        newPage: async () => ({
-          goto: async (u: string) => (url = u),
-          evaluate: async () => (url === 'http://b/' ? [e('button', 'Shared sentence here')] : []),
-        }),
-        close: async () => undefined,
-      } as never;
+      return Promise.resolve({
+        newPage: () =>
+          Promise.resolve({
+            goto: (u: string) => Promise.resolve((url = u)),
+            evaluate: () => Promise.resolve(url === 'http://b/' ? [e('button', 'Shared sentence here')] : []),
+          }),
+        close: () => Promise.resolve(undefined),
+      } as never);
     };
     const r = await checkCoverage(
       manifest([{ name: 'a', url: 'http://b/', main: 'http://m/', notChecked: 'why' }]),

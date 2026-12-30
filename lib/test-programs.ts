@@ -26,7 +26,8 @@ export type Program = (
 type State = { programs: Map<string, Program>; repos: Map<string, Record<string, string>> };
 // On the global object, as `vi.resetModules()` gives a script run in a test a fresh copy of this file.
 const KEY = Symbol.for('jbhirsh-ci-test-programs');
-const state = ((globalThis as { [KEY]?: State })[KEY] ??= { programs: new Map(), repos: new Map() });
+const fresh = (): State => ({ programs: new Map(), repos: new Map() });
+const state = ((globalThis as { [KEY]?: State })[KEY] ??= fresh());
 
 /** Makes `name` a program that does this, until the file ends or it is given another. */
 export function program(name: string, run: Program) {
@@ -83,11 +84,15 @@ function spawnSync(name: string, args: readonly string[] = [], options: Options 
 
 /** Only `promisify(execFile)` works, the one way the tools use it. Node's own answers text by default. */
 const execFile = {
-  [promisify.custom]: async (name: string, args: readonly string[] = [], options: Options = {}) => {
+  [promisify.custom]: (name: string, args: readonly string[] = [], options: Options = {}) => {
     const { status, stdout, stderr, error } = run(name, args, { encoding: 'utf8', ...options });
-    if (error) throw Object.assign(new Error(error.message.replace('spawnSync', 'spawn')), { code: error.code });
-    if (status !== 0) throw Object.assign(failure(name, args, stderr), { code: status, stdout, stderr });
-    return { stdout, stderr };
+    if (error)
+      return Promise.reject(
+        Object.assign(new Error(error.message.replace('spawnSync', 'spawn')), { code: error.code }),
+      );
+    if (status !== 0)
+      return Promise.reject(Object.assign(failure(name, args, stderr), { code: status, stdout, stderr }));
+    return Promise.resolve({ stdout, stderr });
   },
 };
 

@@ -27,7 +27,7 @@ function gitRepo(files: Record<string, string>) {
 describe('main', () => {
   afterEach(() => {
     for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
       else process.env[name] = value;
     }
   });
@@ -42,7 +42,7 @@ describe('main', () => {
       HEAD_SHA: HEAD,
     });
 
-    it("asks git in the app's checkout", async () => {
+    it("asks git in the app's checkout", () => {
       const repo = gitRepo({
         '.github/ci.json': JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
         'README.md': 'x',
@@ -62,7 +62,7 @@ describe('main', () => {
       );
     });
 
-    it('says which command failed and how, from the end of what it printed', async () => {
+    it('says which command failed and how, from the end of what it printed', () => {
       const repo = gitRepo({ '.github/ci.json': JSON.stringify({ gif: { scenarios: 's' } }) });
       repo.commit('first');
       process.env.APP_ROOT = repo.root;
@@ -75,7 +75,7 @@ describe('main', () => {
   describe('record', () => {
     const env = { PR: '7', SCENARIOS: 'a.ts' };
 
-    it("takes the checkout's own commit when no head is given", async () => {
+    it("takes the checkout's own commit when no head is given", () => {
       const repo = gitRepo({ '.github/ci.json': '{}' });
       const commit = repo.commit('first');
       process.env.APP_ROOT = repo.root;

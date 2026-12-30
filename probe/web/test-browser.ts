@@ -113,10 +113,12 @@ export function testBrowser({
   let closed = false;
 
   const browser = {
-    close: async () => {
+    close: () => {
       closed = true;
+
+      return Promise.resolve();
     },
-    newContext: async (options: unknown) => {
+    newContext: (options: unknown) => {
       contexts.push(options);
       const load = loads;
       loads += 1;
@@ -148,18 +150,22 @@ export function testBrowser({
         let fate: 'sent' | 'aborted' | null = null;
         let headers = request.headers();
         const route: FakeRoute = {
-          continue: async (overrides) => {
+          continue: (overrides) => {
             if (contextClosed) {
               refused.push(sent.url);
-              throw new Error('Target closed');
+              return Promise.reject(new Error('Target closed'));
             }
             const failure = routeFails?.(sent.url);
-            if (failure !== undefined) throw new Error(failure);
+            if (failure !== undefined) return Promise.reject(new Error(failure));
             fate = 'sent';
             if (overrides?.headers) headers = overrides.headers;
+
+            return Promise.resolve();
           },
-          abort: async () => {
+          abort: () => {
             fate = 'aborted';
+
+            return Promise.resolve();
           },
         };
         if (!handler) throw new Error('no route handler');
@@ -181,8 +187,8 @@ export function testBrowser({
         const response: FakeResponse = {
           request: () => final,
           status: () => answered.status ?? 200,
-          allHeaders: async () => answered.headers ?? {},
-          finished: async () => answered.finished ?? null,
+          allHeaders: () => Promise.resolve(answered.headers ?? {}),
+          finished: () => Promise.resolve(answered.finished ?? null),
         };
         for (const listener of listeners) listener(response);
         waiters = waiters.filter((w) => {
@@ -200,57 +206,62 @@ export function testBrowser({
         }
       }
 
-      return {
+      return Promise.resolve({
         request: {
-          get: async (url: string, options: unknown) => {
+          get: (url: string, options: unknown) => {
             setups.push({ url, options });
-            if (typeof bypass === 'string') throw new Error(bypass);
+            if (typeof bypass === 'string') return Promise.reject(new Error(bypass));
             const { status, headers } = typeof bypass === 'number' ? { status: bypass, headers: {} } : bypass;
-            return {
+            return Promise.resolve({
               status: () => status,
               headers: () => headers,
               headersArray: () => Object.entries(headers).map(([name, value]) => ({ name, value })),
               dispose: async () => {},
-            };
+            });
           },
         },
-        route: async (_pattern: string, h: Handler) => {
+        route: (_pattern: string, h: Handler) => {
           handler = h;
+
+          return Promise.resolve();
         },
         on: (_event: string, listener: (response: FakeResponse) => void) => listeners.push(listener),
-        close: async () => {
+        close: () => {
           contextClosed = true;
+
+          return Promise.resolve();
         },
-        newPage: async () => ({
-          evaluate: async () => paint?.(load),
-          on: (_event: 'requestfailed', listener: (request: FakeRequest) => void) => failedListeners.push(listener),
-          waitForResponse: (predicate: (response: FakeResponse) => boolean, options: { timeout: number }) =>
-            new Promise((resolve, reject) => {
-              timeouts.push(options.timeout);
-              waiters.push({
-                predicate,
-                resolve,
-                reject: () => reject(new Error(`Timeout ${options.timeout}ms exceeded`)),
-              });
-            }),
-          goto: async (url: string, options: unknown) => {
-            gotos.push({ url, options });
-            if (gotoFails) throw new Error(gotoFails);
-            if (gotoFailsAfterSending) {
-              for (const sent of page(url, load)) send(sent).catch(() => {});
-              throw new Error(gotoFailsAfterSending);
-            }
-            await send({ url, type: 'document' });
-            const sending = page(url, load).map(send);
-            do await nextTurn();
-            while (reading > 0);
-            hung += waiters.length;
-            for (const w of waiters) w.reject(new Error('hang limit'));
-            waiters = [];
-            await Promise.all(sending);
-          },
-        }),
-      };
+        newPage: () =>
+          Promise.resolve({
+            evaluate: () => Promise.resolve(paint?.(load)),
+            on: (_event: 'requestfailed', listener: (request: FakeRequest) => void) => failedListeners.push(listener),
+            waitForResponse: (predicate: (response: FakeResponse) => boolean, options: { timeout: number }) =>
+              new Promise((resolve, reject) => {
+                timeouts.push(options.timeout);
+                waiters.push({
+                  predicate,
+                  resolve,
+                  reject: () => reject(new Error(`Timeout ${options.timeout}ms exceeded`)),
+                });
+              }),
+            goto: async (url: string, options: unknown) => {
+              gotos.push({ url, options });
+              if (gotoFails) throw new Error(gotoFails);
+              if (gotoFailsAfterSending) {
+                for (const sent of page(url, load)) send(sent).catch(() => {});
+                throw new Error(gotoFailsAfterSending);
+              }
+              await send({ url, type: 'document' });
+              const sending = page(url, load).map(send);
+              do await nextTurn();
+              while (reading > 0);
+              hung += waiters.length;
+              for (const w of waiters) w.reject(new Error('hang limit'));
+              waiters = [];
+              await Promise.all(sending);
+            },
+          }),
+      });
     },
   };
   return {

@@ -87,15 +87,16 @@ describe('manifest validation', () => {
 });
 
 describe('checkCoverage', () => {
-  const browser = (pages: Record<string, Entry[]>) => async () => {
+  const browser = (pages: Record<string, Entry[]>) => () => {
     let url = '';
-    return {
-      newPage: async () => ({
-        goto: async (u: string) => (url = u),
-        evaluate: async () => pages[url] ?? [],
-      }),
-      close: async () => undefined,
-    } as never;
+    return Promise.resolve({
+      newPage: () =>
+        Promise.resolve({
+          goto: (u: string) => Promise.resolve((url = u)),
+          evaluate: () => Promise.resolve(pages[url] ?? []),
+        }),
+      close: () => Promise.resolve(undefined),
+    } as never);
   };
   const m = (main?: string) => ({
     out: mkdtempSync(path.join(tmpdir(), 'cov-')),
@@ -108,17 +109,17 @@ describe('checkCoverage', () => {
   });
   it("reads a page the run's capture already read from that reading, without opening it", async () => {
     const opened: string[] = [];
-    const open = async () =>
-      ({
-        newPage: async () => {
+    const open = () =>
+      Promise.resolve({
+        newPage: () => {
           let url = '';
-          return {
-            goto: async (u: string) => (opened.push(u), (url = u)),
-            evaluate: async () => (url === 'http://m/' ? [] : [e('button', 'Other')]),
-          };
+          return Promise.resolve({
+            goto: (u: string) => Promise.resolve((opened.push(u), (url = u))),
+            evaluate: () => Promise.resolve(url === 'http://m/' ? [] : [e('button', 'Other')]),
+          });
         },
-        close: async () => undefined,
-      }) as never;
+        close: () => Promise.resolve(undefined),
+      } as never);
     taken.set(inventoryKey('http://b/', [], 402, 874), [e('button', 'Time')]);
     try {
       const r = await checkCoverage(m('http://m/'), {}, open);

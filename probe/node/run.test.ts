@@ -67,10 +67,11 @@ describe('importNotes', () => {
 describe('run, on the edges of what it reads and reports', () => {
   it('discards only the first run', async () => {
     let n = 0;
-    const timeOne: typeof timedRun = async () => ({
-      rows: [{ name: 'Games', phase: 'total', start: 'cold', ms: ++n * 100 }],
-    });
-    const profileOne: typeof profiledRun = async () => ({ problem: 'no more' });
+    const timeOne: typeof timedRun = () =>
+      Promise.resolve({
+        rows: [{ name: 'Games', phase: 'total', start: 'cold', ms: ++n * 100 }],
+      });
+    const profileOne: typeof profiledRun = () => Promise.resolve({ problem: 'no more' });
     const { results } = await probe(app(ANSWER), {}, { timeOne, profileOne });
     // Runs 2 to 10 are kept: the median of 200..1000 is 600, not 550 (all ten) or 100 (the first).
     expect(results.measurements.map((m) => m.ms)).toEqual([600]);

@@ -19,6 +19,7 @@
     "jscpd": "jscpd"
   },
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@stryker-mutator/core": "^10.2.0",

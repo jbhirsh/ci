@@ -5,7 +5,8 @@ import { parts } from '../lib/test-parts.ts';
 import { parse } from 'yaml';
 import { lintGifCallers } from './gif-callers.ts';
 
-const read = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const read = (file: string) =>
+  parse(readFileSync(new URL(file, import.meta.url), 'utf8')) as Parameters<typeof lintGifCallers>[1];
 /**
  * A caller, as the rules see it. `pr-gif` is the fixture calling the reusable workflow on
  * pull_request and by hand. Apps did so before ci#230, so its rules stay tested. The others
@@ -42,7 +43,7 @@ const set = (doc: Record<string, unknown>, path: string, value: unknown) => {
 const del = (doc: Record<string, unknown>, path: string) => {
   const parts = path.split('.');
   const key = parts.pop() as string;
-  delete at(doc, parts.join('.'))[key];
+  Reflect.deleteProperty(at(doc, parts.join('.')), key);
 };
 
 describe('the canonical callers', () => {

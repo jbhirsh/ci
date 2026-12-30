@@ -13,11 +13,11 @@ function jwt(iat: number, exp: number, tag = 'a') {
 function setup(tokens: string[]) {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'identity-')), 'oidc-token');
   const minted: string[] = [];
-  const mint = async () => {
+  const mint = () => {
     const next = tokens[minted.length];
-    if (next === undefined) throw new Error('GitHub is down');
+    if (next === undefined) return Promise.reject(new Error('GitHub is down'));
     minted.push(next);
-    return next;
+    return Promise.resolve(next);
   };
   return { file, mint, minted, read: () => readFileSync(file, 'utf8') };
 }
@@ -93,10 +93,10 @@ describe('signedIn', () => {
     let now = 200;
     const refresh = await signedIn(
       file,
-      async () => {
+      () => {
         const next = tokens[calls++];
-        if (next === undefined) throw new Error('down');
-        return next;
+        if (next === undefined) return Promise.reject(new Error('down'));
+        return Promise.resolve(next);
       },
       () => now,
       (line) => said.push(line),
@@ -116,7 +116,12 @@ describe('signedIn', () => {
     const said: string[] = [];
     const refresh = await signedIn(
       file,
-      () => (tokens.length ? Promise.resolve(tokens.shift() as string) : Promise.reject('nope')),
+      () =>
+        tokens.length
+          ? Promise.resolve(tokens.shift() as string)
+          : Promise.resolve().then(() => {
+              throw 'nope' as unknown;
+            }),
       () => 200,
       (line) => said.push(line),
     );

@@ -35,20 +35,21 @@ const fakePage = (
 ) => {
   const scripts: string[] = [];
   const page: VisualPage = {
-    evaluate: async <T>(script: string) => {
+    evaluate: <T>(script: string) => {
       scripts.push(script);
-      if (script === MARK_UNSTUCK) return undefined as T;
-      if (script === FROZEN) return { html: '<!doctype html><p>frozen</p>', foreign: o.foreign ?? [] } as T;
-      if (script.startsWith('((html, pictures)')) return '<!doctype html><p>with pictures</p>' as T;
-      if (script.includes('prefers-color-scheme: dark')) return (o.dark ?? true) as T;
-      throw new Error('unexpected script');
+      if (script === MARK_UNSTUCK) return Promise.resolve(undefined as T);
+      if (script === FROZEN)
+        return Promise.resolve({ html: '<!doctype html><p>frozen</p>', foreign: o.foreign ?? [] } as T);
+      if (script.startsWith('((html, pictures)')) return Promise.resolve('<!doctype html><p>with pictures</p>' as T);
+      if (script.includes('prefers-color-scheme: dark')) return Promise.resolve((o.dark ?? true) as T);
+      return Promise.reject(new Error('unexpected script'));
     },
     viewportSize: () => (o.size === undefined ? { width: 402, height: 874 } : o.size),
-    setViewportSize: async () => {
-      throw new Error('unexpected resize');
+    setViewportSize: () => {
+      return Promise.reject(new Error('unexpected resize'));
     },
-    screenshot: async () => {
-      throw new Error('unexpected picture');
+    screenshot: () => {
+      return Promise.reject(new Error('unexpected picture'));
     },
   };
   return { page, scripts };
@@ -66,7 +67,7 @@ describe('stateName', () => {
 describe('frozenPage', () => {
   it("keeps the frozen page as it is when every picture was the page's own", async () => {
     const { page, scripts } = fakePage();
-    expect(await frozenPage(page, async () => undefined)).toBe('<!doctype html><p>frozen</p>');
+    expect(await frozenPage(page, () => Promise.resolve(undefined))).toBe('<!doctype html><p>frozen</p>');
     expect(scripts).toEqual([FROZEN]);
   });
 
@@ -78,9 +79,9 @@ describe('frozenPage', () => {
       ],
     });
     const asked: string[] = [];
-    const got = await frozenPage(page, async (url) => {
+    const got = await frozenPage(page, (url) => {
       asked.push(url);
-      return url.endsWith('1.png') ? { body: Buffer.from('png'), type: 'image/png' } : undefined;
+      return Promise.resolve(url.endsWith('1.png') ? { body: Buffer.from('png'), type: 'image/png' } : undefined);
     });
     expect(got).toBe('<!doctype html><p>with pictures</p>');
     expect(asked).toEqual(['https://tiles.example/1.png', 'https://tiles.example/2.png']);
@@ -92,7 +93,7 @@ describe('frozenPage', () => {
 
   it('keeps the frozen page when no picture from another origin was received', async () => {
     const { page } = fakePage({ foreign: [{ n: 0, src: 'https://tiles.example/1.png' }] });
-    expect(await frozenPage(page, async () => undefined)).toBe('<!doctype html><p>frozen</p>');
+    expect(await frozenPage(page, () => Promise.resolve(undefined))).toBe('<!doctype html><p>frozen</p>');
   });
 });
 
@@ -104,7 +105,7 @@ describe('lintVisualState', () => {
   type Options = Args[3];
   const lint = (
     ...[page, title, dir, received, linting]: [Args[0], string, string, Options['received'], Options['linting']?]
-  ) => lintVisualState(page, title, dir, { received, linting, stressing: async () => STRESSED });
+  ) => lintVisualState(page, title, dir, { received, linting, stressing: () => Promise.resolve(STRESSED) });
 
   it("writes the frozen page and lints it at the test's own size and theme", async () => {
     const dir = out();
@@ -114,10 +115,10 @@ describe('lintVisualState', () => {
       page,
       'phone the home page',
       dir,
-      async () => undefined,
-      async (i) => {
+      () => Promise.resolve(undefined),
+      (i) => {
         inputs.push(i);
-        return { findings: [], checked: 12 } as never;
+        return Promise.resolve({ findings: [], checked: 12 } as never);
       },
     );
     expect(got).toBeNull();
@@ -144,10 +145,10 @@ describe('lintVisualState', () => {
       page,
       't',
       out(),
-      async () => undefined,
-      async (i) => {
+      () => Promise.resolve(undefined),
+      (i) => {
         inputs.push(i);
-        return { findings: [], checked: 1 } as never;
+        return Promise.resolve({ findings: [], checked: 1 } as never);
       },
     );
     expect(inputs[0]).toMatchObject({ width: 402, height: 874 });
@@ -161,10 +162,10 @@ describe('lintVisualState', () => {
         fakePage({ size: { width, height: 956 } }).page,
         't',
         out(),
-        async () => undefined,
-        async (i) => {
+        () => Promise.resolve(undefined),
+        (i) => {
           inputs.push(i);
-          return { findings: [], checked: 1 } as never;
+          return Promise.resolve({ findings: [], checked: 1 } as never);
         },
       );
     }
@@ -179,11 +180,11 @@ describe('lintVisualState', () => {
         fakePage({ size: { width: 1470, height: 956 } }).page,
         't',
         out(),
-        async () => undefined,
-        async (i) => {
+        () => Promise.resolve(undefined),
+        (i) => {
           inputs.push(i);
           const findings = rules.map((rule) => ({ rule, severity: 'fix', item: 'a', title: rule, measured: '' }));
-          return { findings, checked: 1 } as never;
+          return Promise.resolve({ findings, checked: 1 } as never);
         },
       );
     expect(await run(['components'])).toBeNull();
@@ -193,15 +194,15 @@ describe('lintVisualState', () => {
 
   it('gives the findings as printed when one is to fix, and nothing for marked exceptions alone', async () => {
     const { page } = fakePage();
-    const lintWith = (findings: Finding[]) => async () => ({ findings, checked: 3 }) as never;
-    const fix = await lint(page, 't', out(), async () => undefined, lintWith([finding()]));
+    const lintWith = (findings: Finding[]) => () => Promise.resolve({ findings, checked: 3 } as never);
+    const fix = await lint(page, 't', out(), () => Promise.resolve(undefined), lintWith([finding()]));
     expect(fix).toContain('✗ tap-area: "Save" is too small to tap easily');
     expect(
       await lint(
         page,
         't',
         out(),
-        async () => undefined,
+        () => Promise.resolve(undefined),
         lintWith([finding({ severity: 'deliberate', reason: 'a pager' })]),
       ),
     ).toBeNull();
@@ -210,9 +211,9 @@ describe('lintVisualState', () => {
   it("holds a built screen to everything but naming its components, which is the review page's", async () => {
     const { page } = fakePage();
     const named = finding({ rule: 'components', title: 'No component is named on this screen' });
-    const lintWith = (findings: Finding[]) => async () => ({ findings, checked: 3 }) as never;
-    expect(await lint(page, 't', out(), async () => undefined, lintWith([named]))).toBeNull();
-    const both = await lint(page, 't', out(), async () => undefined, lintWith([named, finding()]));
+    const lintWith = (findings: Finding[]) => () => Promise.resolve({ findings, checked: 3 } as never);
+    expect(await lint(page, 't', out(), () => Promise.resolve(undefined), lintWith([named]))).toBeNull();
+    const both = await lint(page, 't', out(), () => Promise.resolve(undefined), lintWith([named, finding()]));
     expect(both).toContain('tap-area');
     expect(both).not.toContain('components');
   });
@@ -224,8 +225,8 @@ describe('lintVisualState', () => {
       page,
       't',
       dir,
-      async () => undefined,
-      async () => ({ findings: [], checked: 0 }) as never,
+      () => Promise.resolve(undefined),
+      () => Promise.resolve({ findings: [], checked: 0 } as never),
     );
     expect(existsSync(path.join(dir, 't.html'))).toBe(true);
   });
@@ -236,8 +237,8 @@ describe('lintVisualState', () => {
       page,
       't',
       out(),
-      async () => undefined,
-      async () => ({ findings: [], checked: 0 }) as never,
+      () => Promise.resolve(undefined),
+      () => Promise.resolve({ findings: [], checked: 0 } as never),
     );
     expect(scripts.indexOf(MARK_UNSTUCK)).toBe(0);
     expect(scripts.indexOf(FROZEN)).toBe(1);
@@ -248,14 +249,14 @@ describe('lintVisualState', () => {
     const seen: { page: unknown; frozen: number }[] = [];
     const inputs: Record<string, unknown>[] = [];
     await lintVisualState(page, 't', out(), {
-      received: async () => undefined,
-      linting: async (i) => {
+      received: () => Promise.resolve(undefined),
+      linting: (i) => {
         inputs.push(i);
-        return { findings: [], checked: 0 } as never;
+        return Promise.resolve({ findings: [], checked: 0 } as never);
       },
-      stressing: async (p) => {
+      stressing: (p) => {
         seen.push({ page: p, frozen: scripts.filter((x) => x === FROZEN).length });
-        return STRESSED;
+        return Promise.resolve(STRESSED);
       },
     });
     expect(seen).toEqual([{ page, frozen: 1 }]);
@@ -269,12 +270,12 @@ describe('lintVisualState with a gate (passed.ts)', () => {
     const screens: object[] = [];
     let linted = false;
     const found = await lintVisualState(fakePage({ dark: true }).page, 't', mkdtempSync(path.join(tmpdir(), 'vr-')), {
-      received: async () => undefined,
-      linting: async () => {
+      received: () => Promise.resolve(undefined),
+      linting: () => {
         linted = true;
-        return { findings, checked: 1 } as never;
+        return Promise.resolve({ findings, checked: 1 } as never);
       },
-      stressing: async () => [],
+      stressing: () => Promise.resolve([]),
       gating: () => ({
         key: (screen) => String(screens.push(screen)),
         passed: () => passed,

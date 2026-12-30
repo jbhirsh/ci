@@ -17,15 +17,16 @@ const item = (over: Partial<Item> = {}): Item => ({
   ...over,
 });
 const grab = (build: Item[], mock: Item[]) =>
-  (async (url: string, _steps: unknown, options: { condition?: unknown } = {}) => ({
-    // the harder conditions measure a screen that breaks nothing: the slips here are the plain state's
-    screen: {
-      width: 402,
-      height: 300,
-      items: options.condition !== undefined ? [] : url.endsWith('/mock') ? mock : build,
-    },
-    png: Buffer.from(url),
-  })) as unknown as typeof capture;
+  ((url: string, _steps: unknown, options: { condition?: unknown } = {}) =>
+    Promise.resolve({
+      // the harder conditions measure a screen that breaks nothing: the slips here are the plain state's
+      screen: {
+        width: 402,
+        height: 300,
+        items: options.condition !== undefined ? [] : url.endsWith('/mock') ? mock : build,
+      },
+      png: Buffer.from(url),
+    })) as unknown as typeof capture;
 const dir = () => mkdtempSync(path.join(tmpdir(), 'gate-m-'));
 // a control that runs off the screen's right edge: one finding that fails
 const bad = () => item({ box: { x: 380, y: 0, w: 100, h: 50 } });

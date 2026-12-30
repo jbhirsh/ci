@@ -35,12 +35,12 @@ describe('main', () => {
   afterEach(() => {
     // An unset variable is deleted again: assigning undefined would set "undefined".
     for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
       else process.env[name] = value;
     }
   });
 
-  it("attaches the artifact's GIFs, fetching none of their links, and says so in the summary", async () => {
+  it("attaches the artifact's GIFs, fetching none of their links, and says so in the summary", () => {
     const gh = fakeGh('2.103.3');
     const cwd = folder({
       'pr-gif/sheet/sheet-after.gif': GIF,

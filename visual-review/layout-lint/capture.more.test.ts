@@ -6,7 +6,7 @@ import type { Browser, Page } from './capture.ts';
 import type { Box, Item, Screen } from './types.ts';
 
 // Only the page runs axe-core, and these tests' page is a stand-in: its text stands in too.
-vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => ({ default: { source: '/* axe */' } }) }));
+vi.mock('../../lib/app.ts', () => ({ importFromApp: () => Promise.resolve({ default: { source: '/* axe */' } }) }));
 // No test waits for a real thread to start.
 vi.mock('node:worker_threads', async () => ({ Worker: (await import('./test-ink-thread.ts')).InkThread }));
 
@@ -19,17 +19,21 @@ function pageOf(
   seen: string[] = [],
 ) {
   const page = {
-    goto: async () => undefined,
-    addStyleTag: async () => undefined,
-    mouse: { move: async () => undefined },
-    evaluate: async (f: string) => {
+    goto: () => Promise.resolve(undefined),
+    addStyleTag: () => Promise.resolve(undefined),
+    mouse: { move: () => Promise.resolve(undefined) },
+    evaluate: (f: string) => {
       seen.push(f);
-      if (f.includes('lint-axe')) return [];
-      return f === 'document.documentElement.scrollHeight' ? 900 : f === 'window.scrollY' ? 0 : screen;
+      if (f.includes('lint-axe')) return Promise.resolve([]);
+      return Promise.resolve(f === 'document.documentElement.scrollHeight' ? 900 : f === 'window.scrollY' ? 0 : screen);
     },
-    screenshot: async (o: { clip: { x: number; y: number; width: number; height: number } }) => shot(o.clip),
+    screenshot: (o: { clip: { x: number; y: number; width: number; height: number } }) => Promise.resolve(shot(o.clip)),
   } as unknown as Page;
-  return async () => ({ newPage: async () => page, close: async () => undefined }) as unknown as Browser;
+  return () =>
+    Promise.resolve({
+      newPage: () => Promise.resolve(page),
+      close: () => Promise.resolve(undefined),
+    } as unknown as Browser);
 }
 const white = (w: number, h: number) => quickPng({ width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) });
 

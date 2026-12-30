@@ -62,14 +62,14 @@ describe('install', () => {
           getTestSpecificationResult: (s: Spec) => (s.moduleId === timed ? { duration: 1 } : undefined),
         },
       };
-      async sort(files: Spec[]) {
-        return files;
+      sort(files: Spec[]) {
+        return Promise.resolve(files);
       }
     }
     const asked: string[] = [];
-    const installed = await install('/app', async (name, root) => {
+    const installed = await install('/app', (name, root) => {
       asked.push(`${name} ${root}`);
-      return { BaseSequencer };
+      return Promise.resolve({ BaseSequencer });
     });
     expect(installed).toBe(true);
     expect(asked).toEqual(['vitest/node /app']);
@@ -80,23 +80,23 @@ describe('install', () => {
   it('keeps the order of a Vitest whose cache has no times by specification', async () => {
     class BaseSequencer {
       ctx = { cache: {} };
-      async sort(files: Spec[]) {
-        return [...files].reverse();
+      sort(files: Spec[]) {
+        return Promise.resolve([...files].reverse());
       }
     }
-    expect(await install('/app', async () => ({ BaseSequencer }))).toBe(true);
+    expect(await install('/app', () => Promise.resolve({ BaseSequencer }))).toBe(true);
     const sorted = await new BaseSequencer().sort([spec('a'), spec('b')]);
     expect(sorted.map((s) => s.moduleId)).toEqual(['b', 'a']);
   });
 
   it('does nothing for an app with no Vitest, or one without the sequencer', async () => {
     expect(
-      await install('/app', async () => {
-        throw new Error('Cannot find module');
+      await install('/app', () => {
+        return Promise.reject(new Error('Cannot find module'));
       }),
     ).toBe(false);
-    expect(await install('/app', async () => ({}))).toBe(false);
-    expect(await install('/app', async () => ({ BaseSequencer: { prototype: {} } }))).toBe(false);
+    expect(await install('/app', () => Promise.resolve({}))).toBe(false);
+    expect(await install('/app', () => Promise.resolve({ BaseSequencer: { prototype: {} } }))).toBe(false);
   });
 });
 

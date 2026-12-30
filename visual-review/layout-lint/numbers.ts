@@ -143,16 +143,17 @@ export function fieldSize(screen: Screen): Finding[] {
 
 /** A drop-down's width comes from what is in it, or from the button that opens it. */
 export function dropWidth(screen: Screen): Finding[] {
-  return screen.items
-    .filter((i) => i.drop !== undefined && i.drop.width - i.drop.need > DROP_SPARE)
-    .map((i) =>
+  return screen.items.flatMap((i) => {
+    if (!i.drop || i.drop.width - i.drop.need <= DROP_SPARE) return [];
+    return [
       make(
         i,
         'drop-width',
         `${i.label} is a drop-down wider than what is in it needs`,
-        `${px(i.drop!.width)} wide, its contents and button need ${px(i.drop!.need)}`,
+        `${px(i.drop.width)} wide, its contents and button need ${px(i.drop.need)}`,
       ),
-    );
+    ];
+  });
 }
 
 /** A coloured pill to type in reads as a badge, so its words are in the middle. */

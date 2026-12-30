@@ -10,7 +10,7 @@ import { INVENTORY, inventoryKey, taken } from './inventory.ts';
 import type { Item, Screen } from './types.ts';
 
 // Only the page runs axe-core, and these tests' page is a stand-in: its text stands in too.
-vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => ({ default: { source: '/* axe */' } }) }));
+vi.mock('../../lib/app.ts', () => ({ importFromApp: () => Promise.resolve({ default: { source: '/* axe */' } }) }));
 // No test waits for a real thread to start.
 vi.mock('node:worker_threads', async () => ({ Worker: (await import('./test-ink-thread.ts')).InkThread }));
 
@@ -65,27 +65,28 @@ describe('capture', () => {
   let scrollY = 0;
   const fake = (screen: Screen, crop: unknown = null): (() => Promise<Browser>) => {
     const page: Page = {
-      goto: async (u) => void calls.push(`goto ${u}`),
-      click: async (s) => void calls.push(`click ${s}`),
-      fill: async (s, v) => void calls.push(`fill ${s} ${v}`),
-      keyboard: { press: async (k) => void calls.push(`press ${k}`) },
-      locator: (s) => ({ waitFor: async () => void calls.push(`wait ${s}`) }),
-      addStyleTag: async () => void calls.push('calm'),
-      mouse: { move: async () => void calls.push('park') },
-      evaluate: async <T>(f: unknown) => {
+      goto: (u) => Promise.resolve(void calls.push(`goto ${u}`)),
+      click: (s) => Promise.resolve(void calls.push(`click ${s}`)),
+      fill: (s, v) => Promise.resolve(void calls.push(`fill ${s} ${v}`)),
+      keyboard: { press: (k) => Promise.resolve(void calls.push(`press ${k}`)) },
+      locator: (s) => ({ waitFor: () => Promise.resolve(void calls.push(`wait ${s}`)) }),
+      addStyleTag: () => Promise.resolve(void calls.push('calm')),
+      mouse: { move: () => Promise.resolve(void calls.push('park')) },
+      evaluate: <T>(f: unknown) => {
         measured.push(String(f));
-        if (String(f).includes('lint-axe')) return [] as T;
-        if (f === 'document.documentElement.scrollHeight') return 900 as T;
-        if (f === 'window.scrollY') return scrollY as T;
+        if (String(f).includes('lint-axe')) return Promise.resolve([] as T);
+        if (f === 'document.documentElement.scrollHeight') return Promise.resolve(900 as T);
+        if (f === 'window.scrollY') return Promise.resolve(scrollY as T);
         if (String(f).includes('window.scrollTo(')) calls.push(String(f).replace(/^.*; /, ''));
-        return (String(f).includes('lint-crop') ? crop : screen) as T;
+        return Promise.resolve((String(f).includes('lint-crop') ? crop : screen) as T);
       },
-      screenshot: async (o) => {
+      screenshot: (o) => {
         calls.push(`shot ${o.clip.width}x${o.clip.height}`);
-        return png(o.clip.width, o.clip.height, [5, 6, 8, 4]);
+        return Promise.resolve(png(o.clip.width, o.clip.height, [5, 6, 8, 4]));
       },
     };
-    return async () => ({ newPage: async () => page, close: async () => void calls.push('close') });
+    return () =>
+      Promise.resolve({ newPage: () => Promise.resolve(page), close: () => Promise.resolve(void calls.push('close')) });
   };
 
   it.each([
@@ -218,19 +219,20 @@ describe('capture', () => {
     calls.length = 0;
     const open = fake({ width: 1, height: 1, items: [] });
     const browser = await open();
-    const failing = async () => ({
-      ...browser,
-      newPage: async () => ({
-        ...(await browser.newPage({
-          viewport: { width: 1, height: 1 },
-          deviceScaleFactor: 1,
-          colorScheme: 'dark',
-        })),
-        click: async () => {
-          throw new Error('no such button');
-        },
-      }),
-    });
+    const failing = () =>
+      Promise.resolve({
+        ...browser,
+        newPage: async () => ({
+          ...(await browser.newPage({
+            viewport: { width: 1, height: 1 },
+            deviceScaleFactor: 1,
+            colorScheme: 'dark',
+          })),
+          click: () => {
+            return Promise.reject(new Error('no such button'));
+          },
+        }),
+      });
     await expect(capture('u', [{ click: '#nope' }], { width: 40, height: 40, open: failing })).rejects.toThrow(
       'no such button',
     );
@@ -344,21 +346,26 @@ describe('band', () => {
       return { data };
     })();
     const clips: { x: number; y: number; width: number; height: number }[] = [];
-    const browser = (page: Partial<Page>) => async () =>
-      ({ newPage: async () => page, close: async () => undefined }) as unknown as Browser;
+    const browser = (page: Partial<Page>) => () =>
+      Promise.resolve({
+        newPage: () => Promise.resolve(page),
+        close: () => Promise.resolve(undefined),
+      } as unknown as Browser);
     const make = (): Partial<Page> => ({
-      goto: async () => undefined,
-      addStyleTag: async () => undefined,
-      mouse: { move: async () => undefined },
-      evaluate: (async (f: string) =>
-        f.includes('lint-axe')
-          ? []
-          : f === 'document.documentElement.scrollHeight'
-            ? 300
-            : f === 'window.scrollY'
-              ? 0
-              : screen) as Page['evaluate'],
-      screenshot: async (o) => {
+      goto: () => Promise.resolve(undefined),
+      addStyleTag: () => Promise.resolve(undefined),
+      mouse: { move: () => Promise.resolve(undefined) },
+      evaluate: ((f: string) =>
+        Promise.resolve(
+          f.includes('lint-axe')
+            ? []
+            : f === 'document.documentElement.scrollHeight'
+              ? 300
+              : f === 'window.scrollY'
+                ? 0
+                : screen,
+        )) as Page['evaluate'],
+      screenshot: (o) => {
         clips.push({ x: o.clip.x, y: o.clip.y, width: o.clip.width, height: o.clip.height });
         const W = o.clip.width * SCALE;
         const rows = new Uint8Array(W * o.clip.height * SCALE * 4);
@@ -370,7 +377,7 @@ describe('band', () => {
             ),
             r * W * 4,
           );
-        return quickPng({ width: W, height: o.clip.height * SCALE, data: rows });
+        return Promise.resolve(quickPng({ width: W, height: o.clip.height * SCALE, data: rows }));
       },
     });
     const full = await capture('http://x/', [], { width: 40, height: 300, open: browser(make()) });

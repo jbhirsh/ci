@@ -56,40 +56,44 @@ function fake(states: Record<string, State>, moves: Moves = {}) {
   };
   const identity = () => JSON.stringify([screen().open, screen().shape]);
   const page = {
-    evaluate: async (expr: string) => {
-      if (expr.startsWith('(window.__before = ')) return (before = identity());
-      if (expr.endsWith('!== window.__before')) return identity() !== before;
+    evaluate: (expr: string) => {
+      if (expr.startsWith('(window.__before = ')) return Promise.resolve((before = identity()));
+      if (expr.endsWith('!== window.__before')) return Promise.resolve(identity() !== before);
       if (expr.startsWith('location.pathname === ')) {
         const want = JSON.parse(/=== (".*?") \|\|/.exec(expr)![1]) as string;
         if (want !== path) {
           log.pushed.push(want);
           path = want;
         }
-        return undefined;
+        return Promise.resolve(undefined);
       }
-      return screen();
+      return Promise.resolve(screen());
     },
     locator: (sel: string) => ({
       nth: (n: number) => ({
-        click: async (options: { trial?: boolean }) => {
-          if (options.trial) return;
+        click: (options: { trial?: boolean }) => {
+          if (options.trial) return Promise.resolve();
           log.clicks.push([sel, n, options]);
           const nth = Number(/\d+/.exec(sel)![0]);
           // A nameless button is told from another by its place.
           const name = states[now].controls[nth].name || (nth ? `#${nth}` : '');
           log.pressed.push(`${now}:${name}`);
-          if (name === 'Stuck') throw new Error('not clickable\nmore');
-          if (name === 'Hangs') throw new Unsettled('hung');
+          if (name === 'Stuck') return Promise.reject(new Error('not clickable\nmore'));
+          if (name === 'Hangs') return Promise.reject(new Unsettled('hung'));
           now = moves[now]?.[name] ?? now;
+
+          return Promise.resolve();
         },
       }),
     }),
   } as unknown as Page;
   const owner = (more: Partial<Owner> = {}): Owner => ({
-    switch: async () => {
+    switch: () => {
       if (states[`${now}+`]) now = `${now}+`;
+
+      return Promise.resolve();
     },
-    settled: async () => void log.settled++,
+    settled: () => Promise.resolve(void log.settled++),
     ...more,
   });
   return {
@@ -247,7 +251,7 @@ describe('press', () => {
       return { nth: () => ({ click }) };
     }) as unknown as typeof f.page.locator;
     await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner());
-    f.page.waitForFunction = async () => undefined;
+    f.page.waitForFunction = () => Promise.resolve(undefined);
     await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner(), true);
     expect(trials).toEqual([3000, 30_000]);
   });
@@ -255,9 +259,11 @@ describe('press', () => {
   it('waits for a change a click is known to make, when it comes after the page settled', async () => {
     const f = app();
     const waits: unknown[] = [];
-    f.page.waitForFunction = async (expr, _arg, options) => {
+    f.page.waitForFunction = (expr, _arg, options) => {
       waits.push([expr.endsWith('!== window.__before'), options]);
       f.go('sheet');
+
+      return Promise.resolve();
     };
     expect(await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner(), true)).toBe(true);
     expect(waits).toEqual([[true, { timeout: 30_000 }]]);
@@ -266,8 +272,8 @@ describe('press', () => {
 
   it('says so when a known change never comes', async () => {
     const f = app();
-    f.page.waitForFunction = async () => {
-      throw new Error('page.waitForFunction: Timeout 30000ms exceeded.');
+    f.page.waitForFunction = () => {
+      return Promise.reject(new Error('page.waitForFunction: Timeout 30000ms exceeded.'));
     };
     expect(await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner(), true)).toBe(false);
     expect(f.log.settled).toBe(0);

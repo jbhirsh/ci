@@ -96,7 +96,7 @@ beforeEach(() => {
   vi.mocked(describe).mockResolvedValue({ body: 'live', todo: [] });
 });
 
-suite('pushCommits and changedFiles', async () => {
+suite('pushCommits and changedFiles', () => {
   it('does nothing for a detached HEAD, or a remote that is not GitHub', async () => {
     for (const over of [{ branch: 'HEAD' }, { remote: 'nowhere\n' }]) {
       const s = setup(over);
@@ -106,7 +106,7 @@ suite('pushCommits and changedFiles', async () => {
     }
   });
 
-  it('reads each message whole, and marks a bot', async () => {
+  it('reads each message whole, and marks a bot', () => {
     const { deps } = setup({
       commits: record(HEAD, GOOD) + record(OLD, 'x\n\ny', 'dependabot[bot]'),
     });
@@ -118,12 +118,14 @@ suite('pushCommits and changedFiles', async () => {
     expect(out[0].parents).toBe(1);
   });
 
-  it('splits changed files on NUL, so a name with spaces survives', async () => {
+  it('splits changed files on NUL, so a name with spaces survives', () => {
     expect(changedFiles(setup({ files: ['a b.ts', 'c.md'] }).deps.sh, 'origin/main')).toEqual(['a b.ts', 'c.md']);
   });
+
+  return Promise.resolve();
 });
 
-suite('formatting', async () => {
+suite('formatting', () => {
   it('passes, names the files it would rewrite, or says it was not run', async () => {
     expect(await formatting(setup().deps, [])).toEqual({ problems: [], notes: [] });
     expect((await formatting(setup().deps, ['a.ts'])).problems).toEqual([]);
@@ -140,9 +142,11 @@ suite('formatting', async () => {
     const broke = setup({ runs: { prettier: { status: 2, output: 'bad config' } } });
     expect((await formatting(broke.deps, ['a.ts'])).notes[0]).toContain('bad config');
   });
+
+  return Promise.resolve();
 });
 
-suite('semgrep', async () => {
+suite('semgrep', () => {
   it('scans only the changed files, and installs Semgrep when it is missing', async () => {
     const s = setup({ files: ['src/a.ts'] });
     let calls = 0;
@@ -176,9 +180,11 @@ suite('semgrep', async () => {
     });
     expect((await semgrep(noPip.deps, ['a.ts'])).notes[0]).toContain('pip install semgrep');
   });
+
+  return Promise.resolve();
 });
 
-suite('preflight', async () => {
+suite('preflight', () => {
   it('passes a clean push', async () => {
     const { deps, patched } = setup();
     expect(await preflight(deps)).toEqual({ problems: [], notes: [] });
@@ -244,9 +250,11 @@ suite('preflight', async () => {
     expect(await preflight(none.deps)).toEqual({ problems: [], notes: [] });
     expect(describe).not.toHaveBeenCalled();
   });
+
+  return Promise.resolve();
 });
 
-suite('appChecks', async () => {
+suite('appChecks', () => {
   const app = (scripts: Record<string, string>, fails: string[] = [], modules = true) => {
     const calls: string[] = [];
     const deps = {
@@ -315,9 +323,11 @@ suite('appChecks', async () => {
     expect(result.notes[0]).toContain('node_modules');
     expect(calls).toHaveLength(1);
   });
+
+  return Promise.resolve();
 });
 
-suite('appChecks in parallel', async () => {
+suite('appChecks in parallel', () => {
   it('starts every check before waiting for any of them', async () => {
     const started: string[] = [];
     let release: () => void = () => {};
@@ -340,6 +350,8 @@ suite('appChecks in parallel', async () => {
     release();
     expect(await done).toEqual({ problems: [], notes: [] });
   });
+
+  return Promise.resolve();
 });
 
 suite('preflight without GitHub', () => {
@@ -367,7 +379,7 @@ suite('the comments of the changed files', () => {
   const none = { problems: [], notes: [] };
 
   it('runs the check of this repo on them, in the app', async () => {
-    const run = vi.fn(async (): Promise<Ran> => ({ status: 0, output: '' }));
+    const run = vi.fn((): Promise<Ran> => Promise.resolve({ status: 0, output: '' }));
     const deps = { ...setup().deps, run };
     expect(await comments(deps, ['a.ts', 'b.sh'])).toEqual(none);
     const script = path.resolve(import.meta.dirname, '../prose/comments.ts');
@@ -375,13 +387,13 @@ suite('the comments of the changed files', () => {
   });
 
   it('runs nothing with no files, as that would read them all', async () => {
-    const run = vi.fn(async (): Promise<Ran> => ({ status: 0, output: '' }));
+    const run = vi.fn((): Promise<Ran> => Promise.resolve({ status: 0, output: '' }));
     expect(await comments({ ...setup().deps, run }, [])).toEqual(none);
     expect(run).not.toHaveBeenCalled();
   });
 
   const given = (output: string, status: number | null = 1) =>
-    comments({ ...setup().deps, run: async () => ({ status, output }) }, ['a.ts']);
+    comments({ ...setup().deps, run: () => Promise.resolve({ status, output }) }, ['a.ts']);
 
   it('blocks on findings, cut to 40 lines', async () => {
     const lines = Array.from({ length: 45 }, (_, i) => `a.ts:${i}: long`);

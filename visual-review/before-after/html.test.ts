@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pageHtml } from './html.ts';
 import type { Json } from '../../lib/test-json.ts';
+import { pageFunction } from '../../lib/test-page-function.ts';
 
 describe('pageHtml', () => {
   it('is one self-contained page whose names can reach it only as data', () => {
@@ -24,6 +25,6 @@ describe('pageHtml', () => {
 
   it('parses as a script', () => {
     const script = [...pageHtml({ title: 't', pages: [] }).matchAll(/<script>(.*?)<\/script>/gis)][0][1];
-    expect(() => new Function(script)).not.toThrow();
+    expect(() => pageFunction(script)).not.toThrow();
   });
 });

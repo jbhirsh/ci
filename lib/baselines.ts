@@ -133,7 +133,7 @@ function parseColumn(raw: unknown, before: Column[], fail: (why: string) => neve
   if (unknown.length > 0) fail(`has an unknown key: ${unknown.join(', ')}`);
   // A label heads a Markdown table's column.
   if (!validLabel(c.label)) fail('labels must be text, with no | < > ` or line break');
-  const label = c.label as string;
+  const label = c.label;
   if (before.some((o) => o.label === label)) fail(`repeats the label ${label}`);
   const files = typeof c.file === 'string' ? [c.file] : c.file;
   if (!Array.isArray(files) || files.length === 0 || !files.every(isStateFile)) {

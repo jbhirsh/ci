@@ -91,7 +91,7 @@ const io = {
 };
 
 describe('reportFiles', () => {
-  it('expands each pattern, sorted, each file once, blank lines ignored', async () => {
+  it('expands each pattern, sorted, each file once, blank lines ignored', () => {
     const tree: Record<string, string[]> = {
       'r/*.xml': ['r/suite.xml', 'r/19.retry.xml'],
       'r/suite.xml': ['r/suite.xml'],
@@ -103,13 +103,13 @@ describe('reportFiles', () => {
     expect(reportFiles('')).toEqual([]);
   });
 
-  it('globs the real file system by default', async () => {
+  it('globs the real file system by default', () => {
     expect(reportFiles('job-summary/summary.ts')).toEqual(['job-summary/summary.ts']);
   });
 });
 
 describe('readTests', () => {
-  it("reads one row per test, re-runs settled, and none from a report it can't read", async () => {
+  it("reads one row per test, re-runs settled, and none from a report it can't read", () => {
     expect(readTests('r/*.xml', io.read, () => ['r/a.xml', 'r/T.retry.xml', 'r/gone.xml'])).toEqual([
       {
         name: 'T',
@@ -134,13 +134,13 @@ describe('readTests', () => {
     ]);
   });
 
-  it('is null when no reports were asked for', async () => {
+  it('is null when no reports were asked for', () => {
     expect(readTests('  \n', io.read)).toBeNull();
   });
 });
 
 describe('record', () => {
-  it("keeps each test's name, time and result", async () => {
+  it("keeps each test's name, time and result", () => {
     expect(
       JSON.parse(
         record(
@@ -170,7 +170,7 @@ describe('record', () => {
 });
 
 describe('parseNotes', () => {
-  it('reads an object or a list of pairs, and says when it is not JSON', async () => {
+  it('reads an object or a list of pairs, and says when it is not JSON', () => {
     expect(parseNotes('{"Simulator": "iPhone 17 Pro", "Waited": 160}')).toEqual([
       ['Simulator', 'iPhone 17 Pro'],
       ['Waited', '160'],
@@ -182,7 +182,7 @@ describe('parseNotes', () => {
 });
 
 describe('parseLoad', () => {
-  it("reads time, load and busy rows into times from the job's start, leaving out the rest", async () => {
+  it("reads time, load and busy rows into times from the job's start, leaving out the rest", () => {
     expect(parseLoad(files['load.csv'], T0 + 5000, 300)).toEqual([
       { t: 5, load: 300, busy: 95 },
       { t: 25, load: 40, busy: 20 },
@@ -193,7 +193,7 @@ describe('parseLoad', () => {
     ]);
   });
 
-  it('leaves out samples from outside the job, such as times in milliseconds', async () => {
+  it('leaves out samples from outside the job, such as times in milliseconds', () => {
     expect(parseLoad(`${T0},50,50\n${T0 / 1000 - 600},1,1\n${T0 / 1000 + 400},2,2`, T0, 300)).toEqual([]);
   });
 });
@@ -441,13 +441,13 @@ describe('main', () => {
     await main({ JOB: 'X', JUNIT: 'x' }, fakeGh(), {
       ...io,
       read: () => {
-        throw 'odd';
+        throw 'odd' as unknown;
       },
       glob: () => {
-        throw 'odder';
+        throw 'odder' as unknown;
       },
     });
-    expect(log.mock.calls.map((c) => c[0])).toEqual([
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([
       '::warning::job-summary: JOB is not set',
       '::warning::job-summary: odder',
     ]);

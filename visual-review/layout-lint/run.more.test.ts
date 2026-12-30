@@ -22,14 +22,15 @@ const item = (id: string, w: number) => ({
 });
 /** each state's build is the widths named for it; the mock is the same screen */
 const grabWidths = (widths: Record<string, number>) =>
-  (async (url: string) => ({
-    screen: {
-      width: 402,
-      height: 300,
-      items: [item('t', widths[/\/(\w+)\.html$/.exec(url)?.[1] ?? ''] ?? 100)],
-    },
-    png: Buffer.from(url),
-  })) as unknown as typeof capture;
+  ((url: string) =>
+    Promise.resolve({
+      screen: {
+        width: 402,
+        height: 300,
+        items: [item('t', widths[/\/(\w+)\.html$/.exec(url)?.[1] ?? ''] ?? 100)],
+      },
+      png: Buffer.from(url),
+    })) as unknown as typeof capture;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -98,11 +99,11 @@ describe('runStates', () => {
   it('runs only the states named, and names every unknown one', async () => {
     const m = readManifest(manifest([ok, { ...ok, name: 'b' }]));
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const grab = (async () => {
-      return {
+    const grab = (() => {
+      return Promise.resolve({
         screen: { width: 402, height: 300, items: [item('t', 100)] },
         png: Buffer.from('p'),
-      };
+      });
     }) as unknown as typeof capture;
     expect(await runStates(m, ['b'], grab)).toBe(0);
     expect(log.mock.calls.map((c) => String(c[0]).split('\n')[0])).toEqual(['b']);
@@ -142,8 +143,8 @@ describe('runStates', () => {
   it('never leaves a rejection unhandled when several states fail at once', async () => {
     const m = readManifest(manifest([ok, { ...ok, name: 'b' }, { ...ok, name: 'c' }]));
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const grab = (async () => {
-      throw new Error('browser died');
+    const grab = (() => {
+      return Promise.reject(new Error('browser died'));
     }) as unknown as typeof capture;
     await expect(runStates(m, [], grab)).rejects.toThrow('browser died');
     // let the other rejections settle before the test ends: an unhandled one fails the run

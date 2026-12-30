@@ -38,13 +38,13 @@ const post = (query: unknown, body: () => Promise<unknown>) => response('POST', 
 
 /** A page with nothing on it, which answers every load. */
 const blank = () => ({
-  mouse: { move: async () => undefined },
-  addInitScript: async () => undefined,
+  mouse: { move: () => Promise.resolve(undefined) },
+  addInitScript: () => Promise.resolve(undefined),
   on: () => undefined,
   url: () => 'http://localhost/',
-  goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-  evaluate: async () => [],
-  waitForFunction: async () => undefined,
+  goto: () => Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) }),
+  evaluate: () => Promise.resolve([]),
+  waitForFunction: () => Promise.resolve(undefined),
   locator: (): never => {
     throw new Error('nothing on the page to click');
   },
@@ -54,7 +54,7 @@ describe('recordAnswers', () => {
   it('records the query as sent with the data it was answered with', async () => {
     const { page, emit } = pageWith();
     const answers = recordAnswers(page);
-    emit(post('query A { a }', async () => ({ data: { a: 1 } })));
+    emit(post('query A { a }', () => Promise.resolve({ data: { a: 1 } })));
     expect(await answers()).toEqual([{ query: 'query A { a }', data: { a: 1 } }]);
   });
 
@@ -68,7 +68,7 @@ describe('recordAnswers', () => {
   it('skips what is not a GraphQL POST', async () => {
     const { page, emit } = pageWith();
     const answers = recordAnswers(page);
-    const body = async () => ({ data: { a: 1 } });
+    const body = () => Promise.resolve({ data: { a: 1 } });
     emit(response('GET', JSON.stringify({ query: 'query { a }' }), body));
     emit(response('POST', null, body));
     emit(response('POST', 'not json', body));
@@ -81,15 +81,15 @@ describe('recordAnswers', () => {
     const { page, emit } = pageWith();
     const answers = recordAnswers(page);
     emit(post('query A { a }', async () => Promise.reject(new Error('gone'))));
-    emit(post('query B { b }', async () => null));
+    emit(post('query B { b }', () => Promise.resolve(null)));
     expect(await answers()).toEqual([{ query: 'query B { b }', data: undefined }]);
   });
 
   it('keeps one of each identical answer', async () => {
     const { page, emit } = pageWith();
     const answers = recordAnswers(page);
-    for (let i = 0; i < 3; i++) emit(post('query A { a }', async () => ({ data: { a: 1 } })));
-    emit(post('query A { a }', async () => ({ data: { a: 2 } })));
+    for (let i = 0; i < 3; i++) emit(post('query A { a }', () => Promise.resolve({ data: { a: 1 } })));
+    emit(post('query A { a }', () => Promise.resolve({ data: { a: 2 } })));
     expect(await answers()).toHaveLength(2);
   });
 });
@@ -147,12 +147,12 @@ describe('generate', () => {
     let prepared = 0;
     const page = {
       // The adapter's own calls carry no script here; the crawl's carry its timer tracking.
-      addInitScript: async (script?: unknown) => void (script === undefined && registered++),
+      addInitScript: (script?: unknown) => Promise.resolve(void (script === undefined && registered++)),
       on: () => undefined,
       url: () => 'http://localhost/',
-      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-      evaluate: async () => [],
-      waitForFunction: async () => undefined,
+      goto: () => Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: () => Promise.resolve([]),
+      waitForFunction: () => Promise.resolve(undefined),
       locator: (): never => {
         throw new Error('nothing on the page to click');
       },
@@ -166,8 +166,8 @@ describe('generate', () => {
           prepared++;
           await p.addInitScript();
         },
-        ready: async () => undefined,
-        shoot: async () => undefined,
+        ready: () => Promise.resolve(undefined),
+        shoot: () => Promise.resolve(undefined),
       },
       { worker: 0, suffix: '', base: mkdtempSync(path.join(tmpdir(), 'generate-')) },
     );
@@ -182,22 +182,22 @@ describe('generate', () => {
       const shot: string[] = [];
       let moved = 0;
       const page = {
-        mouse: { move: async (x: number, y: number) => void (x === 0 && y === 0 && moved++) },
-        addInitScript: async () => undefined,
+        mouse: { move: (x: number, y: number) => Promise.resolve(void (x === 0 && y === 0 && moved++)) },
+        addInitScript: () => Promise.resolve(undefined),
         on: () => undefined,
         url: () => 'http://localhost/',
-        goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-        evaluate: async () => [],
-        waitForFunction: async () => undefined,
+        goto: () => Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) }),
+        evaluate: () => Promise.resolve([]),
+        waitForFunction: () => Promise.resolve(undefined),
         locator: (): never => {
           throw new Error('nothing on the page to click');
         },
       };
       const adapter = {
         themes: ['dark'],
-        prepare: async () => undefined,
-        ready: async () => undefined,
-        shoot: async (_: unknown, name: string) => void shot.push(name),
+        prepare: () => Promise.resolve(undefined),
+        ready: () => Promise.resolve(undefined),
+        shoot: (_: unknown, name: string) => Promise.resolve(void shot.push(name)),
       };
       const { offered } = await generate(page, 'http://localhost', adapter, {
         worker: 0,
@@ -239,13 +239,13 @@ describe('generate, over one page or several', () => {
     mkdirSync(path.join(base, 'visual-shots'));
     let moved = 0;
     const blank = () => ({
-      mouse: { move: async () => void moved++ },
-      addInitScript: async () => undefined,
+      mouse: { move: () => Promise.resolve(void moved++) },
+      addInitScript: () => Promise.resolve(undefined),
       on: () => undefined,
       url: () => 'http://localhost/',
-      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-      evaluate: async () => [],
-      waitForFunction: async () => undefined,
+      goto: () => Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: () => Promise.resolve([]),
+      waitForFunction: () => Promise.resolve(undefined),
       locator: (): never => {
         throw new Error('nothing on the page to click');
       },
@@ -256,9 +256,9 @@ describe('generate, over one page or several', () => {
       'http://localhost',
       {
         themes: ['dark', 'light'],
-        prepare: async () => undefined,
-        ready: async () => undefined,
-        shoot: async (_, name) => {
+        prepare: () => Promise.resolve(undefined),
+        ready: () => Promise.resolve(undefined),
+        shoot: (_, name) => {
           for (const file of files(name)) {
             const at = path.join(base, 'visual-shots', file);
             writeFileSync(at, '');
@@ -266,8 +266,10 @@ describe('generate, over one page or several', () => {
             const later = new Date(Date.now() + 60_000);
             utimesSync(at, later, later);
           }
+
+          return Promise.resolve();
         },
-        another: more ? async () => blank() : undefined,
+        another: more ? () => Promise.resolve(blank()) : undefined,
       },
       { worker: 0, suffix, base },
     );
@@ -382,22 +384,22 @@ describe('generate, a crashed page', () => {
             return dead ? new Promise<void>(() => undefined) : Promise.resolve();
           },
         },
-        addInitScript: async () => undefined,
+        addInitScript: () => Promise.resolve(undefined),
         on: (event: string, cb: (arg: never) => void) => {
           if (event === 'crash') crash = cb as () => void;
           if (event === 'response') recorded++;
         },
         url: () => 'http://localhost/',
-        goto: async () => {
+        goto: () => {
           if (dead || (logged().includes('shot 1 of') && dies.includes(++loads))) {
             dead = true;
             crash();
-            throw new Error('page.goto: Page crashed');
+            return Promise.reject(new Error('page.goto: Page crashed'));
           }
-          return { headers: () => ({ 'content-type': 'text/html' }) };
+          return Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) });
         },
-        evaluate: async () => [],
-        waitForFunction: async () => undefined,
+        evaluate: () => Promise.resolve([]),
+        waitForFunction: () => Promise.resolve(undefined),
         locator: (): never => {
           throw new Error('nothing on the page to click');
         },
@@ -409,13 +411,15 @@ describe('generate, a crashed page', () => {
       'http://localhost',
       {
         themes,
-        prepare: async () => undefined,
-        ready: async () => undefined,
-        shoot: async (_, name) => {
-          if (stuck) throw new Error('shoot: Timeout\nCall log:\n  - element is not stable');
+        prepare: () => Promise.resolve(undefined),
+        ready: () => Promise.resolve(undefined),
+        shoot: (_, name) => {
+          if (stuck) return Promise.reject(new Error('shoot: Timeout\nCall log:\n  - element is not stable'));
           shot.push(name);
+
+          return Promise.resolve();
         },
-        another: more ? async () => blank() : undefined,
+        another: more ? () => Promise.resolve(blank()) : undefined,
         strays: () => {
           if (broken) throw new Error('the fixture broke');
           return [];
@@ -425,7 +429,10 @@ describe('generate, a crashed page', () => {
         worker: 0,
         suffix: '',
         base,
-        checks: [{ watch: (p) => void watched.add(p), find: async () => '' }, { find: async () => '' }],
+        checks: [
+          { watch: (p) => void watched.add(p), find: () => Promise.resolve('') },
+          { find: () => Promise.resolve('') },
+        ],
         slice: { index: 1, of: 1 },
       },
     );
@@ -493,10 +500,10 @@ describe('generate, its checks', () => {
       'http://localhost',
       {
         themes: ['dark', 'light'],
-        prepare: async () => undefined,
-        ready: async () => undefined,
-        shoot: async () => undefined,
-        another: async () => blank(),
+        prepare: () => Promise.resolve(undefined),
+        ready: () => Promise.resolve(undefined),
+        shoot: () => Promise.resolve(undefined),
+        another: () => Promise.resolve(blank()),
       },
       {
         worker: 0,
@@ -505,9 +512,9 @@ describe('generate, its checks', () => {
         checks: [
           {
             watch: (p) => void watched.push(p),
-            find: async (_, name) => {
+            find: (_, name) => {
               found.push(name);
-              return 'too small';
+              return Promise.resolve('too small');
             },
           },
         ],
@@ -525,9 +532,9 @@ describe('generate, its checks', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const check = (label: string, extra: { everyTheme?: boolean; atEnd?: boolean }) => ({
       ...extra,
-      find: async (p: unknown) => {
+      find: (p: unknown) => {
         ran.push(`${label} ${themes.get(p)}`);
-        return '';
+        return Promise.resolve('');
       },
     });
     await generate(
@@ -535,9 +542,9 @@ describe('generate, its checks', () => {
       'http://localhost',
       {
         themes: ['dark', 'light'],
-        prepare: async (p, theme) => void themes.set(p, theme),
-        ready: async () => undefined,
-        shoot: async () => undefined,
+        prepare: (p, theme) => Promise.resolve(void themes.set(p, theme)),
+        ready: () => Promise.resolve(undefined),
+        shoot: () => Promise.resolve(undefined),
       },
       {
         worker: 0,
@@ -555,12 +562,12 @@ describe('generate, a screen that breaks', () => {
   /** One run, both themes, over a page with one key. */
   async function broke(shoot: () => Promise<void>, checks?: NonNullable<Parameters<typeof generate>[3]>['checks']) {
     const page = {
-      addInitScript: async () => undefined,
+      addInitScript: () => Promise.resolve(undefined),
       on: () => undefined,
       url: () => 'http://localhost/',
-      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-      evaluate: async () => [],
-      waitForFunction: async () => undefined,
+      goto: () => Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: () => Promise.resolve([]),
+      waitForFunction: () => Promise.resolve(undefined),
       locator: (): never => {
         throw new Error('nothing on the page to click');
       },
@@ -571,8 +578,8 @@ describe('generate, a screen that breaks', () => {
       'http://localhost',
       {
         themes: ['dark', 'light'],
-        prepare: async () => undefined,
-        ready: async () => undefined,
+        prepare: () => Promise.resolve(undefined),
+        ready: () => Promise.resolve(undefined),
         shoot,
       },
       { worker: 0, suffix: '', base: mkdtempSync(path.join(tmpdir(), 'generate-')), checks },
@@ -582,16 +589,18 @@ describe('generate, a screen that breaks', () => {
   }
 
   it('reports a shot that failed, its error kept to 300 characters', async () => {
-    const out = await broke(async () => {
-      throw new Error('x'.repeat(400));
+    const out = await broke(() => {
+      return Promise.reject(new Error('x'.repeat(400)));
     });
     expect(out.failed).toEqual({ '/': 'x'.repeat(300) });
     expect(out.broken).toEqual({});
   });
 
   it('keeps the text of a thing thrown that is not an error', async () => {
-    const out = await broke(async () => {
-      throw 'plain text';
+    const out = await broke(() => {
+      return Promise.resolve().then(() => {
+        throw 'plain text' as unknown;
+      });
     });
     expect(out.failed).toEqual({ '/': 'plain text' });
   });
@@ -624,18 +633,18 @@ describe('generate, a screen that breaks', () => {
   });
 
   it('finds nothing broken with no checks given', async () => {
-    expect((await broke(async () => undefined)).broken).toEqual({});
+    expect((await broke(() => Promise.resolve(undefined))).broken).toEqual({});
   });
 
   it('lists what broke by shot, a check that threw included', async () => {
     let shot = '';
     const out = await broke(
-      async () => undefined,
+      () => Promise.resolve(undefined),
       [
-        { everyTheme: true, find: async (_, name) => `contrast in ${(shot = name)}` },
+        { everyTheme: true, find: (_, name) => Promise.resolve(`contrast in ${(shot = name)}`) },
         {
-          find: async () => {
-            throw new Error(`page gone${'.'.repeat(400)}`);
+          find: () => {
+            return Promise.reject(new Error(`page gone${'.'.repeat(400)}`));
           },
         },
       ],
@@ -655,23 +664,25 @@ describe('generate, for an app that describes its owner', () => {
     const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
     const calls: string[] = [];
     const page = {
-      addInitScript: async () => undefined,
+      addInitScript: () => Promise.resolve(undefined),
       on: () => undefined,
       url: () => 'http://localhost/',
-      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+      goto: () => Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) }),
       // What her switch shows: a button the visitor lacks.
-      evaluate: async (expr: string) =>
-        expr.includes('data-crawl')
-          ? {
-              open: [],
-              controls: calls.includes('switch')
-                ? [{ name: 'Mine', kind: 'A', sig: 'a', presses: false, mode: false, href: '' }]
-                : [],
-              headings: [],
-              shape: '',
-            }
-          : [],
-      waitForFunction: async () => undefined,
+      evaluate: (expr: string) =>
+        Promise.resolve(
+          expr.includes('data-crawl')
+            ? {
+                open: [],
+                controls: calls.includes('switch')
+                  ? [{ name: 'Mine', kind: 'A', sig: 'a', presses: false, mode: false, href: '' }]
+                  : [],
+                headings: [],
+                shape: '',
+              }
+            : [],
+        ),
+      waitForFunction: () => Promise.resolve(undefined),
       locator: (): never => {
         throw new Error('nothing on the page to click');
       },
@@ -682,13 +693,13 @@ describe('generate, for an app that describes its owner', () => {
       'http://localhost',
       {
         themes: ['dark'],
-        prepare: async () => void calls.splice(0),
-        ready: async () => undefined,
-        shoot: async () => undefined,
+        prepare: () => Promise.resolve(void calls.splice(0)),
+        ready: () => Promise.resolve(undefined),
+        shoot: () => Promise.resolve(undefined),
         owner: owner
           ? {
-              switch: async (p) => void (p === page && calls.push('switch')),
-              settled: async (p) => void (p === page && calls.push('settled')),
+              switch: (p) => Promise.resolve(void (p === page && calls.push('switch'))),
+              settled: (p) => Promise.resolve(void (p === page && calls.push('settled'))),
             }
           : undefined,
       },
@@ -710,23 +721,23 @@ describe('generate, for an app that describes its owner', () => {
   it('leaves her answers out of the ones the fixture check reads', async () => {
     const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
     const emit = vi.fn<(r: Response) => void>();
-    const answer = (query: string) => emit(post(query, async () => ({ data: {} })));
+    const answer = (query: string) => emit(post(query, () => Promise.resolve({ data: {} })));
     let switched = false;
     const page = {
-      addInitScript: async () => undefined,
+      addInitScript: () => Promise.resolve(undefined),
       // The answers' listener alone: the crawl listens for requests on the same page.
       on: (event: string, cb: (r: never) => void) => {
         if (event === 'response') emit.mockImplementation(cb as (r: Response) => void);
       },
       url: () => 'http://localhost/',
-      goto: async () => {
+      goto: () => {
         // A load after her switch is a visitor's again.
         answer(switched ? 'query Later { c }' : 'query Visitor { a }');
-        return { headers: () => ({ 'content-type': 'text/html' }) };
+        return Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) });
       },
-      evaluate: async (expr: string) =>
-        expr.includes('data-crawl') ? { open: [], controls: [], headings: [], shape: '' } : [],
-      waitForFunction: async () => undefined,
+      evaluate: (expr: string) =>
+        Promise.resolve(expr.includes('data-crawl') ? { open: [], controls: [], headings: [], shape: '' } : []),
+      waitForFunction: () => Promise.resolve(undefined),
       locator: (): never => {
         throw new Error('nothing on the page to click');
       },
@@ -737,15 +748,17 @@ describe('generate, for an app that describes its owner', () => {
       'http://localhost',
       {
         themes: ['dark'],
-        prepare: async () => undefined,
-        ready: async () => undefined,
-        shoot: async () => undefined,
+        prepare: () => Promise.resolve(undefined),
+        ready: () => Promise.resolve(undefined),
+        shoot: () => Promise.resolve(undefined),
         owner: {
-          switch: async () => {
+          switch: () => {
             switched = true;
             answer('query Hers { b }');
+
+            return Promise.resolve();
           },
-          settled: async () => undefined,
+          settled: () => Promise.resolve(undefined),
         },
       },
       { worker: 0, suffix: '', base },
@@ -774,8 +787,9 @@ describe('keepingMotion', () => {
     return {
       set,
       page: {
-        evaluate: async () => reduced,
-        emulateMedia: async (o: { reducedMotion: 'reduce' | 'no-preference' }) => void set.push(o.reducedMotion),
+        evaluate: () => Promise.resolve(reduced),
+        emulateMedia: (o: { reducedMotion: 'reduce' | 'no-preference' }) =>
+          Promise.resolve(void set.push(o.reducedMotion)),
       },
     };
   };
@@ -785,7 +799,7 @@ describe('keepingMotion', () => {
     [false, 'no-preference'],
   ])('returns what the check found and puts reduced motion back (%s)', async (reduced, after) => {
     const { page, set } = moving(reduced);
-    expect(await keepingMotion(page, async () => 'found')).toBe('found');
+    expect(await keepingMotion(page, () => Promise.resolve('found'))).toBe('found');
     expect(set).toEqual([after]);
   });
 
@@ -835,23 +849,23 @@ describe('generate, the trace of a failed screen', () => {
     let replaying = false;
     let replays = 0;
     const page = {
-      addInitScript: async () => undefined,
+      addInitScript: () => Promise.resolve(undefined),
       on: () => undefined,
       url: () => 'http://localhost/',
-      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-      evaluate: async () => [],
-      waitForFunction: async () => undefined,
+      goto: () => Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: () => Promise.resolve([]),
+      waitForFunction: () => Promise.resolve(undefined),
       locator: (): never => {
         throw new Error('nothing on the page to click');
       },
-      screenshot: async (options: unknown) => void pictured.push(options),
+      screenshot: (options: unknown) => Promise.resolve(void pictured.push(options)),
       context: () => ({
         tracing: {
           start: async (options: unknown) => {
             started.push(options);
             await o.start?.();
           },
-          stop: async ({ path: file }: { path: string }) => void stopped.push(file),
+          stop: ({ path: file }: { path: string }) => Promise.resolve(void stopped.push(file)),
         },
       }),
     };
@@ -864,14 +878,16 @@ describe('generate, the trace of a failed screen', () => {
       'http://localhost',
       {
         themes,
-        prepare: async () => undefined,
+        prepare: () => Promise.resolve(undefined),
         ready: async () => {
           if (replaying) await o.replayReady?.(++replays);
         },
-        shoot: async (_, name) => {
-          if (!name.endsWith('one')) return;
+        shoot: (_, name) => {
+          if (!name.endsWith('one')) return Promise.resolve();
           strays.push(...(o.strays ?? []));
-          if (o.shootFails) throw new Error(o.shootFails);
+          if (o.shootFails) return Promise.reject(new Error(o.shootFails));
+
+          return Promise.resolve();
         },
         ...(o.strays ? { strays: () => strays } : {}),
       },
@@ -880,8 +896,8 @@ describe('generate, the trace of a failed screen', () => {
         suffix: '',
         base,
         checks: [
-          { everyTheme: true, find: async (_, name) => (o.find ? o.find(name) : 'broken') },
-          { atEnd: true, find: async (_, name) => (atEnd.push(name), '') },
+          { everyTheme: true, find: (_, name) => Promise.resolve(o.find ? o.find(name) : 'broken') },
+          { atEnd: true, find: (_, name) => Promise.resolve((atEnd.push(name), '')) },
         ],
       },
     );

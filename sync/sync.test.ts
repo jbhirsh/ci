@@ -719,7 +719,7 @@ describe('prepare and readPrepared', () => {
     expect(readPrepared(file)).toEqual({ appSha: CI_SHA, settings: { a: 'x' } });
   });
 
-  it('refuses to publish a companion that prepare wrote no settings for', async () => {
+  it('refuses to publish a companion that prepare wrote no settings for', () => {
     const ci = ciRoot();
     const remote = appRemote({});
     const out = temp();

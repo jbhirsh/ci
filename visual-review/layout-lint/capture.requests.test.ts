@@ -8,7 +8,7 @@ import { SCALE } from './capture.ts';
 import type { Screen } from './types.ts';
 
 // Only the page runs axe-core, and these tests' page is a stand-in: its text stands in too.
-vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => ({ default: { source: '/* axe */' } }) }));
+vi.mock('../../lib/app.ts', () => ({ importFromApp: () => Promise.resolve({ default: { source: '/* axe */' } }) }));
 
 /** A blank picture of the size a 4x capture of `w` by `h` CSS pixels would be. */
 const png = (w: number, h: number) =>
@@ -30,27 +30,28 @@ function fake() {
   const on: Record<string, (r: Req) => void> = {};
   const screen: Screen = { width: 40, height: 40, items: [] };
   const page = {
-    goto: async () => void calls.push('goto'),
-    click: async () => undefined,
-    fill: async () => undefined,
-    keyboard: { press: async () => undefined },
-    locator: () => ({ waitFor: async () => undefined }),
-    addStyleTag: async () => undefined,
-    mouse: { move: async () => undefined },
+    goto: () => Promise.resolve(void calls.push('goto')),
+    click: () => Promise.resolve(undefined),
+    fill: () => Promise.resolve(undefined),
+    keyboard: { press: () => Promise.resolve(undefined) },
+    locator: () => ({ waitFor: () => Promise.resolve(undefined) }),
+    addStyleTag: () => Promise.resolve(undefined),
+    mouse: { move: () => Promise.resolve(undefined) },
     on: (e: string, cb: (r: Req) => void) => void (on[e] = cb),
-    evaluate: async <T>(f: unknown) => {
-      if (String(f).includes('lint-axe')) return [] as T;
+    evaluate: <T>(f: unknown) => {
+      if (String(f).includes('lint-axe')) return Promise.resolve([] as T);
       if (String(f).includes('__lintScope')) calls.push('measure');
-      if (f === 'document.documentElement.scrollHeight') return 900 as T;
-      if (f === 'window.scrollY') return 0 as T;
-      return screen as T;
+      if (f === 'document.documentElement.scrollHeight') return Promise.resolve(900 as T);
+      if (f === 'window.scrollY') return Promise.resolve(0 as T);
+      return Promise.resolve(screen as T);
     },
-    screenshot: async (o: { clip: { width: number; height: number } }) => png(o.clip.width, o.clip.height),
+    screenshot: (o: { clip: { width: number; height: number } }) => Promise.resolve(png(o.clip.width, o.clip.height)),
   } as unknown as Page;
-  const open = async (): Promise<Browser> => ({
-    newPage: async () => page,
-    close: async () => undefined,
-  });
+  const open = (): Promise<Browser> =>
+    Promise.resolve({
+      newPage: () => Promise.resolve(page),
+      close: () => Promise.resolve(undefined),
+    });
   return { calls, on, open, page };
 }
 

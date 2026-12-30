@@ -30,7 +30,7 @@ describe('the preload', () => {
       readFileSync(out, 'utf8')
         .trim()
         .split('\n')
-        .map((line) => JSON.parse(line)),
+        .map((line): unknown => JSON.parse(line)),
     ).toEqual([
       { file: 'a.test.ts', program: process.execPath },
       { file: 'a.test.ts', program: 'second' },

@@ -400,7 +400,7 @@ describe('a PR that splits a test file', () => {
       api,
       before: (f) => ({ ...sources, ...WHOLE })[f as 'a.ts'] ?? null,
       now: (f) => files[f] ?? null,
-      format: async () => null,
+      format: () => Promise.resolve(null),
       exists: (f) => f in files,
       ranges: () => null,
     };

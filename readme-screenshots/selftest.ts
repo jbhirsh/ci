@@ -24,9 +24,14 @@ import { isMain } from '../lib/entry.ts';
 export const DEPTH = 20;
 
 /**
+ * @returns what to print; rejects on the first problem
+ */
+export const selftest = (root: string) => new Promise<string[]>((resolve) => resolve(checked(root)));
+
+/**
  * @returns what to print; throws on the first problem
  */
-export async function selftest(root: string): Promise<string[]> {
+function checked(root: string): string[] {
   const config = appConfig('readme-screenshots', root);
   const s = settings(config);
   const docs = path.join(root, s.dir);

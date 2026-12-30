@@ -238,7 +238,7 @@ describe('main', () => {
   const printed = (fake: Fake) => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     main(ENV, app(), github(fake).api);
-    return log.mock.calls.map((call) => call[0]);
+    return log.mock.calls.map((call): unknown => call[0]);
   };
   const failing = (message: string) => () => {
     throw new Error(message);
@@ -271,7 +271,7 @@ describe('main', () => {
   it('never fails the job when the runs can not be listed', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     main(ENV, app(), failing('HTTP 500'));
-    expect(log.mock.calls.map((call) => call[0])).toEqual(['::notice::visual-shots/supersede: HTTP 500']);
+    expect(log.mock.calls.map((call): unknown => call[0])).toEqual(['::notice::visual-shots/supersede: HTTP 500']);
   });
 
   it('says when there is no older run', () => {
@@ -287,7 +287,7 @@ describe('main', () => {
     await importOnly(file);
     expect(log).not.toHaveBeenCalled();
     await runAsScript(file, [], {});
-    expect(log.mock.calls.map((call) => call[0])).toEqual([
+    expect(log.mock.calls.map((call): unknown => call[0])).toEqual([
       expect.stringMatching(/^::notice::visual-shots\/supersede: /),
     ]);
   });

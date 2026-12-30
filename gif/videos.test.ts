@@ -125,8 +125,10 @@ vi.mock('node:child_process', () => ({
   }),
 }));
 vi.mock('node:timers/promises', () => ({
-  setTimeout: vi.fn(async (ms: number) => {
+  setTimeout: vi.fn((ms: number) => {
     world.sleeps.push(ms);
+
+    return Promise.resolve();
   }),
 }));
 vi.mock('./publish.ts', async (actual) => ({
@@ -939,7 +941,7 @@ describe('makeGif and makeSideBySide', () => {
     expect(() => videos.makeGif('/v/x.mp4', '/nowhere/x.gif', options)).toThrow('nothing ever changed on screen');
   });
 
-  it('joins a pair, the shorter held to the longer, at twice the width and the taller aspect', async () => {
+  it('joins a pair, the shorter held to the longer, at twice the width and the taller aspect', () => {
     world.custom = (cmd, args) => {
       if (cmd === 'ffprobe' && args.includes('stream=width,height'))
         return {

@@ -65,10 +65,12 @@ export type FileLeft = {
 export type RecheckData =
   { kind: 'first-run'; files: string[] } | { kind: 'score'; files: FileLeft[] } | { kind: 'other' };
 
+/** A terminal colour code: escape, `[`, numbers, `m`. Built, as a literal can't hold the escape. */
+const COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+
 /** The log's text with the terminal's colour codes taken out. */
 export function plain(text: string) {
-  // eslint-disable-next-line no-control-regex
-  return text.replace(/\u001b\[[0-9;]*m/g, '');
+  return text.replace(COLOUR, '');
 }
 
 /**

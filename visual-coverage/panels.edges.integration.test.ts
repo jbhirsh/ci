@@ -70,9 +70,9 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
           // replays a tab, whose `nth` counts inside its panel.
           for (const step of steps) await page.evaluate(`document.querySelectorAll('button')[${step.nth}].click()`);
         },
-        triggers: async () => controls.map(() => ({ name: 'Open', sig: 'o' })),
+        triggers: () => Promise.resolve(controls.map(() => ({ name: 'Open', sig: 'o' }))),
         clickTrigger: async (nth: number) => (await tap(page, '#o'), nth),
-        links: async () => [],
+        links: () => Promise.resolve([]),
         add: (o) => void keys.push(o.key),
         skip: () => undefined,
       },

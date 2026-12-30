@@ -74,7 +74,7 @@ function fakeRepo({
       if (!(file in head)) throw new Error(`no ${file}`);
       return head[file];
     },
-    format: async (source, file) => (ignored.includes(file) ? null : source.replace(/ +/g, ' ')),
+    format: (source, file) => Promise.resolve(ignored.includes(file) ? null : source.replace(/ +/g, ' ')),
     exists: (file) => file in head || file in base,
   };
 }
@@ -462,8 +462,8 @@ describe('formatOnly', () => {
   it('counts a formatter that throws as a real change', async () => {
     const r = {
       ...fakeRepo({ base: { 'src/a.ts': 'x' }, head: { 'src/a.ts': 'x' } }),
-      format: async () => {
-        throw new Error('syntax error');
+      format: () => {
+        return Promise.reject(new Error('syntax error'));
       },
     };
     expect(await formatOnly('src/a.ts', r)).toBe(false);

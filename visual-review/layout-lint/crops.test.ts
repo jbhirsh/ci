@@ -46,7 +46,7 @@ describe('cropFaults: a report from an older format', () => {
   });
   it.each(['off', 'wide', 'piece'] as const)('names a crop missing only its %s measure', (key) => {
     const old: CropReport['crops'][number] = { ...crop() };
-    delete old[key];
+    Reflect.deleteProperty(old, key);
     expect(cropFaults({ crops: [old], features: [] })).toHaveLength(1);
   });
   it('passes a crop measured in the current format', () => {

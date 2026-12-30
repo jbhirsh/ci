@@ -22,7 +22,7 @@ describe('the record step', () => {
   };
   const manifestOf = (root: string) => readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')));
 
-  it('runs cli.ts for each scenario, and fails the step when it fails', async () => {
+  it('runs cli.ts for each scenario, and fails the step when it fails', () => {
     const root = app();
     const env = {
       PR: '7',

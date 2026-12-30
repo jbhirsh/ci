@@ -822,7 +822,7 @@ describe('main', () => {
     main(env, gh.api, () => {
       throw new Error('gone');
     });
-    expect(log.mock.calls.map((c) => c[0])).toEqual([
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([
       'Posted the job reports comment on #7.',
       '::warning::job-reports: no comment on run 9: gone',
     ]);
@@ -841,7 +841,9 @@ describe('main', () => {
     );
     const gh = fakeGitHub();
     main(broken, gh.api, gh.download);
-    expect(log.mock.calls.map((c) => c[0])).toEqual(['::warning::job-reports: no comment on this run: no environment']);
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([
+      '::warning::job-reports: no comment on this run: no environment',
+    ]);
     log.mockRestore();
   });
 });

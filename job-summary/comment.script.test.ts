@@ -24,7 +24,7 @@ describe('main', () => {
         GITHUB_REPOSITORY: REPO,
         RUN_ID: '9',
       });
-      expect(log.mock.calls.map((c) => c[0])).toEqual(['Run 9 has no job reports, so no comment.']);
+      expect(log.mock.calls.map((c): unknown => c[0])).toEqual(['Run 9 has no job reports, so no comment.']);
     } finally {
       log.mockRestore();
     }

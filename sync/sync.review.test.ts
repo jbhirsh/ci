@@ -240,7 +240,7 @@ describe('publish, in the cases review found', () => {
     const out = temp();
     await prepare(
       { APP: 'BoardGames', APP_ROOT: checkout, SYNC_OUT: out, CI_SHA },
-      { install: () => {}, format: async (text) => text, ciRoot: ci, git },
+      { install: () => {}, format: (text) => Promise.resolve(text), ciRoot: ci, git },
     );
     remote.commit({ 'other.txt': 'moved\n' });
     expect(() =>
@@ -659,7 +659,7 @@ describe('publish, the errors it raises', () => {
     const github = fakeGitHub('jbhirsh/sift', remote.bare);
     const wrapGit = (g: Git) =>
       ((args, options) => {
-        if (args.includes('push')) throw null;
+        if (args.includes('push')) throw null as unknown;
         return g(args, options);
       }) as Git;
     const failed = (await run({ app: 'sift', ci, remote, github, wrapGit }).then(
@@ -909,7 +909,7 @@ describe('main, each command', () => {
   it('prints any thrown value as an error, and what the run had done before', async () => {
     const lines: string[] = [];
     const api = (() => {
-      throw null;
+      throw null as unknown;
     }) as unknown as Api;
     expect(await main(['check'], { TOKEN_SET: 'true', CI_SHA }, (l) => lines.push(l), { api })).toBe(1);
     expect(lines).toEqual(['::error::null']);
@@ -969,7 +969,7 @@ describe('prepare, on a checkout', () => {
   it('reports with no CI_SHA given', async () => {
     const root = appRemote({ '.github/pull_request_template.md': 'old\n' }).checkout();
     const env = { APP: 'sift', APP_ROOT: root, SYNC_OUT: temp() };
-    const deps = { install: () => {}, format: async (text: string) => text, ciRoot: ciRoot(), git };
+    const deps = { install: () => {}, format: (text: string) => Promise.resolve(text), ciRoot: ciRoot(), git };
     const lines = await prepare(env, deps);
     expect(lines.join('\n')).toContain('Sync .github/pull_request_template.md with jbhirsh/ci');
   });

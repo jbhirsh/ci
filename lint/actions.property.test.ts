@@ -6,7 +6,7 @@ describe('actionPaths', () => {
   it('never throws, and each path it finds is written in the text', async () => {
     await fc.assert(
       fc.property(fc.string(), fc.string(), (text, name) => {
-        const vars = /^\w+$/.test(name) ? new Map([[name, '/x']]) : new Map();
+        const vars = /^\w+$/.test(name) ? new Map([[name, '/x']]) : new Map<string, string>();
         const unwritten = actionPaths(text, vars).filter(({ token }) => !text.includes(token));
         expect(unwritten).toEqual([]);
       }),

@@ -7,7 +7,7 @@ import { parse } from 'yaml';
 
 const action: { runs: { steps: { name?: string; run?: string }[] } } = parse(
   readFileSync(new URL('./action.yml', import.meta.url), 'utf8'),
-);
+) as { runs: { steps: { name?: string; run?: string }[] } };
 const install = action.runs.steps.find((step) => step.name === 'Install the browsers and their system libraries')!.run!;
 
 /**

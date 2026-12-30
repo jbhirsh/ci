@@ -466,7 +466,7 @@ describe('main', () => {
     });
     expect(out).toMatchObject({ url: 'https://i/2', kind: 'issue' });
     expect(ran.at(-1)).toEqual(['reset', '--hard', 'HEAD']);
-    const body = String((JSON.parse(calls.at(-1)?.body ?? '{}') as Json).body);
+    const body = (JSON.parse(calls.at(-1)?.body ?? '{}') as { body: string }).body;
     expect(body).toContain('- `api/_instagram.link.ts`\n- `.github/w.yml`');
   });
 

@@ -16,31 +16,37 @@ export function fakePage(boxes: Record<string, Box | null>, viewport: { height: 
       const key = options?.hasText ? `${selector} "${options.hasText}"` : selector;
       return {
         key,
-        boundingBox: async () => (key in boxes ? boxes[key] : { x: 100, y: 100, width: 200, height: 20 }),
-        waitFor: async () => {
+        boundingBox: () => Promise.resolve(key in boxes ? boxes[key] : { x: 100, y: 100, width: 200, height: 20 }),
+        waitFor: () => {
           moves.push(`wait ${key}`);
+
+          return Promise.resolve();
         },
         toString: () => `locator(${key})`,
       };
     },
     viewportSize: () => viewport && { width: 402, ...viewport },
-    evaluate: async () => [1000, 5000, 874],
-    waitForFunction: async (expression: string) => {
+    evaluate: () => Promise.resolve([1000, 5000, 874]),
+    waitForFunction: (expression: string) => {
       moves.push(`until ${expression}`);
+
+      return Promise.resolve();
     },
   } as unknown as Page;
   const gif = {
     hold: async () => {},
-    glide: async (_page: Page, where: { x: number; y: number }) => {
+    glide: (_page: Page, where: { x: number; y: number }) => {
       moves.push(`glide ${at(where)}`);
-      return where;
+      return Promise.resolve(where);
     },
-    click: async (_page: Page, target: { key: string }) => {
+    click: (_page: Page, target: { key: string }) => {
       moves.push(`click ${at(target)}`);
-      return { x: 0, y: 0 };
+      return Promise.resolve({ x: 0, y: 0 });
     },
-    scroll: async (_page: Page, dy: number) => {
+    scroll: (_page: Page, dy: number) => {
       moves.push(`scroll ${dy}`);
+
+      return Promise.resolve();
     },
   } as unknown as Helpers;
   return { page, gif, moves };

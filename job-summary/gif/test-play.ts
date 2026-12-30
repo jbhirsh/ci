@@ -40,8 +40,8 @@ const instant = (): Helpers => {
       await target.click();
     },
     hold: async () => {},
-    drag: async () => {
-      throw new Error('the report page has nothing to drag');
+    drag: () => {
+      return Promise.reject(new Error('the report page has nothing to drag'));
     },
     // Not the mouse wheel, which WebKit eases over a fifth of a second. A box that scrolls by itself,
     // or a fixed one, keeps the wheel from the page: that fails here.
@@ -49,8 +49,8 @@ const instant = (): Helpers => {
       const moved = await (page as Page).evaluate(`(${WHEEL})(${pointer.x}, ${pointer.y}, ${dy})`);
       if (!moved) throw new Error('the pointer is over something that takes the wheel from the page');
     },
-    swipe: async () => {
-      throw new Error('the report page has nothing to swipe');
+    swipe: () => {
+      return Promise.reject(new Error('the report page has nothing to swipe'));
     },
     side: 'after',
     origin: PAGE_ORIGIN,

@@ -68,7 +68,7 @@ describe('the record step', () => {
   };
   const manifestOf = (root: string) => readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')));
 
-  it('leaves out of the manifest a scenario whose name no block could hold', async () => {
+  it('leaves out of the manifest a scenario whose name no block could hold', () => {
     const root = app();
     const env = { PR: '7', SCENARIOS: 'a--b.ts ok.ts' };
     const run = (args: string[]) => (args[0] === 'a--b.ts' ? 1 : 0);
@@ -76,7 +76,7 @@ describe('the record step', () => {
     expect(manifestOf(root)).toMatchObject({ recorded: ['ok'], failed: [] });
   });
 
-  it('does not count an entry of the output folder that is no folder', async () => {
+  it('does not count an entry of the output folder that is no folder', () => {
     const root = app();
     const env = { PR: '7', SCENARIOS: 'a.ts' };
     const run = () => {

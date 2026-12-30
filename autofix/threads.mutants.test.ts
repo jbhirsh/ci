@@ -62,14 +62,14 @@ describe('the command line', () => {
     };
     vi.doMock('../lib/actions.ts', async (original) => ({
       ...(await original<typeof import('../lib/actions.ts')>()),
-      readAll: async () => JSON.stringify(page),
+      readAll: () => Promise.resolve(JSON.stringify(page)),
     }));
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const file = new URL('./threads.ts', import.meta.url).pathname;
     expect(await runAsScript(file, ['me'], {})).toBe(0);
-    expect(log.mock.calls.map((c) => c[0])).toEqual([1]);
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([1]);
     log.mockClear();
     expect(await runAsScript(file, [], {})).toBe(0);
-    expect(log.mock.calls.map((c) => c[0])).toEqual([0]);
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([0]);
   });
 });

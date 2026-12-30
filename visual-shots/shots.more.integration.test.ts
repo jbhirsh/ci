@@ -29,7 +29,7 @@ describe('shots.ts as a command', () => {
       APP_ROOT: root,
       GITHUB_EVENT_NAME: 'push',
     });
-    const said = log.mock.calls.map((c) => c[0]);
+    const said = log.mock.calls.map((c): unknown => c[0]);
     log.mockRestore();
     expect(code).toBe(0);
     expect(said).toContain('1 shot(s) collected');

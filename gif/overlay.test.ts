@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { KEY_LABEL, LAYER_ID, OVERLAY_SCRIPT } from './overlay.ts';
 import { keyLabel } from './timeline.ts';
 import type { KeyPress } from './timeline.ts';
+import { pageFunction } from '../lib/test-page-function.ts';
 
 // jsdom's globals, which this file runs in (the repo's lint knows Node's).
 const { window, document, sessionStorage, HTMLElement, MouseEvent, KeyboardEvent, WheelEvent, Event } = globalThis;
@@ -33,7 +34,7 @@ beforeAll(() => {
   // As if the page before had the pointer here.
   sessionStorage.setItem('prGif:pointer', JSON.stringify({ x: 7, y: 9 }));
   win[KEY_LABEL] = (press) => naming(press);
-  new Function(OVERLAY_SCRIPT)();
+  pageFunction(OVERLAY_SCRIPT)();
 });
 afterAll(() => vi.useRealTimers());
 beforeEach(() => {
@@ -51,7 +52,7 @@ describe('the layer', () => {
   });
 
   it('is added once, however often the script runs (each page load runs it again)', () => {
-    new Function(OVERLAY_SCRIPT)();
+    pageFunction(OVERLAY_SCRIPT)();
     expect(document.querySelectorAll(`#${LAYER_ID}`)).toHaveLength(1);
   });
 });
@@ -331,7 +332,7 @@ describe('a page still loading', () => {
     sessionStorage.setItem('prGif:pointer', '{not json');
     const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
     try {
-      new Function(OVERLAY_SCRIPT)();
+      pageFunction(OVERLAY_SCRIPT)();
       expect(document.getElementById(LAYER_ID)).toBeNull();
       state.mockReturnValue('interactive');
       document.dispatchEvent(new Event('DOMContentLoaded'));

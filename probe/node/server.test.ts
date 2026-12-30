@@ -83,9 +83,9 @@ describe('serveOnce', () => {
   });
 
   it('exits 1, its answer kept, when the handler rejects after answering', async () => {
-    const result = await once(async (_req, res) => {
+    const result = await once((_req, res) => {
       res.end('partly');
-      throw new Error('late');
+      return Promise.reject(new Error('late'));
     });
     expect(result).toEqual({ status: 200, body: 'partly', code: 1 });
   });

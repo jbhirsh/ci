@@ -47,22 +47,23 @@ function sharedBrowser(deviceScaleFactor: number): () => Promise<Browser> {
   let page: WebPage;
   let now = '';
   // the shared page stands in for a browser: capture's close leaves it open
-  const open = async (): Promise<Browser> => ({
-    newPage: async (options) => {
-      const { viewport, colorScheme } = options;
-      // the last capture's request listeners
-      page.removeAllListeners();
-      // each call waits on the browser, and most captures ask for what the last one had
-      const asked = JSON.stringify([viewport, colorScheme]);
-      if (asked !== now) {
-        await page.setViewportSize(viewport);
-        await page.emulateMedia({ colorScheme });
-        now = asked;
-      }
-      return page as unknown as Awaited<ReturnType<Browser['newPage']>>;
-    },
-    close: async () => {},
-  });
+  const open = (): Promise<Browser> =>
+    Promise.resolve({
+      newPage: async (options) => {
+        const { viewport, colorScheme } = options;
+        // the last capture's request listeners
+        page.removeAllListeners();
+        // each call waits on the browser, and most captures ask for what the last one had
+        const asked = JSON.stringify([viewport, colorScheme]);
+        if (asked !== now) {
+          await page.setViewportSize(viewport);
+          await page.emulateMedia({ colorScheme });
+          now = asked;
+        }
+        return page as unknown as Awaited<ReturnType<Browser['newPage']>>;
+      },
+      close: async () => {},
+    });
   // without WebKit the browser tests are skipped, and the file's other tests still run
   beforeAll(async () => {
     if (!existsSync(webkit.executablePath())) return;

@@ -22,22 +22,25 @@ describe('panelPass, when recording a screen moves the page', () => {
     let shown = false;
     const replays: Step[][] = [];
     const page = {
-      evaluate: async (expr: string) => {
-        if (expr.includes(".map((el) => el.getAttribute('aria-label')")) return shown ? ['Details'] : [];
-        return [];
+      evaluate: (expr: string) => {
+        if (expr.includes(".map((el) => el.getAttribute('aria-label')"))
+          return Promise.resolve(shown ? ['Details'] : []);
+        return Promise.resolve([]);
       },
     } as unknown as Page;
     await panelPass(
       page,
       {
-        replayTo: async (steps) => {
+        replayTo: (steps) => {
           replays.push(steps);
           if (steps.length === 0) shown = false;
+
+          return Promise.resolve();
         },
-        triggers: async () => [{ name: 'Show', sig: 'b' }],
-        clickTrigger: async () => ((shown = true), 0),
-        links: async () => [],
-        add: async () => moved,
+        triggers: () => Promise.resolve([{ name: 'Show', sig: 'b' }]),
+        clickTrigger: () => Promise.resolve(((shown = true), 0)),
+        links: () => Promise.resolve([]),
+        add: () => Promise.resolve(moved),
         skip: () => undefined,
       },
       { route: '/', path: '/', base: [], only: new Set(idsOf([{ name: 'Show' }])) },
@@ -62,31 +65,35 @@ describe('panelPass, what it records of each screen', () => {
     const chain = {
       locator: () => chain,
       nth: () => chain,
-      click: async (o: { trial?: boolean }) => void (o.trial || (at = { ...at, tab: true, flowed: true })),
+      click: (o: { trial?: boolean }) => Promise.resolve(void (o.trial || (at = { ...at, tab: true, flowed: true }))),
     };
     const page = {
-      evaluate: async (expr: string) => {
-        if (expr.includes(".map((el) => el.getAttribute('aria-label')")) return at.shown ? ['Details', 'Details'] : [];
-        if (expr.includes("on: ['aria-selected'")) return [{ name: 'More', on: at.tab }];
-        if (expr.includes('const flow = new RegExp')) return at.flowed ? [] : [{ name: 'Start', nth: 1 }];
-        if (expr.includes('!== window.__shape')) return at.flowed;
-        return undefined;
+      evaluate: (expr: string) => {
+        if (expr.includes(".map((el) => el.getAttribute('aria-label')"))
+          return Promise.resolve(at.shown ? ['Details', 'Details'] : []);
+        if (expr.includes("on: ['aria-selected'")) return Promise.resolve([{ name: 'More', on: at.tab }]);
+        if (expr.includes('const flow = new RegExp'))
+          return Promise.resolve(at.flowed ? [] : [{ name: 'Start', nth: 1 }]);
+        if (expr.includes('!== window.__shape')) return Promise.resolve(at.flowed);
+        return Promise.resolve(undefined);
       },
       locator: () => chain,
     } as unknown as Page;
     await panelPass(
       page,
       {
-        replayTo: async (steps) =>
-          void (at = {
-            shown: steps.some((step) => !step.kind),
-            tab: false,
-            flowed: steps.some((step) => step.kind === 'flow'),
-          }),
-        triggers: async () => [{ name: 'Show', sig: 'b' }],
-        clickTrigger: async () => ((at.shown = true), 0),
-        links: async () => [],
-        add: async ({ open, steps }) => (found.push({ open, steps }), false),
+        replayTo: (steps) =>
+          Promise.resolve(
+            void (at = {
+              shown: steps.some((step) => !step.kind),
+              tab: false,
+              flowed: steps.some((step) => step.kind === 'flow'),
+            }),
+          ),
+        triggers: () => Promise.resolve([{ name: 'Show', sig: 'b' }]),
+        clickTrigger: () => Promise.resolve(((at.shown = true), 0)),
+        links: () => Promise.resolve([]),
+        add: ({ open, steps }) => Promise.resolve((found.push({ open, steps }), false)),
         skip: () => undefined,
       },
       { route: '/', path: '/', base: [], only: new Set(idsOf([{ name: 'Show' }])) },
@@ -115,33 +122,38 @@ describe('panelPass, a control that fails', () => {
     const skipped: string[] = [];
     const replays: Step[][] = [];
     const found: string[] = [];
-    const click = async () => {
-      throw failure;
+    const click = () => {
+      return Promise.reject(failure);
     };
     const chain = { locator: () => chain, nth: () => chain, click };
     const page = {
-      evaluate: async (expr: string) => {
-        if (expr.includes(".map((el) => el.getAttribute('aria-label')")) return shown ? ['Details'] : [];
-        if (expr.includes("on: ['aria-selected'")) return at === 'tab' ? [{ name: 'More', on: false }] : [];
-        if (expr.includes('const flow = new RegExp')) return at === 'flow' ? [{ name: 'Start', nth: 0 }] : [];
-        return undefined;
+      evaluate: (expr: string) => {
+        if (expr.includes(".map((el) => el.getAttribute('aria-label')"))
+          return Promise.resolve(shown ? ['Details'] : []);
+        if (expr.includes("on: ['aria-selected'"))
+          return Promise.resolve(at === 'tab' ? [{ name: 'More', on: false }] : []);
+        if (expr.includes('const flow = new RegExp'))
+          return Promise.resolve(at === 'flow' ? [{ name: 'Start', nth: 0 }] : []);
+        return Promise.resolve(undefined);
       },
       locator: () => chain,
     } as unknown as Page;
     await panelPass(
       page,
       {
-        replayTo: async (steps) => {
+        replayTo: (steps) => {
           replays.push(steps);
           shown = false;
+
+          return Promise.resolve();
         },
-        triggers: async () => [{ name: 'Show', sig: 'b' }],
-        clickTrigger: async () => {
-          if (at === 'trigger') throw failure;
+        triggers: () => Promise.resolve([{ name: 'Show', sig: 'b' }]),
+        clickTrigger: () => {
+          if (at === 'trigger') return Promise.reject(failure);
           shown = true;
-          return 0;
+          return Promise.resolve(0);
         },
-        links: async () => [],
+        links: () => Promise.resolve([]),
         add: (o) => void found.push(o.key),
         skip: (why) => void skipped.push(why),
       },
@@ -193,9 +205,9 @@ describe('panelStep', () => {
     const chain = {
       locator: () => chain,
       nth: () => chain,
-      click: async (options: unknown) => void limits.push(options),
+      click: (options: unknown) => Promise.resolve(void limits.push(options)),
     };
-    const page = { evaluate: async () => undefined, locator: () => chain } as unknown as Page;
+    const page = { evaluate: () => Promise.resolve(undefined), locator: () => chain } as unknown as Page;
     await panelStep(page, { scope: 'body', nth: 0, name: 'More', kind, panelAt });
     expect(limits).toEqual([{ trial: true, timeout: 3000 }, { timeout: 30_000 }]);
     limits.length = 0;

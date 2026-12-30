@@ -44,7 +44,7 @@ type Action = {
  */
 function read<T>(file: string): { text: string; doc: T } {
   const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-  return { text, doc: parse(text) };
+  return { text, doc: parse(text) as T };
 }
 
 const workflow: { text: string; doc: Workflow } = read('.github/workflows/pictures.yml');

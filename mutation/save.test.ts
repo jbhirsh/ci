@@ -33,7 +33,7 @@ function look(text: string | null, after: number) {
   vi.stubEnv('GITHUB_OUTPUT', outputs.file);
   const log = vi.spyOn(console, 'log').mockReturnValue();
   expect(main([CONFIG], app(text, after))).toBe(0);
-  return [outputs.read().exist, log.mock.lastCall?.[0]];
+  return [outputs.read().exist, log.mock.lastCall?.[0] as unknown];
 }
 
 describe('the results a run leaves', () => {

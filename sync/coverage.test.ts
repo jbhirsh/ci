@@ -149,6 +149,7 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
       '.github/ISSUE_TEMPLATE/config.yml',
       '.claude/settings.json',
       'eslint.playwright.js',
+      'eslint.shared.config.js',
       ...['e2e/coverage', 'tests/visual/coverage'].flatMap((dir) =>
         [
           'keys.ts',
@@ -183,7 +184,7 @@ describe('every synced workflow meets the rules the apps are held to for the PR 
   it('holds for each canonical caller and each variant', () => {
     expect(sources).toEqual(expect.arrayContaining(['gif/callers/pr-gif.yml']));
     for (const source of sources) {
-      expect(lintGifCallers(source, parse(read(source))), source).toEqual([]);
+      expect(lintGifCallers(source, parse(read(source)) as Parameters<typeof lintGifCallers>[1]), source).toEqual([]);
     }
   });
 
@@ -192,7 +193,7 @@ describe('every synced workflow meets the rules the apps are held to for the PR 
     const text = read('lint/fixtures/pr-gif-caller.yml');
     expect(text).toContain(token);
     const bad = text.replace(token, '${{ secrets.BOT_PR_TOKEN }}');
-    expect(lintGifCallers('x.yml', parse(bad)).length).toBeGreaterThan(0);
+    expect(lintGifCallers('x.yml', parse(bad) as Parameters<typeof lintGifCallers>[1]).length).toBeGreaterThan(0);
   });
 });
 

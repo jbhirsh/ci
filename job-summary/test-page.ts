@@ -8,12 +8,10 @@ type Win = typeof globalThis;
 type Dom = { window: Win };
 type Console = { on: (event: 'jsdomError', then: (error: Error) => void) => Console };
 /** jsdom, which ships no types: the part of it these tests use. */
-const {
-  JSDOM,
-  VirtualConsole,
-}: { JSDOM: new (html: string, options?: object) => Dom; VirtualConsole: new () => Console } = createRequire(
-  import.meta.url,
-)('jsdom');
+const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom') as {
+  JSDOM: new (html: string, options?: object) => Dom;
+  VirtualConsole: new () => Console;
+};
 // jsdom sets itself up in its first window. Made here, no one test waits for it.
 new JSDOM('');
 
@@ -44,7 +42,8 @@ const GLOBALS = [
   'cancelAnimationFrame',
 ] as const;
 type Script = (...values: unknown[]) => Promise<void>;
-const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...text: string[]) => Script;
+const AsyncFunction = (Object.getPrototypeOf(async () => {}) as { constructor: new (...text: string[]) => Script })
+  .constructor;
 /** Each page's script, compiled once: its data is taken out, so pages that differ in data alone share one. */
 const compiled = new Map<string, Script>();
 
@@ -68,7 +67,7 @@ export async function runPage(page: string, beforeParse: (window: Win) => void):
   compiled.set(script, run);
   const values = GLOBALS.map((name) => {
     const value: unknown = window[name];
-    return typeof value === 'function' ? value.bind(window) : value;
+    return typeof value === 'function' ? (value.bind(window) as unknown) : value;
   });
   await run(...values, packed);
   return window;

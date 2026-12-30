@@ -98,7 +98,7 @@ describe('model', () => {
       before,
       after,
       pixels: PIXELS,
-      encode: async (img) => `data:${img.width}`,
+      encode: (img) => Promise.resolve(`data:${img.width}`),
     });
     expect(pages.map((p) => [p.name, p.screens.map((s) => s.name)])).toEqual([
       ['Poll', ['A', 'B']],
@@ -142,7 +142,7 @@ describe('model, a crawled screen', () => {
       before: dir,
       after: dir,
       pixels: PIXELS,
-      encode: async () => 'data:',
+      encode: () => Promise.resolve('data:'),
     });
     return page.screens[0];
   };
@@ -180,7 +180,7 @@ describe('model, two screens of one name', () => {
       before: dir,
       after: dir,
       pixels: PIXELS,
-      encode: async () => 'data:',
+      encode: () => Promise.resolve('data:'),
     });
     const names = page.screens.map((s) => s.name);
     expect(new Set(names).size).toBe(names.length);
@@ -246,7 +246,7 @@ describe('model, the edges', () => {
         writeFileSync(path.join(dir, f), png(changed));
       }
     }
-    const [page] = await model({ rows, before, after, pixels: PIXELS, encode: async () => 'x' });
+    const [page] = await model({ rows, before, after, pixels: PIXELS, encode: () => Promise.resolve('x') });
     expect(page.screens.map((s) => [s.name, s.views.length])).toEqual([
       ['A', 1],
       ['R', 1],

@@ -19,10 +19,11 @@ const item = (w: number): Item => ({
   box: { x: 0, y: 0, w, h: 50 },
 });
 const grab = (w: number) =>
-  (async (url: string) => ({
-    screen: { width: 402, height: 300, items: [item(w)] },
-    png: Buffer.from(url),
-  })) as unknown as typeof capture;
+  ((url: string) =>
+    Promise.resolve({
+      screen: { width: 402, height: 300, items: [item(w)] },
+      png: Buffer.from(url),
+    })) as unknown as typeof capture;
 const dir = () => mkdtempSync(path.join(tmpdir(), 'gate-s-'));
 
 /** A directory of build results, one state for each width given, in the order given. */

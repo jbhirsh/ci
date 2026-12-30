@@ -88,7 +88,7 @@ describe('the row a push leaves to its author (ci#140)', () => {
   /** The check's Revisions problems at `head`, on a push or on an edit. */
   const problems = (body: string, head: string, pushed = false) =>
     bodyProblems(body, head, { pushed }).filter((p) => /Revisions/.test(p));
-  const toFill = (head: string) => [
+  const toFill = (head: string): unknown[] => [
     expect.stringContaining(`fill Revisions' current revision, \`${head.slice(0, 7)}\`: `),
   ];
   const ROW = '| The cap fails closed | It is the only paid API |';

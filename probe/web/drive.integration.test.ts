@@ -55,7 +55,7 @@ async function launched(ready: string): Promise<Browser> {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   await page.goto(ready);
-  context.newPage = async () => page;
+  context.newPage = () => Promise.resolve(page);
   context.close = async () => {
     context.removeAllListeners();
     page.removeAllListeners();
@@ -63,9 +63,9 @@ async function launched(ready: string): Promise<Browser> {
     await context.clearCookies();
     await page.goto('about:blank');
   };
-  browser.newContext = async (asked) => {
+  browser.newContext = (asked) => {
     expect(asked).toEqual(options);
-    return context;
+    return Promise.resolve(context);
   };
   return browser;
 }

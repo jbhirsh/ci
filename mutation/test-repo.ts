@@ -28,10 +28,10 @@ const IDENTITY = {
  */
 export function isolateGit() {
   const saved = { ...process.env };
-  for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete process.env[key];
+  for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) Reflect.deleteProperty(process.env, key);
   Object.assign(process.env, IDENTITY);
   return () => {
-    for (const key of Object.keys(process.env)) delete process.env[key];
+    for (const key of Object.keys(process.env)) Reflect.deleteProperty(process.env, key);
     Object.assign(process.env, saved);
   };
 }

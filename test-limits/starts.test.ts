@@ -16,7 +16,7 @@ describe('watch', () => {
   });
 
   it('keeps what a call promisifies to, and notes that too', async () => {
-    const exec = Object.assign(vi.fn(), { [promisify.custom]: vi.fn(async () => ({ stdout: 'out' })) });
+    const exec = Object.assign(vi.fn(), { [promisify.custom]: vi.fn(() => Promise.resolve({ stdout: 'out' })) });
     const target = Object.fromEntries(calls.map((name) => [name, vi.fn()])) as never as Parameters<typeof watch>[0];
     target.exec = exec;
     const note = vi.fn();

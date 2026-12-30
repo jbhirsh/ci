@@ -12,13 +12,14 @@ const HEADERS = {
 /** A fetch that fails every call with this status, its text from `text`. */
 const failing =
   (status: number, text: () => Promise<string>): Fetch =>
-  async () => ({
-    ok: false,
-    status,
-    json: async () => ({}),
-    text,
-    headers: { get: () => null },
-  });
+  () =>
+    Promise.resolve({
+      ok: false,
+      status,
+      json: () => Promise.resolve({}),
+      text,
+      headers: { get: () => null },
+    });
 
 describe('github', () => {
   it('needs a token', () => {
@@ -92,17 +93,17 @@ describe('github', () => {
   });
   it('reads at most 30 pages of a list', async () => {
     let calls = 0;
-    const endless: Fetch = async () => {
+    const endless: Fetch = () => {
       calls++;
       // A runaway loop ends here rather than hanging the test.
-      if (calls > 31) throw new Error('read past the cap');
-      return {
+      if (calls > 31) return Promise.reject(new Error('read past the cap'));
+      return Promise.resolve({
         ok: true,
         status: 200,
-        json: async () => [calls],
-        text: async () => '',
+        json: () => Promise.resolve([calls]),
+        text: () => Promise.resolve(''),
         headers: { get: () => `<https://api.github.com/x?page=${calls + 1}>; rel="next"` },
-      };
+      });
     };
     const items = await github('t', endless).list('/x');
     expect(calls).toBe(30);
@@ -115,7 +116,7 @@ describe('github', () => {
   it('keeps the first 300 characters of a failure', async () => {
     const api = github(
       't',
-      failing(500, async () => 'x'.repeat(301)),
+      failing(500, () => Promise.resolve('x'.repeat(301))),
     );
     await expect(api.get('/r')).rejects.toThrow(new Error(`GitHub GET /r failed: 500 ${'x'.repeat(300)}`));
   });

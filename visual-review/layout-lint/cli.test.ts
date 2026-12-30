@@ -14,7 +14,7 @@ import type { Item, Screen } from './types.ts';
 // `pageHtml` made too. cli.more.test.ts holds that runPage reports its faults.
 vi.mock('./crops.ts', async (orig) => ({
   ...(await orig<typeof import('./crops.ts')>()),
-  checkCrops: async () => [],
+  checkCrops: () => Promise.resolve([]),
 }));
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
@@ -37,7 +37,8 @@ const off: Item[] = [
 const screen = (items: Item[]): Screen => ({ width: 402, height: 300, items });
 const grab =
   (s: Screen): typeof capture =>
-  async () => ({ screen: s, png: Buffer.from('png') });
+  () =>
+    Promise.resolve({ screen: s, png: Buffer.from('png') });
 const flags = (dir: string, extra: [string, string][] = []) =>
   new Map<string, string>([['name', 'edit'], ['out', dir], ['url', 'u'], ...extra]);
 
@@ -45,9 +46,9 @@ describe('runLint scope', () => {
   it('hands --scope to both captures, a mock taking its own --mock-scope', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'cli-'));
     const seen: (string | undefined)[] = [];
-    const spy: typeof capture = async (_url, _steps, o = {}) => {
+    const spy: typeof capture = (_url, _steps, o = {}) => {
       if (o.condition === undefined) seen.push(o.scope);
-      return { screen: screen([item('a')]), png: Buffer.from('png') };
+      return Promise.resolve({ screen: screen([item('a')]), png: Buffer.from('png') });
     };
     await runLint(
       flags(dir, [
@@ -96,10 +97,12 @@ describe('runLint', () => {
     const mock = screen([item('a', { key: 'k', box: { x: 0, y: 0, w: 10, h: 10 } })]);
     const build = screen([item('a', { key: 'k', box: { x: 0, y: 0, w: 30, h: 10 } })]);
     const grabs = [build, mock];
-    const code = await runLint(flags(dir, [['mock', 'm']]), async (_url, _steps, o = {}) => ({
-      screen: o.condition === undefined ? (grabs.shift() as Screen) : screen([]),
-      png: Buffer.from('p'),
-    }));
+    const code = await runLint(flags(dir, [['mock', 'm']]), (_url, _steps, o = {}) =>
+      Promise.resolve({
+        screen: o.condition === undefined ? (grabs.shift() as Screen) : screen([]),
+        png: Buffer.from('p'),
+      }),
+    );
     expect(code).toBe(1);
     expect(findingsFor(readResult(path.join(dir, 'edit-lint.json')))[0].rule).toBe('matches-mock');
     expect(readFileSync(path.join(dir, 'edit-lint-mock.png')).length).toBe(1);
@@ -237,9 +240,9 @@ describe('screen size', () => {
   it('hands --width and --height to the build, and the mock its own or the same', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'cli-'));
     const seen: unknown[][] = [];
-    const spy: typeof capture = async (_url, _steps, o = {}) => {
+    const spy: typeof capture = (_url, _steps, o = {}) => {
       if (o.condition === undefined) seen.push([o.width, o.height]);
-      return { screen: screen([item('a')]), png: Buffer.from('png') };
+      return Promise.resolve({ screen: screen([item('a')]), png: Buffer.from('png') });
     };
     await runLint(
       flags(dir, [
@@ -267,10 +270,11 @@ describe('an empty measurement', () => {
   it('fails loudly, for the build and for the mock, instead of passing with no checks', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'cli-'));
     await expect(runLint(flags(dir), grab(screen([])))).rejects.toThrow('nothing was measured in the build');
-    const mockEmpty: typeof capture = async (u) => ({
-      screen: screen(u.endsWith('/m') ? [] : [item('a')]),
-      png: Buffer.from('png'),
-    });
+    const mockEmpty: typeof capture = (u) =>
+      Promise.resolve({
+        screen: screen(u.endsWith('/m') ? [] : [item('a')]),
+        png: Buffer.from('png'),
+      });
     await expect(runLint(flags(dir, [['mock', 'm']]), mockEmpty)).rejects.toThrow('nothing was measured in the mock');
   });
 });
@@ -283,12 +287,13 @@ describe('a blank picture', () => {
       return quickPng(img);
     })();
     const dir = mkdtempSync(path.join(tmpdir(), 'cli-'));
-    const blankBuild: typeof capture = async () => ({ screen: screen([item('a')]), png: flat });
+    const blankBuild: typeof capture = () => Promise.resolve({ screen: screen([item('a')]), png: flat });
     await expect(runLint(flags(dir), blankBuild)).rejects.toThrow('the build picture is blank');
-    const blankMock: typeof capture = async (u) => ({
-      screen: screen([item('a')]),
-      png: u.endsWith('/m') ? flat : Buffer.from('png'),
-    });
+    const blankMock: typeof capture = (u) =>
+      Promise.resolve({
+        screen: screen([item('a')]),
+        png: u.endsWith('/m') ? flat : Buffer.from('png'),
+      });
     await expect(runLint(flags(dir, [['mock', 'm']]), blankMock)).rejects.toThrow('the mock picture is blank');
   });
 });

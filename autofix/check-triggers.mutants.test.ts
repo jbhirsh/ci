@@ -74,7 +74,7 @@ describe('the command line', () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     expect(await runAsScript(file, [], { APP_ROOT: app(['CI']) })).toBe(0);
     expect(exit).not.toHaveBeenCalled();
-    expect(log.mock.calls.map((c) => c[0])).toEqual([
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([
       'autofix triggers: CI (every pull-request workflow listed or exempt)',
     ]);
   });
@@ -86,6 +86,8 @@ describe('the command line', () => {
     });
     await expect(runAsScript(file, [], { APP_ROOT: app(['Nope', 'CI']) })).rejects.toThrow('exit');
     expect(exit).toHaveBeenCalledWith(1);
-    expect(log.mock.calls.map((c) => c[0])).toEqual([`::error::${STUB} lists "Nope", which no workflow is named`]);
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([
+      `::error::${STUB} lists "Nope", which no workflow is named`,
+    ]);
   });
 });

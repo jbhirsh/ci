@@ -10,8 +10,8 @@ describe('a load with saved data', () => {
   it.each([false, true])('settles when storage changed: %s', async (changed) => {
     vi.mocked(settle).mockClear();
     const page = {
-      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
-      evaluate: async () => changed,
+      goto: () => Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: () => Promise.resolve(changed),
     } as unknown as Page;
     await replay(page, 'http://app.test', '/', { steps: [], seams: { saved: { key: 'value' } }, saved: true });
     expect(settle).toHaveBeenCalledOnce();

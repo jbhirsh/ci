@@ -147,13 +147,13 @@ describe('describeProblems', () => {
 
 describe('motionAfterEach', () => {
   const hook = () => {
-    let run: Parameters<MotionTest['afterEach']>[0] = async () => undefined;
+    let run: Parameters<MotionTest['afterEach']>[0] = () => Promise.resolve(undefined);
     motionAfterEach({ afterEach: (h) => (run = h) });
     return run;
   };
   const fake = (found: unknown) => ({
-    emulateMedia: vi.fn(async () => undefined),
-    evaluate: vi.fn(async () => found),
+    emulateMedia: vi.fn(() => Promise.resolve(undefined)),
+    evaluate: vi.fn(() => Promise.resolve(found)),
   });
 
   it('fails the test, listing what moves', async () => {
