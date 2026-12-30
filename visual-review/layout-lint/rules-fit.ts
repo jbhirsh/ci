@@ -251,12 +251,14 @@ const FIELD_MAX = 200;
 
 /** The nearest words left of a field, on its line and in its layer. */
 function labelOf(screen: Screen, f: Item): Item | undefined {
+  // Words a field holds as its value are no label, so a row of boxed choices has none among them.
+  const fields = screen.items.filter((g) => fieldValue(screen, g));
   return screen.items
     .filter(
       (o) =>
         o.kind === 'text' &&
         o.font &&
-        !(o !== f && within(o.box, f.box)) &&
+        !fields.some((g) => within(o.box, g.box)) &&
         // words behind a menu or popover are no label for a field in it, nor the other way round
         !!o.floating === !!f.floating &&
         o.layers?.[0] === f.layers?.[0] &&

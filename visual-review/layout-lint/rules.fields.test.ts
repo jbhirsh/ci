@@ -317,6 +317,22 @@ describe('labelField', () => {
     expect(run(field({ kind: 'text' }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab())).toEqual([]);
   });
 
+  it('takes no other box’s value for a label, as in a row of boxed choices', () => {
+    // Two 84px choices 8px apart, so the first's digit ends within a label's reach of the second.
+    const one = value({ id: 'v1', label: '1', box: { x: 46, y: 110, w: 9, h: 20 } });
+    const two = value({ id: 'v2', label: '2', box: { x: 138, y: 110, w: 9, h: 20 } });
+    const edged = { bg: '', border: '1px solid', radius: 8 };
+    const boxed = (id: string, x: number, over: Partial<Item> = {}) =>
+      field({ id, field: undefined, paint: edged, box: { x, y: 100, w: 84, h: 40 }, ...over });
+    expect(run(boxed('a', 8), one, boxed('b', 100), two)).toEqual([]);
+    expect(run(field({ id: 'a', box: { x: 8, y: 100, w: 84, h: 40 } }), one, boxed('b', 100), two)).toEqual([]);
+    // With no box of its own, the word beside it is a label again.
+    expect(run(one, boxed('b', 100), two)).toHaveLength(1);
+    // A card that holds both the label and the field takes nothing from the label.
+    const card = boxed('c', 0, { box: { x: 0, y: 80, w: 300, h: 80 } });
+    expect(run(card, field(), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab())).toHaveLength(1);
+  });
+
   it('needs exactly one text with a font in the field, and a label with a font beside it', () => {
     const narrow = { box: { x: 110, y: 110, w: 20, h: 20 } };
     expect(run(field(), value(narrow), value({ ...narrow, id: 'v2' }), lab())).toEqual([]);
