@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   APPS,
+  CI_ROOT,
   companionProblem,
   loadManifest,
   lstatOrNull,
@@ -12,6 +13,7 @@ import {
   pathProblem,
   resolve,
 } from './manifest.ts';
+import type { Manifest } from './manifest.ts';
 
 const all = ['BoardGames', 'fog-and-frontier', 'sift'];
 const entry = (more: Record<string, unknown> = {}) => ({
@@ -376,5 +378,26 @@ describe('the retired list, its apps', () => {
   it.each([[[]], [['sift', 'nope']], ['sift']])('refuses the apps %j', (apps) => {
     const retired = [{ path: 'b', apps, why: 'x' }];
     expect(manifestProblems({ ...base, retired }).join('; ')).toContain('apps must list apps');
+  });
+});
+
+describe('the synced files’ own imports', () => {
+  it('each name a file the same apps are sent, where the import looks for it', () => {
+    const { files } = JSON.parse(readFileSync(path.join(CI_ROOT, 'sync/manifest.json'), 'utf8')) as Manifest;
+    const missing: string[] = [];
+    for (const file of files.filter((f) => /\.(?:ts|js|tmpl)$/.test(f.source))) {
+      const source = readFileSync(path.join(CI_ROOT, file.source), 'utf8');
+      for (const [, imported = ''] of source.matchAll(/from '(\.[^']+\.ts)'/g)) {
+        // An import of a file this repo doesn't hold is the app's own, such as the coverage adapter.
+        if (!existsSync(path.join(CI_ROOT, path.dirname(file.source), imported))) continue;
+        const target = path.join(path.dirname(file.path), imported);
+        for (const app of file.apps) {
+          if (!files.some((f) => f.path === target && f.apps.includes(app))) {
+            missing.push(`${app}: ${file.path} imports ${target}`);
+          }
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });

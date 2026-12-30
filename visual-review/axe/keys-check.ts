@@ -7,7 +7,6 @@
 // With `fewRepeats`, a long list's later items are passed over.
 
 import type { Page } from '@playwright/test';
-import { must } from '../../lib/must.ts';
 
 /** One thing the walk found wrong, in words a person can act on. */
 export type KeyProblem = { criterion: string; what: string; where: string };
@@ -226,10 +225,11 @@ const luminance = ([r, g, b]: Rgba): number => {
 };
 /** WCAG's contrast ratio of two colours (the first drawn over the second when it is see-through). */
 export function contrast(a: Rgba, b: Rgba): number {
-  const [hi, lo] = [luminance(over(a, b)), luminance(b)].sort((x, y) => y - x);
-  return (must(hi) + 0.05) / (must(lo) + 0.05);
+  const top = luminance(over(a, b));
+  const under = luminance(b);
+  return (Math.max(top, under) + 0.05) / (Math.min(top, under) + 0.05);
 }
-const differs = (a: Rgba, b: Rgba) => a.some((v, i) => Math.abs(v - must(b[i])) > 1);
+const differs = (a: Rgba, b: Rgba) => a.some((v, i) => Math.abs(v - Number(b[i])) > 1);
 
 /**
  * The strongest focus sign and the color it is measured against. It is 'text' for the browser's
@@ -242,7 +242,9 @@ export function indicator(on: Look, off: Look): { sign: Rgba; against: Rgba } | 
   if (on.layers.some((l) => l.outline === 'auto')) return 'text';
   const seen = { underlined: false };
   on.layers.forEach((l, i) => {
-    const o = must(off.layers[i]);
+    const o = off.layers[i];
+    // both looks are of one element, so they have the same layers
+    if (!o) throw new Error(`no layer ${i} without the focus`);
     if (l.outline && l.outline !== 'auto') found.push({ sign: l.outline, against: l.behind });
     for (const sh of l.shadows)
       if (sh.color[3] > 0 && !o.shadows.some((x) => x.text === sh.text))
