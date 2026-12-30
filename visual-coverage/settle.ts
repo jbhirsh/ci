@@ -16,18 +16,36 @@ import type { Locator, Page, PageRequest } from './keys.ts';
 const TIMER_CAP_MS = 1500;
 /** Only ends a hang: reaching it fails, and never counts as "opened nothing". */
 const SETTLE_LIMIT_MS = 30_000;
-/** How long a control has to be clickable. Past it, it counts as covered or off screen. */
+/** How long a control has to be clickable before Playwright's log is asked what holds it up. */
 export const CLICK_LIMIT_MS = 3000;
 /** Only ends a hang. A loaded machine can take seconds to handle a click it was given. */
 export const HANDLED_LIMIT_MS = 30_000;
 
+/** What Playwright's call log says of a control that something is wrong with. */
+const BLOCKED = /intercepts pointer events|element is not |outside of the viewport/;
+
 /**
- * Clicks, with a limit for each half: a trial that finds the control ready, then the click itself.
- *
- * `ready` is the trial's limit. A replayed control is known to be there, so it takes the hang's.
+ * A trial that ran out of time with nothing in its way. Its control was found, and the log names no
+ * cover or fault.
+ */
+const onlySlow = (error: unknown): boolean =>
+  error instanceof Error &&
+  error.name === 'TimeoutError' &&
+  error.message.includes('locator resolved to') &&
+  !BLOCKED.test(error.message);
+
+/**
+ * Clicks, after a trial finds the control ready. `ready` is the trial's limit, and a trial that was
+ * only slow gets the hang's.
  */
 export async function click(target: Locator, ready: number = CLICK_LIMIT_MS): Promise<void> {
-  await target.click({ trial: true, timeout: ready });
+  try {
+    await target.click({ trial: true, timeout: ready });
+  } catch (error) {
+    // A trial already given the hang's limit has had its time.
+    if (ready >= HANDLED_LIMIT_MS || !onlySlow(error)) throw error;
+    await target.click({ trial: true, timeout: HANDLED_LIMIT_MS });
+  }
   await target.click({ timeout: HANDLED_LIMIT_MS });
 }
 

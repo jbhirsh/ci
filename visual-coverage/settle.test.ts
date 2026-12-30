@@ -263,6 +263,54 @@ describe('click', () => {
     expect(calls).toEqual([{ trial: true, timeout: 3000 }, { timeout: 30_000 }]);
   });
 
+  const timedOut = (log: string) => {
+    const calls: unknown[] = [];
+    const locator = {
+      click: async (options: { trial?: boolean; timeout: number }) => {
+        calls.push(options);
+        if (options.timeout === 3000) throw Object.assign(new Error(log), { name: 'TimeoutError' });
+      },
+    };
+    return { calls, locator: locator as unknown as Parameters<typeof click>[0] };
+  };
+  const found = 'locator.click: Timeout 3000ms exceeded.\n  - locator resolved to <button>';
+
+  it('gives a trial that was only slow the hang limit', async () => {
+    const { calls, locator } = timedOut(`${found}\n  - waiting for element to be visible, enabled and stable`);
+    await click(locator);
+    expect(calls).toEqual([{ trial: true, timeout: 3000 }, { trial: true, timeout: 30_000 }, { timeout: 30_000 }]);
+  });
+
+  it.each([
+    `${found}\n  - <div></div> intercepts pointer events`,
+    `${found}\n  - element is not enabled`,
+    `${found}\n  - element is outside of the viewport`,
+    'locator.click: Timeout 3000ms exceeded.\n  - waiting for locator',
+  ])('throws at once for a control with something in its way, or gone: %s', async (log) => {
+    const { calls, locator } = timedOut(log);
+    await expect(click(locator)).rejects.toThrow('Timeout');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('gives a trial no second turn once it has had the hang limit', async () => {
+    let calls = 0;
+    const locator = {
+      click: async () => {
+        calls++;
+        throw Object.assign(new Error(found), { name: 'TimeoutError' });
+      },
+    };
+    await expect(click(locator as unknown as Parameters<typeof click>[0], 30_000)).rejects.toThrow('Timeout');
+    expect(calls).toBe(1);
+  });
+
+  it('throws at once for any other failure, whatever its words', async () => {
+    const locator = { click: async () => Promise.reject(new Error(`${found}\n  - waiting for element`)) };
+    await expect(click(locator as unknown as Parameters<typeof click>[0])).rejects.toThrow('Timeout');
+    const thrown = { click: async () => Promise.reject(found) };
+    await expect(click(thrown as unknown as Parameters<typeof click>[0])).rejects.toBe(found);
+  });
+
   it('never clicks a control the trial refused', async () => {
     const { calls, locator } = target(true);
     await expect(click(locator)).rejects.toThrow('covered');
