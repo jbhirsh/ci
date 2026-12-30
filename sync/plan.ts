@@ -52,11 +52,13 @@ function renamed(before: string, after: string): boolean {
 
 /** The longest common run of x[i..] and y[j..], for every i and j. */
 function commonRuns(x: string[], y: string[]) {
-  const lengths = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
-  const run = (i: number, j: number) => must(must(lengths[i])[j]);
+  // One flat table, read with a default: a checked lookup per cell is too slow for millions.
+  const width = y.length + 1;
+  const lengths = new Uint32Array((x.length + 1) * width);
+  const run = (i: number, j: number) => lengths[i * width + j] ?? 0;
   for (let i = x.length - 1; i >= 0; i--) {
     for (let j = y.length - 1; j >= 0; j--) {
-      must(lengths[i])[j] = x[i] === y[j] ? run(i + 1, j + 1) + 1 : Math.max(run(i + 1, j), run(i, j + 1));
+      lengths[i * width + j] = x[i] === y[j] ? run(i + 1, j + 1) + 1 : Math.max(run(i + 1, j), run(i, j + 1));
     }
   }
   return run;
