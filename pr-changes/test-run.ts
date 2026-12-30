@@ -107,9 +107,9 @@ export function fakeIo({
       state.body = b;
     },
     commits: () => commits,
-    verify: async (link, sha) => {
+    verify: (link, sha) => {
       state.verified.push(link);
-      return verify(link, sha);
+      return Promise.resolve(verify(link, sha));
     },
     upload: upload
       ? (list, staged) => {

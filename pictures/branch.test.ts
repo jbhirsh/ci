@@ -477,7 +477,7 @@ describe('main', () => {
 
   it('reports a non-Error throw as text', () => {
     const del = () => {
-      throw 'boom';
+      throw 'boom' as unknown;
     };
     expect(run(['delete'], {}, { del }).errors).toEqual(['boom']);
   });

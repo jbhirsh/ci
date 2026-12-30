@@ -133,7 +133,7 @@ describe('rebaseReason', () => {
     expect(rebaseReason('cd /x && git -C /y -c a.b=c -c rebase.reason=ci#561 push origin HEAD')).toBe('ci#561');
   });
 
-  it('lets a reason name any git word', async () => {
+  it('lets a reason name any git word', () => {
     const command = "git -c rebase.reason='needs merge of ci#561' push";
     const deps = { ...fakes(), read: () => null };
     expect(pushing(command, deps)).toEqual({ moves: false, toPr: true });

@@ -21,7 +21,7 @@ const KEPT = ['TMPDIR', 'GIT_ALLOW_PROTOCOL', 'HTTPS_PROXY', 'https_proxy', 'NO_
 
 /** Makes Node's own `process.env` hold exactly `values`, so it keeps its string-only rules. */
 function setEnv(values: Env) {
-  for (const name of Object.keys(process.env)) delete process.env[name];
+  for (const name of Object.keys(process.env)) Reflect.deleteProperty(process.env, name);
   for (const [name, value] of Object.entries(values)) {
     if (value !== undefined) process.env[name] = value;
   }

@@ -312,7 +312,7 @@ describe('a report with parts missing or repeated', () => {
       io: {
         before: () => null,
         now: () => '',
-        format: async () => null,
+        format: () => Promise.resolve(null),
         exists: () => false,
         ranges: () => null,
         diff: () => '',
@@ -343,7 +343,7 @@ describe('too many caught for one job', () => {
         io: {
           before: () => null,
           now: () => null,
-          format: async () => null,
+          format: () => Promise.resolve(null),
           exists: () => false,
           ranges: () => [],
           diff: () => '',

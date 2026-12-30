@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { findingsFor, readResult } from './result.ts';
 import { MEASURE } from './measure.ts';
+import { pageFunction } from '../../lib/test-page-function.ts';
 
 const screen = { width: 402, height: 100, items: [] };
 const good = { name: 'normal', checked: 4, build: screen, buildFile: 'normal-lint-build.png' };
@@ -82,6 +83,6 @@ describe('readResult', () => {
 
 describe('MEASURE', () => {
   it('is an expression a browser can run: it parses', () => {
-    expect(() => new Function(`return ${MEASURE}`)).not.toThrow();
+    expect(() => pageFunction(`return ${MEASURE}`)).not.toThrow();
   });
 });

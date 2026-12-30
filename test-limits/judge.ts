@@ -62,7 +62,7 @@ export function judge(times: Times, marksOf: (file: string) => readonly Mark[]):
   for (const { file } of times.tests) if (!marks.has(file)) marks.set(file, marksOf(file));
   const judged = times.tests.map((test) => {
     // set just above, for every test's file
-    const excused = isIntegrationFile(test.file) || marks.get(test.file)!.some((mark) => covers(mark, test));
+    const excused = isIntegrationFile(test.file) || must(marks.get(test.file)).some((mark) => covers(mark, test));
     return { ...test, limit: excused ? HARD_LIMIT : LIMIT };
   });
   return {

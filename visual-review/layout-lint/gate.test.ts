@@ -19,10 +19,11 @@ const item = (over: Partial<Item> = {}): Item => ({
 });
 const screen = (items: Item[]) => ({ width: 402, height: 300, items });
 const grab = (build: Item[], mock: Item[]) =>
-  (async (url: string) => ({
-    screen: screen(url.endsWith('/mock') ? mock : build),
-    png: Buffer.from(url),
-  })) as unknown as typeof capture;
+  ((url: string) =>
+    Promise.resolve({
+      screen: screen(url.endsWith('/mock') ? mock : build),
+      png: Buffer.from(url),
+    })) as unknown as typeof capture;
 const realPng = (w: number, h: number) => {
   const W = w * 4;
   const data = new Uint8Array(W * h * 4 * 4).fill(255);
@@ -37,15 +38,16 @@ async function run(out: string, build: Item[], mock: Item[], name = 's') {
 }
 
 describe('a mock of one component, smaller than the build', () => {
-  const small = (async (url: string) => ({
-    // small, as the build's picture is cut to the size both screens share
-    screen: url.endsWith('/mock')
-      ? { width: 100, height: 50, items: [item()] }
-      : { width: 134, height: 300, items: [item()] },
-    // the rule reads screen sizes, not picture sizes. Tiny pictures spare the CPU: full-size took
-    // 15 times longer on a busy runner
-    png: realPng(url.endsWith('/mock') ? 30 : 40, url.endsWith('/mock') ? 15 : 90),
-  })) as unknown as typeof capture;
+  const small = ((url: string) =>
+    Promise.resolve({
+      // small, as the build's picture is cut to the size both screens share
+      screen: url.endsWith('/mock')
+        ? { width: 100, height: 50, items: [item()] }
+        : { width: 134, height: 300, items: [item()] },
+      // the rule reads screen sizes, not picture sizes. Tiny pictures spare the CPU: full-size took
+      // 15 times longer on a busy runner
+      png: realPng(url.endsWith('/mock') ? 30 : 40, url.endsWith('/mock') ? 15 : 90),
+    })) as unknown as typeof capture;
   const base = () => ({ name: 's', out: dir(), url: 'build', mock: 'mock', main: 'main', drift: true });
   it('fails with no scope', async () => {
     await expect(lintState(base(), small)).rejects.toThrow('the mock is smaller than the build');

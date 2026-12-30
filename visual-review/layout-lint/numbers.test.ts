@@ -220,7 +220,7 @@ describe('a drop-down as wide as its contents', () => {
   it('flags a wider one, on a wide screen too', () => {
     const [f] = dropWidth(screen([panel(288)], 1470));
     expect(f).toMatchObject({ rule: 'drop-width', severity: 'fix', item: 'p' });
-    expect(f!.measured).toBe('288px wide, its contents and button need 200px');
+    expect(f?.measured).toBe('288px wide, its contents and button need 200px');
   });
 });
 

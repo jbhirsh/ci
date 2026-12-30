@@ -12,7 +12,7 @@ import type { Item, Screen } from './types.ts';
 // `pageHtml` made too. cli.more.test.ts holds that runPage reports its faults.
 vi.mock('./crops.ts', async (orig) => ({
   ...(await orig<typeof import('./crops.ts')>()),
-  checkCrops: async () => [],
+  checkCrops: () => Promise.resolve([]),
 }));
 
 afterEach(() => vi.restoreAllMocks());
@@ -37,7 +37,8 @@ const off: Item[] = [
 const screen = (items: Item[]): Screen => ({ width: 402, height: 300, items });
 const grab =
   (s: Screen): typeof capture =>
-  async () => ({ screen: s, png: Buffer.from('png') });
+  () =>
+    Promise.resolve({ screen: s, png: Buffer.from('png') });
 const flags = (dir: string, extra: [string, string][] = []) =>
   new Map<string, string>([['name', 'edit'], ['out', dir], ['url', 'u'], ...extra]);
 const dirOf = () => mkdtempSync(path.join(tmpdir(), 'cli-page-'));
@@ -75,9 +76,9 @@ describe('runLint: its flags', () => {
       return f;
     };
     const seen: Record<string, unknown> = {};
-    const spy: typeof capture = async (url, st) => {
+    const spy: typeof capture = (url, st) => {
       seen[url] = st;
-      return { screen: screen([item('a', { key: 'a' })]), png: Buffer.from('png') };
+      return Promise.resolve({ screen: screen([item('a', { key: 'a' })]), png: Buffer.from('png') });
     };
     const build = new Map(
       flags(dir, [

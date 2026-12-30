@@ -64,29 +64,33 @@ const fakePage = (
   const log: string[] = [];
   let measures = 0;
   const page: LivePage = {
-    evaluate: async <T>(script: string) => {
+    evaluate: <T>(script: string) => {
       const step = stepOf(script);
       if (step) log.push(step);
       if (step === 'measure') {
         measures += 1;
-        if (measures === o.failAt) throw new Error('measure failed');
-        return measured(o.control) as T;
+        if (measures === o.failAt) return Promise.reject(new Error('measure failed'));
+        return Promise.resolve(measured(o.control) as T);
       }
-      if (script === 'window.scrollY') return (o.scrolled ?? 0) as T;
-      if (script === 'devicePixelRatio') return 1 as T;
-      return true as T;
+      if (script === 'window.scrollY') return Promise.resolve((o.scrolled ?? 0) as T);
+      if (script === 'devicePixelRatio') return Promise.resolve(1 as T);
+      return Promise.resolve(true as T);
     },
     viewportSize: () => (o.size === undefined ? { width: 390, height: 700 } : o.size),
-    setViewportSize: async (s) => {
+    setViewportSize: (s) => {
       log.push(`size ${s.width}x${s.height}`);
+
+      return Promise.resolve();
     },
-    screenshot: async ({ clip }) => {
+    screenshot: ({ clip }) => {
       log.push(`picture ${clip.width}x${clip.height}`);
-      return quickPng({
-        width: clip.width,
-        height: clip.height,
-        data: new Uint8Array(clip.width * clip.height * 4),
-      });
+      return Promise.resolve(
+        quickPng({
+          width: clip.width,
+          height: clip.height,
+          data: new Uint8Array(clip.width * clip.height * 4),
+        }),
+      );
     },
   };
   return { page, log };

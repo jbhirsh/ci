@@ -88,16 +88,15 @@ const env = {
 /**
  * Runs main, checking that it fetches none of the links it attached.
  */
-async function run(values: Record<string, string | undefined>, cwd: string, fake: ReturnType<typeof fakeGh>) {
+function run(values: Record<string, string | undefined>, cwd: string, fake: ReturnType<typeof fakeGh>) {
   const logs: string[] = [];
   const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'));
-  try {
+  // main throws rather than rejects, and the tests expect a rejection.
+  return new Promise<{ url: ReturnType<typeof main>; logs: string[] }>((resolve) => {
     const url = main({ env: values, cwd, gh: fake.gh, log: (l) => logs.push(l) });
     expect(fetch).not.toHaveBeenCalled();
-    return { url, logs };
-  } finally {
-    fetch.mockRestore();
-  }
+    resolve({ url, logs });
+  }).finally(() => fetch.mockRestore());
 }
 
 const verbs = (calls: string[][]) => calls.map((c) => (c[0] === 'api' ? `api ${c[1]}` : c.slice(0, 3).join(' ')));

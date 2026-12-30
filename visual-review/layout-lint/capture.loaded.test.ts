@@ -1,6 +1,7 @@
 // What a capture runs in the page before it measures, run here over a fake document.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOADED } from './capture.ts';
+import { pageFunction } from '../../lib/test-page-function.ts';
 
 /** An image that loads when `load` is called. */
 function image(currentSrc: string) {
@@ -24,7 +25,7 @@ const run = (images: ReturnType<typeof image>[], frame: (then: () => void) => vo
   vi.useFakeTimers();
   vi.stubGlobal('document', { images });
   vi.stubGlobal('requestAnimationFrame', frame);
-  return new Function(`return ${LOADED}`)() as Promise<boolean>;
+  return pageFunction<() => Promise<boolean>>(`return ${LOADED}`)();
 };
 
 describe('LOADED', () => {

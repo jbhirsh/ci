@@ -35,7 +35,7 @@ export function fakeSdk(messages: unknown[], behaviour: { throws?: string; then?
     /**
      * @yields {unknown} each message
      */
-    query: async function* ({ prompt, options }: { prompt: string; options: Loose }) {
+    query: function* ({ prompt, options }: { prompt: string; options: Loose }) {
       seen.prompt = prompt;
       seen.options = options;
       seen.calls.push({ prompt, options });

@@ -33,7 +33,7 @@ describe('signedIn', () => {
         async (life, steps) => {
           const file = path.join(mkdtempSync(path.join(tmpdir(), 'identity-')), 'oidc-token');
           let now = 1000;
-          const mint = async () => `h.${encode({ iat: now, exp: now + life })}.s`;
+          const mint = () => Promise.resolve(`h.${encode({ iat: now, exp: now + life })}.s`);
           const refresh = await signedIn(file, mint, () => now);
           for (const step of steps) {
             now += step;

@@ -12,7 +12,7 @@ import { cli as selftest } from './selftest.ts';
 function repo() {
   const root = mkdtempSync(path.join(tmpdir(), 'comment-only-'));
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) Reflect.deleteProperty(env, key);
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env, encoding: 'utf8' });
   const commit = (files: Record<string, string | null>) => {

@@ -42,11 +42,12 @@ const args = (dir: string, more: object = {}) => ({
   repo: 'o/App',
   runId: '55',
   api: () => ({ expires_at: '2027-03-01T10:00:00Z' }),
-  build: async (_: PageRequest, o: { title: string; until: string }) => ({
-    html: `${o.title} ${o.until}`,
-    missing: [],
-  }),
-  upload: vi.fn(async () => 8),
+  build: (_: PageRequest, o: { title: string; until: string }) =>
+    Promise.resolve({
+      html: `${o.title} ${o.until}`,
+      missing: [],
+    }),
+  upload: vi.fn(() => Promise.resolve(8)),
   now: Date.parse('2026-12-22T00:00:00Z'),
   ...more,
 });
@@ -75,7 +76,7 @@ describe('addPage', () => {
     ] as const) {
       const dir = handoff();
       await addPage(
-        args(dir, { request: { ...request, gifs }, build: async () => ({ html: '', missing: [...missing] }) }),
+        args(dir, { request: { ...request, gifs }, build: () => Promise.resolve({ html: '', missing: [...missing] }) }),
       );
       expect(read(dir).record.page).toBe(page);
     }
@@ -90,8 +91,8 @@ describe('addPage', () => {
   });
 
   it("leaves the run's link, only when not all pictures are shown, and fails saying why", async () => {
-    const upload = async () => {
-      throw new Error('no token');
+    const upload = () => {
+      return Promise.reject(new Error('no token'));
     };
     const dir = handoff();
     await expect(addPage(args(dir, { upload }))).rejects.toMatchObject({

@@ -13,7 +13,7 @@ import type { Item, Screen } from './types.ts';
 // `pageHtml` made too. cli.more.test.ts holds that runPage reports its faults.
 vi.mock('./crops.ts', async (orig) => ({
   ...(await orig<typeof import('./crops.ts')>()),
-  checkCrops: async () => [],
+  checkCrops: () => Promise.resolve([]),
 }));
 
 afterEach(() => vi.restoreAllMocks());
@@ -28,7 +28,8 @@ const item = (id: string): Item => ({
 const screen = (items: Item[]): Screen => ({ width: 402, height: 300, items });
 const grabOf =
   (items: Item[] = [item('a')]): typeof capture =>
-  async () => ({ screen: screen(items), png: Buffer.from('png') });
+  () =>
+    Promise.resolve({ screen: screen(items), png: Buffer.from('png') });
 
 function manifest(extra: object = {}, states: unknown[] = [{ name: 'a', url: 'b', notChecked: 'no mock' }]) {
   const dir = mkdtempSync(path.join(tmpdir(), 'cmd-'));
@@ -42,9 +43,9 @@ function seams(over: Partial<Seams> = {}) {
   const calls = { coverage: [] as unknown[][], watch: [] as unknown[][], snap: [] as unknown[][] };
   const s: Seams = {
     grab: grabOf(),
-    coverage: async (...a) => (calls.coverage.push(a), 0),
+    coverage: (...a) => Promise.resolve((calls.coverage.push(a), 0)),
     watch: (...a) => void calls.watch.push(a),
-    snap: async (...a) => (calls.snap.push(a), '<html>x</html>'),
+    snap: (...a) => Promise.resolve((calls.snap.push(a), '<html>x</html>')),
     ...over,
   };
   return { s, calls };
@@ -69,7 +70,7 @@ describe('command: run', () => {
   it('fails when either the states or the coverage failed', async () => {
     quiet();
     const { file } = manifest();
-    expect(await command(['run', file], seams({ coverage: async () => 1 }).s)).toBe(1);
+    expect(await command(['run', file], seams({ coverage: () => Promise.resolve(1) }).s)).toBe(1);
     // a state with a finding nobody marked: an icon off centre
     const off: Item[] = [
       { ...item('row'), kind: 'box', box: { x: 0, y: 0, w: 100, h: 80 } },
@@ -129,7 +130,7 @@ describe('command: coverage', () => {
   it('judges the new html with the manifest, and returns its answer', async () => {
     quiet();
     const { file } = manifest({ coverageNotShown: { 'A: b': 'why not' } });
-    const { s, calls } = seams({ coverage: async () => 1 });
+    const { s, calls } = seams({ coverage: () => Promise.resolve(1) });
     expect(await command(['coverage', file], s)).toBe(1);
     const again = seams();
     expect(await command(['coverage', file], again.s)).toBe(0);

@@ -20,7 +20,7 @@ function fakeSdk(messages: unknown[], behaviour: { throws?: string } = {}) {
     /**
      * @yields {unknown} each message
      */
-    query: async function* ({ prompt, options }: { prompt: string; options: Loose }) {
+    query: function* ({ prompt, options }: { prompt: string; options: Loose }) {
       seen.prompt = prompt;
       seen.options = options;
       yield* messages;
@@ -90,9 +90,9 @@ describe('main', () => {
     // Already past halfway when written: each message finds it due.
     const old = `h.${part({ iat: now - 1000, exp: now - 700 })}.s`;
     let calls = 0;
-    const fetchImpl = (async () => {
+    const fetchImpl = (() => {
       calls++;
-      return { ok: true, status: 200, json: async () => ({ value: `${old}${calls}` }) };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ value: `${old}${calls}` }) });
     }) as unknown as typeof fetch;
     const { sdk, seen } = fakeSdk([{ type: 'assistant' }, { type: 'assistant' }, success]);
     await main(env(), { sdk, fetchImpl: fetchImpl, root: '/app' });

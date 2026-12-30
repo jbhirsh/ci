@@ -171,7 +171,7 @@ describe('main, for a web app', () => {
     fakes.playwright = { webkit: { launch } };
     const root = app({ setup: 'setup.mjs', build: { mode: 'test' }, cellWidth: 420 });
     await main(['flow.mjs', '--dir', '263', '--fixtures']);
-    const side = (name: string) => [
+    const side = (name: string): unknown[] => [
       expect.stringMatching(
         /^context \{"viewport":\{"width":402,"height":874\},"deviceScaleFactor":1,"colorScheme":"light","reducedMotion":"no-preference","serviceWorkers":"block"\}$/,
       ),

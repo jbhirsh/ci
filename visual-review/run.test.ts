@@ -564,7 +564,7 @@ describe('run, with the runtime token', () => {
     const added: unknown[] = [];
     await run(from, api ? { api } : {}, {
       review: asks as unknown as typeof main,
-      add: async (a) => void added.push(a),
+      add: (a) => Promise.resolve(void added.push(a)),
     });
     return added;
   };

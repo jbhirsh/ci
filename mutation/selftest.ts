@@ -23,10 +23,10 @@ import { isMain } from '../lib/entry.ts';
  */
 export async function selftest(root: string, log: (line: string) => void = console.log) {
   let failed = 0;
-  const step = async (name: string, check: () => unknown) => {
+  const step = async (name: string, check: () => string | undefined | Promise<string | undefined>) => {
     try {
       const note = await check();
-      log(`ok    ${name}${note ? `: ${String(note)}` : ''}`);
+      log(`ok    ${name}${note ? `: ${note}` : ''}`);
     } catch (error) {
       failed++;
       log(`FAIL  ${name}: ${error instanceof Error ? error.message : String(error)}`);

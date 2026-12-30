@@ -23,7 +23,7 @@ describe('addedRanges, on its edges', () => {
 
 describe('formatOnly, on its edges', () => {
   const io = (before: string | null, now: string | null, formatted: string | null) => {
-    const format = vi.fn(async () => formatted);
+    const format = vi.fn(() => Promise.resolve(formatted));
     return { before: () => before, now: () => now, format } as const;
   };
   it('does not format a file the base lacks', async () => {
@@ -45,7 +45,7 @@ describe('scopeEntries, on its edges', () => {
     const io: ScopeIo = {
       before: (file) => files.base[file as keyof typeof files.base] ?? null,
       now: (file) => files.head[file as keyof typeof files.head] ?? null,
-      format: async (text) => text,
+      format: (text) => Promise.resolve(text),
       exists: () => true,
       ranges: () => [[1, 1]],
     };

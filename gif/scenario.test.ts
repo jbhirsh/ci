@@ -76,7 +76,7 @@ describe('scenarioProblems', () => {
         play,
       }),
     ).toEqual([]);
-    expect(scenarioProblems({ play, clip: async () => ({ x: 0, y: 0, width: 1, height: 1 }) })).toEqual([]);
+    expect(scenarioProblems({ play, clip: () => Promise.resolve({ x: 0, y: 0, width: 1, height: 1 }) })).toEqual([]);
   });
 
   it('names what is wrong, such as the old name of play', () => {

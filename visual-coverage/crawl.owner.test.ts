@@ -37,48 +37,53 @@ function fake(site: Site) {
   };
   const triggers = () => (open.length ? [] : (site[path]?.opens ?? []).map((name) => ({ name, sig: name })));
   const trigger = (nth: number) => ({
-    click: async (o: { trial?: boolean }) => void (o.trial || open.push(triggers()[nth].name)),
+    click: (o: { trial?: boolean }) => Promise.resolve(void (o.trial || open.push(triggers()[nth].name))),
   });
   const body = { locator: () => body, nth: trigger };
   /** her control at `nth` of the screen's, which opens what it names, if anything */
   const herClick = (nth: number) => ({
-    click: async (o: { trial?: boolean }) => {
-      if (o.trial) return;
+    click: (o: { trial?: boolean }) => {
+      if (o.trial) return Promise.resolve();
       const opens = [
         ...(site[path]?.opens ?? []).map(() => undefined),
         ...(site[path]?.hers ?? []).map((c) => c.opens),
       ];
       if (opens[nth]) open.push(opens[nth]);
+
+      return Promise.resolve();
     },
   });
   const page = {
-    goto: async (url: string) => {
+    goto: (url: string) => {
       path = new URL(url).pathname;
       open = [];
       owner = false;
-      return { headers: () => ({ 'content-type': 'text/html' }) };
+      return Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) });
     },
-    evaluate: async (expr: string) => {
-      if (expr.startsWith('(window.__before = ')) return (before = open.length);
-      if (expr.endsWith('!== window.__before')) return open.length !== before;
-      if (expr.startsWith('location.pathname === ')) return undefined;
-      if (expr.includes('data-crawl')) return screen();
-      if (expr.includes('localStorage.setItem')) return false;
-      if (expr.includes('inAlert')) return triggers();
-      if (expr.includes('a[href]')) return (site[path]?.links ?? []).map((l) => new URL(l, 'http://app.test').href);
-      return open.map((name) => ({ role: 'dialog', name }));
+    evaluate: (expr: string) => {
+      if (expr.startsWith('(window.__before = ')) return Promise.resolve((before = open.length));
+      if (expr.endsWith('!== window.__before')) return Promise.resolve(open.length !== before);
+      if (expr.startsWith('location.pathname === ')) return Promise.resolve(undefined);
+      if (expr.includes('data-crawl')) return Promise.resolve(screen());
+      if (expr.includes('localStorage.setItem')) return Promise.resolve(false);
+      if (expr.includes('inAlert')) return Promise.resolve(triggers());
+      if (expr.includes('a[href]'))
+        return Promise.resolve((site[path]?.links ?? []).map((l) => new URL(l, 'http://app.test').href));
+      return Promise.resolve(open.map((name) => ({ role: 'dialog', name })));
     },
     locator: (sel: string) =>
       sel.startsWith('[data-crawl') ? { nth: () => herClick(Number(/\d+/.exec(sel)![0])) } : body,
     // A pop-up's own controls wait for it to be there, and a replayed owner click for its change.
-    waitForFunction: async () => true,
+    waitForFunction: () => Promise.resolve(true),
   } as unknown as Page;
   const hers: Owner = {
-    switch: async () => {
+    switch: () => {
       switched.push([path, ...open].join(' '));
       owner = true;
+
+      return Promise.resolve();
     },
-    settled: async () => undefined,
+    settled: () => Promise.resolve(undefined),
   };
   return { page, hers, switched };
 }
@@ -126,7 +131,10 @@ describe('crawl, with an owner', () => {
 
   it('keeps crawling when a switch fails, and says which screen it cost', async () => {
     const f = fake(site);
-    const hers: Owner = { switch: async () => Promise.reject(new Error('no session\nmore')), settled: f.hers.settled };
+    const hers: Owner = {
+      switch: async () => Promise.reject(new Error('no session\nmore')),
+      settled: (page) => f.hers.settled(page),
+    };
     const found = await crawl(f.page, 'http://app.test', { panels: false, owner: hers });
     expect(found.offered.map((o) => o.key)).toEqual(['/', '/ › dialog:S', '/a', '/b']);
     expect(found.skipped).toEqual([
@@ -174,7 +182,7 @@ describe('crawl, with an owner', () => {
       if (late && expr.endsWith('!== window.__before')) return true;
       return evaluate(expr);
     };
-    f.page.waitForFunction = async () => void (late = true);
+    f.page.waitForFunction = () => Promise.resolve(void (late = true));
     const steps = [
       { scope: 'body' as const, nth: 0, name: 'owner', kind: 'switch' as const },
       { scope: 'body' as const, nth: 0, name: 'Log', kind: 'owner' as const },

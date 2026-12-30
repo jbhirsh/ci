@@ -19,6 +19,7 @@ import {
   waitForStill,
 } from './record.ts';
 import { frameName } from './timeline.ts';
+import { pageFunction } from '../lib/test-page-function.ts';
 
 // jsdom's, which this file runs in (the repo's lint knows Node's globals).
 const { document } = globalThis;
@@ -79,7 +80,7 @@ describe('waitForPictures', () => {
 
   it('counts a picture loaded or broken, out of view, or with no src', () => {
     // The check itself, run here against jsdom's images.
-    const check = () => new Function(`return ${PICTURES_LOADED}`)() as boolean;
+    const check = () => pageFunction(`return ${PICTURES_LOADED}`)() as boolean;
     const img = document.createElement('img');
     document.body.append(img);
     const box = (top: number, width = 100) =>
@@ -149,7 +150,7 @@ describe('waitForStill', () => {
         value: () => [{ playState, effect }],
         configurable: true,
       });
-      return new Function(`return ${ANIMATIONS_DONE}`)() as boolean;
+      return pageFunction(`return ${ANIMATIONS_DONE}`)() as boolean;
     };
     try {
       expect(check('running', 350)).toBe(false);
@@ -168,7 +169,7 @@ describe('waitForStill', () => {
     vi.stubGlobal('requestAnimationFrame', (fn: () => void) => frames.push(fn));
     try {
       let painted = false;
-      const done = (new Function(`return ${PAINTED}`)() as Promise<unknown>).then(() => (painted = true));
+      const done = (pageFunction(`return ${PAINTED}`)() as Promise<unknown>).then(() => (painted = true));
       frames.shift()?.();
       await Promise.resolve();
       expect(painted).toBe(false);
@@ -536,7 +537,7 @@ describe('recordFrames', () => {
   });
 
   it('repaints by adding a dot to the overlay, if there is one', () => {
-    const check = () => new Function(`return ${REPAINT}`)() as boolean;
+    const check = () => pageFunction(`return ${REPAINT}`)() as boolean;
     expect(check()).toBe(false);
     const layer = document.createElement('div');
     layer.id = 'pr-gif-pointer';

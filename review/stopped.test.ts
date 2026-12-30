@@ -12,7 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, 'fixtures', 'usage-limit.json');
 /** #320's run, the 13th of November 2026. */
 const NOW = Date.UTC(2026, 10, 13, 22);
-const limited: unknown[] = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+const limited: unknown[] = JSON.parse(readFileSync(FIXTURE, 'utf8')) as unknown[];
 
 /**
  * A fake GitHub API holding a PR's comments, recording each write.

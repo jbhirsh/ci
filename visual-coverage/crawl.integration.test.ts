@@ -103,7 +103,7 @@ describe.skipIf(!runs)('crawl, in WebKit', () => {
     browser = await webkit.launch();
     const [one, ...three] = await Promise.all([0, 1, 2, 3].map(() => sitePage(browser, SITE)));
     [alone, together] = await Promise.all([
-      crawl(one, ORIGIN, { prepare: async () => void (loads += 1) }),
+      crawl(one, ORIGIN, { prepare: () => Promise.resolve(void (loads += 1)) }),
       crawl(three[0], ORIGIN, { more: three.slice(1) }),
     ]);
     deleted = await one.evaluate(() => document.body.dataset.deleted);

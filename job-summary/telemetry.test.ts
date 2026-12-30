@@ -69,7 +69,7 @@ describe('mergeNotes', () => {
       ['Maestro', '2.1'],
     ]);
     expect(text.endsWith('\n')).toBe(true);
-    expect(Object.entries(JSON.parse(text))).toEqual([
+    expect(Object.entries(JSON.parse(text) as Record<string, unknown>)).toEqual([
       ['Cores', '4'],
       ['Xcode', '26.1'],
       ['n', '3'],

@@ -28,13 +28,13 @@ const key = (name: string, saved?: true): Offered => ({
 
 describe('generate, what it hands the crawl and the replays', () => {
   const blank = () => ({
-    mouse: { move: async () => undefined },
-    addInitScript: async () => undefined,
+    mouse: { move: () => Promise.resolve(undefined) },
+    addInitScript: () => Promise.resolve(undefined),
     on: () => undefined,
     url: () => 'http://localhost/',
-    goto: async () => null,
-    evaluate: async () => [],
-    waitForFunction: async () => undefined,
+    goto: () => Promise.resolve(null),
+    evaluate: () => Promise.resolve([]),
+    waitForFunction: () => Promise.resolve(undefined),
     locator: (): never => {
       throw new Error('nothing on the page to click');
     },
@@ -48,7 +48,7 @@ describe('generate, what it hands the crawl and the replays', () => {
   });
 
   async function run(
-    shoot: (name: string) => Promise<void> = async () => undefined,
+    shoot: (name: string) => Promise<void> = () => Promise.resolve(undefined),
     checks?: NonNullable<Parameters<typeof generate>[3]>['checks'],
   ) {
     const events: string[] = [];
@@ -61,10 +61,10 @@ describe('generate, what it hands the crawl and the replays', () => {
       'http://localhost',
       {
         themes: ['dark', 'light'],
-        prepare: async (_, theme) => void events.push(`prepare:${theme}`),
-        ready: async () => void events.push('ready'),
+        prepare: (_, theme) => Promise.resolve(void events.push(`prepare:${theme}`)),
+        ready: () => Promise.resolve(void events.push('ready')),
         shoot: (_, name) => shoot(name),
-        another: async () => further[next++],
+        another: () => Promise.resolve(further[next++]),
         saved: { 'app:names': '[]' },
       },
       { worker: 0, suffix: '', base, checks },
@@ -104,8 +104,10 @@ describe('generate, what it hands the crawl and the replays', () => {
   });
 
   it('writes a shot that failed into the offered list, and no line for it', async () => {
-    const { base } = await run(async (name) => {
-      if (name.includes('list')) throw new Error('boom');
+    const { base } = await run((name) => {
+      if (name.includes('list')) return Promise.reject(new Error('boom'));
+
+      return Promise.resolve();
     });
     const side = (file: string) => readFileSync(path.join(base, SIDE, file), 'utf8');
     expect((JSON.parse(side('offered-0.json')) as Json).failed).toEqual({ '/ › list': 'boom' });
@@ -118,7 +120,7 @@ describe('generate, what it hands the crawl and the replays', () => {
 
   it('runs a check not marked everyTheme on each key’s first theme shot alone', async () => {
     const once: string[] = [];
-    await run(undefined, [{ find: async (_, name) => (once.push(name), '') }]);
+    await run(undefined, [{ find: (_, name) => Promise.resolve((once.push(name), '')) }]);
     expect(once.sort()).toEqual(['route-home-dark', 'route-list-dark']);
   });
 });
@@ -140,7 +142,7 @@ describe('one crawl shared by a project’s runs', () => {
   type Heard = (r: unknown) => void;
   const answer = (query: string) => ({
     request: () => ({ method: () => 'POST', postData: () => JSON.stringify({ query }) }),
-    json: async () => ({ data: { query } }),
+    json: () => Promise.resolve({ data: { query } }),
   });
   const root = () => mkdtempSync(path.join(tmpdir(), 'shared-'));
 
@@ -155,31 +157,33 @@ describe('one crawl shared by a project’s runs', () => {
     const heard = vi.fn<Heard>();
     const shots: string[] = [];
     const page = {
-      mouse: { move: async () => undefined },
-      addInitScript: async () => undefined,
+      mouse: { move: () => Promise.resolve(undefined) },
+      addInitScript: () => Promise.resolve(undefined),
       on: (event: string, cb: unknown) => void (event === 'response' && heard.mockImplementation(cb as Heard)),
       url: () => 'http://localhost/',
-      goto: async () => null,
-      evaluate: async () => [],
-      waitForFunction: async () => undefined,
+      goto: () => Promise.resolve(null),
+      evaluate: () => Promise.resolve([]),
+      waitForFunction: () => Promise.resolve(undefined),
       locator: (): never => {
         throw new Error('nothing on the page to click');
       },
     };
-    vi.mocked(crawl).mockImplementation(async () => {
+    vi.mocked(crawl).mockImplementation(() => {
       heard(answer('query Crawl { a }'));
-      return crawled;
+      return Promise.resolve(crawled);
     });
-    vi.mocked(replay).mockImplementation(async (_, __, at) => heard(answer(`query Shot { at(path: "${at}") }`)));
+    vi.mocked(replay).mockImplementation((_, __, at) =>
+      Promise.resolve(heard(answer(`query Shot { at(path: "${at}") }`))),
+    );
     const base = o.base ?? root();
     const out = await generate(
       page,
       'http://localhost',
       {
         themes: ['dark', 'light'],
-        prepare: async () => undefined,
-        ready: async () => undefined,
-        shoot: async (_, name) => void shots.push(name),
+        prepare: () => Promise.resolve(undefined),
+        ready: () => Promise.resolve(undefined),
+        shoot: (_, name) => Promise.resolve(void shots.push(name)),
       },
       { worker: 0, suffix: o.suffix ?? '-desktop-linux.png', base, checks: [], shared: o.shared },
     );

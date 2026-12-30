@@ -124,7 +124,7 @@ function run(fake: Fake, env: Record<string, string> = { GITHUB_REPOSITORY: REPO
   }
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   const found = reuse(env, f, root);
-  return { found, taken: existsSync(path.join(root, SHOT)), ...f, log: log.mock.calls.map((c) => c[0]) };
+  return { found, taken: existsSync(path.join(root, SHOT)), ...f, log: log.mock.calls.map((c): unknown => c[0]) };
 }
 
 describe("reuse, the merged PR's run", () => {
@@ -310,7 +310,12 @@ describe('main', () => {
     const file = path.join(root, 'env');
     writeFileSync(file, '');
     main({ ...env, GITHUB_ENV: file, ...more }, root, exec, api ?? f.api);
-    return { env: readFileSync(file, 'utf8'), output: out.read(), log: log.mock.calls.map((c) => c[0]), downloads };
+    return {
+      env: readFileSync(file, 'utf8'),
+      output: out.read(),
+      log: log.mock.calls.map((c): unknown => c[0]),
+      downloads,
+    };
   }
 
   it("downloads the run's artifact with gh and says it reused it", () => {
@@ -366,7 +371,7 @@ describe('main', () => {
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     await runAsScript(file, [], { GITHUB_OUTPUT: out.file, GITHUB_REPOSITORY: REPO });
     expect(out.read()).toEqual({ reused: 'false' });
-    expect(log.mock.calls.map((c) => c[0])).toEqual([
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([
       '::notice title=Nothing to reuse::The screenshots are taken again.',
     ]);
   });

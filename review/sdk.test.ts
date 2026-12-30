@@ -18,9 +18,9 @@ describe('main, on a pass that outlives its identity token', () => {
     const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
     const old = `h.${part({ iat: now - 1000, exp: now - 700 })}.s`;
     let calls = 0;
-    const fetchImpl = (async () => {
+    const fetchImpl = (() => {
       calls++;
-      return { ok: true, status: 200, json: async () => ({ value: `${old}${calls}` }) };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ value: `${old}${calls}` }) });
     }) as unknown as Fetch;
     const { sdk, seen } = fakeSdk([{ type: 'assistant' }, success]);
     await main(env(), { sdk, fetchImpl, root: '/app' });
@@ -461,7 +461,7 @@ describe('helpers', () => {
   it("stops on a subscription's usage limit, read from the API's error code", () => {
     const limited: Record<string, unknown>[] = JSON.parse(
       readFileSync(path.join(HERE, 'fixtures', 'usage-limit.json'), 'utf8'),
-    );
+    ) as Record<string, unknown>[];
     expect(stoppedBy(limited, '')).toBe('limit');
     // The weekly window, with only the assistant message carrying the code.
     const weekly = limited.map((m) =>
@@ -554,7 +554,7 @@ describe('the command line', () => {
     answers = [...attempts];
     vi.doMock('@anthropic-ai/claude-agent-sdk', () => ({
       ...fakeSdk([]).sdk,
-      query: async function* () {
+      query: function* () {
         yield* answers.shift() ?? [];
       },
     }));

@@ -92,8 +92,8 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       ORIGIN,
       {
         themes: ['dark'],
-        prepare: async () => undefined,
-        ready: async () => undefined,
+        prepare: () => Promise.resolve(undefined),
+        ready: () => Promise.resolve(undefined),
         ...adapter,
         shoot: async (p, name) => {
           writeFileSync(path.join(base, 'visual-shots/s-snapshots', `${name}${SUF}`), name);
@@ -169,7 +169,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
             steps: [asHer, { scope: 'body', nth: 1, name: 'Edit names', kind: 'owner' }],
           },
         ],
-        { owner: { switch: async (p) => void (await p.evaluate(hers)), settled: async () => undefined } },
+        { owner: { switch: async (p) => void (await p.evaluate(hers)), settled: () => Promise.resolve(undefined) } },
         "[document.body.innerText.includes('Edit names'), document.querySelector('[role=dialog]') !== null]",
       );
       // Her button, and the dialog only it opens: the replay switched to her, then clicked it.
@@ -189,9 +189,9 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
         },
         {
           themes: ['dark', 'light'],
-          prepare: async (_p, theme) => void (themes.push(theme), events.push(`prepare:${theme}`)),
-          ready: async () => void events.push('ready'),
-          shoot: async () => void events.push('shoot'),
+          prepare: (_p, theme) => Promise.resolve(void (themes.push(theme), events.push(`prepare:${theme}`))),
+          ready: () => Promise.resolve(void events.push('ready')),
+          shoot: () => Promise.resolve(void events.push('shoot')),
         },
         { worker: 3, stray: true },
       );
@@ -261,7 +261,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
             further.push(more);
             return more;
           },
-          shoot: async (p) => void used.add(p),
+          shoot: (p) => Promise.resolve(void used.add(p)),
         },
         { worker: 5 },
       );
@@ -331,7 +331,11 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       done = await run(
         ONE,
         { shoot: async (p) => void (shots++, await p.evaluate('1')) },
-        { checks: [{ find: async (_p, name) => (checked.push(name), `no name on ${name.replace('-replay', '')}`) }] },
+        {
+          checks: [
+            { find: (_p, name) => Promise.resolve((checked.push(name), `no name on ${name.replace('-replay', '')}`)) },
+          ],
+        },
       );
       const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
       await done.retrace({ outputPath: (...parts) => path.join(done.base, 'out', ...parts), attachments });

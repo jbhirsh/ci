@@ -302,7 +302,7 @@ export async function run({
   const installs: string[] = [];
   await prepare(
     { APP: app, APP_ROOT: checkout, SYNC_OUT: out, CI_SHA },
-    { install: (root) => installs.push(root), format: async (text) => text, ciRoot: ci, git: remote.gitFor },
+    { install: (root) => installs.push(root), format: (text) => Promise.resolve(text), ciRoot: ci, git: remote.gitFor },
   );
   between();
   const work = temp();

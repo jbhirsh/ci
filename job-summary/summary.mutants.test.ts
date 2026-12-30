@@ -143,7 +143,7 @@ describe('build', () => {
       [`${runs}branch=main&status=completed&created=${created}&per_page=${HISTORY}`]: {
         workflow_runs: [run(39, 'main1', 'main', 9000)],
       },
-      ...Object.fromEntries([jobs(41), jobs(40), jobs(39)]),
+      ...(Object.fromEntries([jobs(41), jobs(40), jobs(39)]) as Record<string, unknown>),
     };
     const git =
       (calls: string[][]): Git =>
@@ -191,7 +191,7 @@ describe('build', () => {
     };
     expect(
       await reason(() => {
-        throw null;
+        throw null as unknown;
       }),
     ).toEqual(["probe.json couldn't be read: null."]);
     expect(

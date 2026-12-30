@@ -67,7 +67,7 @@ it('takes a manifest of up to 64 KB', () => {
   expect(() => gif.readManifest(text.padEnd(64 * 1024 + 1))).toThrow('is over 64 KB');
 });
 
-it('records a new scenario and a changed one, not one whose comments alone changed', async () => {
+it('records a new scenario and a changed one, not one whose comments alone changed', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'gif-fresh-'));
   mkdirSync(path.join(root, '.github'));
   writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ gif: { scenarios: 'gifs' } }));

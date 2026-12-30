@@ -194,7 +194,7 @@ describe('main', () => {
   afterEach(() => {
     // An unset variable is deleted again: assigning undefined would set "undefined".
     for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
       else process.env[name] = value;
     }
   });
@@ -206,7 +206,7 @@ describe('main', () => {
     return root;
   }
 
-  it("says the app's source, as a step output", async () => {
+  it("says the app's source, as a step output", () => {
     app({ source: 'ci-videos' });
     const output = path.join(folder({}), 'output');
     const logs: string[] = [];
@@ -216,7 +216,7 @@ describe('main', () => {
     expect(main(['source'], { env: {}, log: () => {} })).toBe(0);
   });
 
-  it('records every scenario, failing the step if any failed', async () => {
+  it('records every scenario, failing the step if any failed', () => {
     app({});
     const ran: string[][] = [];
     const logs: string[] = [];
@@ -229,7 +229,7 @@ describe('main', () => {
     expect(main(['record'], { env, run: () => 0, git })).toBe(0);
   });
 
-  it('names each web scenario by the folder its recording made, in a manifest of the commit', async () => {
+  it('names each web scenario by the folder its recording made, in a manifest of the commit', () => {
     const root = app({});
     const head = 'e'.repeat(40);
     const logs: string[] = [];
@@ -252,7 +252,7 @@ describe('main', () => {
     expect(logs).toEqual(['pr-gif: b.ts failed; what recorded will be attached, and the rest marked not updated']);
   });
 
-  it("records sift's changed scenarios from its CI run, counting the ones it left out as failed", async () => {
+  it("records sift's changed scenarios from its CI run, counting the ones it left out as failed", () => {
     const root = app({ source: 'ci-videos' });
     const head = 'e'.repeat(40);
     const ran: string[][] = [];
@@ -285,7 +285,7 @@ describe('main', () => {
     });
   });
 
-  it('stops without a token or GIFs, and on an unknown step', async () => {
+  it('stops without a token or GIFs, and on an unknown step', () => {
     const cwd = folder({ 'pr-gif/sheet/sheet-after.gif': GIF });
     const env = { PR: '12', GH_TOKEN: 'token', GITHUB_REPOSITORY: 'o/r' };
     expect(() => main(['attach'], { env: { ...env, GH_TOKEN: '' }, cwd })).toThrow('no token to attach with');
@@ -295,7 +295,7 @@ describe('main', () => {
     expect(() => main(['wat'])).toThrow('usage: node gif/workflow.ts');
   });
 
-  it("passes a dispatch's inputs through, and finds the scenarios a pull_request changes", async () => {
+  it("passes a dispatch's inputs through, and finds the scenarios a pull_request changes", () => {
     const root = app({ scenarios: 'scripts/gif-scenarios' });
     const output = path.join(root, 'output');
     const base = 'b'.repeat(40);
@@ -423,7 +423,7 @@ describe('main', () => {
     '{"filename":"README.md","status":"modified"}',
   ].join('\n');
 
-  it('checks a finished recording, says go, and sets the status pending', async () => {
+  it('checks a finished recording, says go, and sets the status pending', () => {
     app({ scenarios: 'scripts/gif-scenarios' });
     const world = checkWorld(run, {
       'repos/o/r/pulls/12/files': files,
@@ -463,7 +463,7 @@ describe('main', () => {
     expect(logs).toEqual(['pr-gif: #12 changes sheet']);
   });
 
-  it("never goes on for a fork's PR, saying so in a status, nor for a run that's no PR's or is stale", async () => {
+  it("never goes on for a fork's PR, saying so in a status, nor for a run that's no PR's or is stale", () => {
     app({ source: 'ci-videos', scenarios: 'e2e/gifs' });
     const fork = {
       ...run,
@@ -509,7 +509,7 @@ describe('main', () => {
     }
   });
 
-  it('refuses an artifact for another PR or commit', async () => {
+  it('refuses an artifact for another PR or commit', () => {
     const manifest = (m: Partial<Manifest>) =>
       folder({
         'pr-gif/s/s-after.gif': GIF,
@@ -748,7 +748,7 @@ describe('recordedBy', () => {
 });
 
 describe('a scenario whose change is comments alone', () => {
-  it('is left out once TypeScript can read it', async () => {
+  it('is left out once TypeScript can read it', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'gif-comments-'));
     mkdirSync(path.join(root, '.github'));
     mkdirSync(path.join(root, 'gifs'));

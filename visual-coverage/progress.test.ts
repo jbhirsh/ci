@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Suite } from '@playwright/test/reporter';
 import Progress from './progress.ts';
 
-const suite = (n: number) => ({ allTests: () => new Array(n).fill({}) }) as unknown as Suite;
+const suite = (n: number) => ({ allTests: () => new Array<object>(n).fill({}) }) as unknown as Suite;
 
 describe('Progress', () => {
   it('counts each finished test against the total', () => {
@@ -44,7 +44,7 @@ function github(rows: { description: string; login?: string }[] = [], left?: num
   }));
   const posts: string[] = [];
   const calls: string[] = [];
-  const fetch = (async (url: string, init: RequestInit) => {
+  const fetch = ((url: string, init: RequestInit) => {
     calls.push(`${init.method} ${url}`);
     if (init.method === 'POST') {
       const body = JSON.parse(init.body as string) as { description: string; state: string };
@@ -58,7 +58,7 @@ function github(rows: { description: string; login?: string }[] = [], left?: num
       });
     }
     const headers = new Headers(left === undefined ? {} : { 'x-ratelimit-remaining': String(left) });
-    return { ok: true, headers, json: async () => statuses };
+    return Promise.resolve({ ok: true, headers, json: () => Promise.resolve(statuses) });
   }) as unknown as typeof globalThis.fetch;
   return { fetch, posts, calls, statuses };
 }
@@ -125,7 +125,7 @@ describe("Progress, the PR's row", () => {
 
   it('says once that it could not write, and carries on', async () => {
     const lines: string[] = [];
-    const fetch = (async () => ({ ok: false, status: 403 })) as unknown as typeof globalThis.fetch;
+    const fetch = (() => Promise.resolve({ ok: false, status: 403 })) as unknown as typeof globalThis.fetch;
     const reporter = new Progress({ out: (l) => lines.push(l), env, fetch, now: () => 0 });
     reporter.onStdOut('shot 1 of 2\n');
     await reporter.onEnd({ status: 'passed' });
@@ -186,7 +186,7 @@ describe('Progress, what it reads and sends', () => {
 
   it('says it could not write when only the last count fails', async () => {
     const lines: string[] = [];
-    const fetch = (async () => ({ ok: false, status: 403 })) as unknown as typeof globalThis.fetch;
+    const fetch = (() => Promise.resolve({ ok: false, status: 403 })) as unknown as typeof globalThis.fetch;
     await new Progress({ out: (l) => lines.push(l), env, fetch }).onEnd({ status: 'passed' });
     expect(lines).toHaveLength(1);
   });
@@ -199,14 +199,14 @@ describe('Progress, what it reads and sends', () => {
     ];
     const posts: string[] = [];
     const headers: unknown[] = [];
-    const fetch = (async (_url: string, init: RequestInit) => {
+    const fetch = ((_url: string, init: RequestInit) => {
       headers.push(init.headers);
       if (init.method === 'POST') {
         const { description } = JSON.parse(init.body as string) as { description: string };
         posts.push(description);
         statuses.unshift({ context: 'Shots', description, creator: { login: 'github-actions[bot]' }, target_url: run });
       }
-      return { ok: true, headers: new Headers(), json: async () => statuses };
+      return Promise.resolve({ ok: true, headers: new Headers(), json: () => Promise.resolve(statuses) });
     }) as unknown as typeof globalThis.fetch;
     await new Progress({ env, fetch }).onEnd({ status: 'passed' });
     expect(posts).toEqual(rows(['P2 done · P4 1/2']));

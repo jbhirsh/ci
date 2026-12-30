@@ -4,7 +4,10 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // no real program: the preload wraps this stand-in
-const fake = vi.hoisted(() => ({ calls: {} as Record<string, (program: string) => unknown>, synced: vi.fn() }));
+const fake = vi.hoisted(() => {
+  const calls: Record<string, (program: string) => unknown> = {};
+  return { calls, synced: vi.fn() };
+});
 vi.mock('node:child_process', () => ({ default: fake.calls }));
 vi.mock('node:module', () => ({ syncBuiltinESMExports: fake.synced }));
 

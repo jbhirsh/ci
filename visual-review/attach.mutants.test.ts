@@ -191,7 +191,7 @@ describe('attach.ts as a command', () => {
     await runAsScript(FILE, ['pictures'], { HANDOFF_DIR: mkdtempSync(path.join(tmpdir(), 'e-')) });
     await runAsScript(FILE, ['pictures'], { HANDOFF_DIR: path.join(tmpdir(), 'vr-absent-m') });
     await runAsScript(FILE, ['pictures'], {});
-    expect(log.mock.calls.map((c) => c[0])).toEqual([2, 0, 0, 0]);
+    expect(log.mock.calls.map((c): unknown => c[0])).toEqual([2, 0, 0, 0]);
   });
   it('attaches when asked for nothing in particular, and fails for want of its folder', async () => {
     await expect(runAsScript(FILE, [], {})).rejects.toThrow(/needs HANDOFF_DIR/);

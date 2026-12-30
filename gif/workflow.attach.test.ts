@@ -6,7 +6,7 @@ import { GIF, attachingGh, dropping, folder, head } from './test-workflow.ts';
 vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 describe('main, attaching', () => {
-  it("attaches an automatic run's GIFs at its commit, marks what failed, drops what the PR no longer changes", async () => {
+  it("attaches an automatic run's GIFs at its commit, marks what failed, drops what the PR no longer changes", () => {
     const gh = attachingGh();
     const runUrl = 'https://github.com/o/r/actions/runs/5';
     const old = (sha: string) => `${recordedLine(sha, { automatic: true })}\n\n| old |`;
@@ -62,14 +62,14 @@ describe('main, attaching', () => {
   });
 
   const auto = withBlock('Intro', 'gone', `${recordedLine(head, { automatic: true })}\n\n| t |`);
-  it('only drops when nothing was recorded', async () => {
+  it('only drops when nothing was recorded', () => {
     const gh = attachingGh();
     gh.setBody(auto);
     expect(main(['attach'], { env: dropping, cwd: folder({}), log: () => {} })).toBe(0);
     expect(gh.body()).toBe('Intro');
   });
 
-  it('stops for a moved head', async () => {
+  it('stops for a moved head', () => {
     const gh = attachingGh();
     const logs: string[] = [];
     gh.setBody(auto);
@@ -79,7 +79,7 @@ describe('main, attaching', () => {
     expect(logs.at(-1)).toMatch(/head moved on to bbbbbbb from aaaaaaa/);
   });
 
-  it('marks the changed scenarios not updated when the recording left nothing, dropping none', async () => {
+  it('marks the changed scenarios not updated when the recording left nothing, dropping none', () => {
     const gh = attachingGh();
     const block = `${recordedLine('1'.repeat(40), { automatic: true })}\n\n| t |`;
     gh.setBody(withBlock(withBlock('', 'sheet', block), 'other', block));
@@ -98,7 +98,7 @@ describe('main, attaching', () => {
     expect(gh.body()).toContain('<!-- pr-gif:other -->\nRecorded automatically');
   });
 
-  it('says the commit a run by hand recorded, from its manifest', async () => {
+  it('says the commit a run by hand recorded, from its manifest', () => {
     const gh = attachingGh();
     const cwd = folder({
       'pr-gif/sheet/sheet-after.gif': GIF,

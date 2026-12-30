@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { TIMERS } from './settle.ts';
+import { pageFunction } from '../lib/test-page-function.ts';
 
 type Run = () => void;
 interface Window {
@@ -26,7 +27,7 @@ function page(animations: unknown[] = []) {
     clearInterval: (id: number) => void queue.delete(id),
   } as unknown as Window;
   const document = { timeline: 'page', getAnimations: () => animations };
-  new Function('window', 'document', TIMERS)(window, document);
+  pageFunction<(w: object, d: object) => void>(TIMERS, ['window', 'document'])(window, document);
   /** Fires the oldest timer. */
   const fire = () => {
     const [id, run] = queue.entries().next().value!;
@@ -68,7 +69,8 @@ describe('the timers a click set', () => {
     const { window, delays } = page();
     window.__crawlMark();
     window.setTimeout(() => {}, 300);
-    window.setTimeout('later()', 40);
+    // Reflect, as the lint refuses a string timer written out, and a string timer is what is tested.
+    Reflect.apply(window.setTimeout, window, ['later()', 40]);
     expect(delays).toEqual([300, 40]);
   });
 
@@ -84,7 +86,7 @@ describe('the timers a click set', () => {
     const { window } = page();
     window.__crawlMark();
     window.setTimeout(() => {}, 1501);
-    window.setTimeout('later()', 10);
+    Reflect.apply(window.setTimeout, window, ['later()', 10]);
     expect(busy(window)).toEqual([]);
     window.setTimeout(() => {}, 1500);
     expect(busy(window)).toEqual(['1 timers']);

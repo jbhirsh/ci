@@ -304,8 +304,8 @@ describe('pictures, pixel by pixel', () => {
     const white = [255, 255, 255, 255];
     const dot = { width: 1, height: 1, data: Uint8Array.from([9, 9, 9, 255]) };
     expect(rows(sideBySide([grid(2, 2), dot]))).toEqual([
-      [[0, 0, 7, 255], [1, 0, 7, 255], ...Array(6).fill(white), [9, 9, 9, 255]],
-      [[0, 1, 7, 255], [1, 1, 7, 255], ...Array(7).fill(white)],
+      [[0, 0, 7, 255], [1, 0, 7, 255], ...Array<typeof white>(6).fill(white), [9, 9, 9, 255]],
+      [[0, 1, 7, 255], [1, 1, 7, 255], ...Array<typeof white>(7).fill(white)],
     ]);
   });
 });

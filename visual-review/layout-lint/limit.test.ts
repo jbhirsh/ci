@@ -31,10 +31,10 @@ describe('limited', () => {
 
   it('gives its place to the next task when one throws', async () => {
     await expect(
-      limited(async () => {
-        throw new Error('boom');
+      limited(() => {
+        return Promise.reject(new Error('boom'));
       }),
     ).rejects.toThrow('boom');
-    expect(await limited(async () => 'next')).toBe('next');
+    expect(await limited(() => Promise.resolve('next'))).toBe('next');
   });
 });

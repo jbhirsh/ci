@@ -12,7 +12,7 @@ import { must } from '../lib/must.ts';
 
 export type Exception = { name: string; reason: string };
 
-const MARK = /^\s*\/\/\s*slow-test:\s*(.*)$/;
+const MARK = /^\s*\/\/\s*slow-test:(.*)$/;
 const COMMENT = /^\s*\/\/\s?(.*)$/;
 const CALL = /^\s*(?:it|test)\b((?:\s*\.\w+)*)\s*/;
 /** Modifiers whose own call comes before the one holding the title. */
@@ -20,7 +20,7 @@ const CURRIED = /\.(?:each|for|skipIf|runIf|prop)\b/;
 const TITLE = /^\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/;
 /** A string, a template, a comment or a regex literal, so brackets inside them aren't counted. */
 const QUOTED =
-  /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\/|(?<=[([,=:]\s*)\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n*[])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])*\//g;
+  /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\/|([([,=:]\s*)\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n*[])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])*\//g;
 
 /** Whether a file holds integration tests, which may start a program (judge.ts). */
 export function isIntegrationFile(file: string) {
@@ -34,7 +34,11 @@ export function isTestFile(file: string) {
 
 /** `text` after the bracketed group or template it opens with, or null. */
 function afterFirstGroup(text: string): string | null {
-  const flat = text.replace(QUOTED, (quoted) => quoted.replace(/[^\n]/g, '_'));
+  // The bracket or `=` a regex literal follows is matched with it, and kept.
+  const flat = text.replace(
+    QUOTED,
+    (quoted, lead: string | undefined) => (lead ?? '') + quoted.slice(lead?.length ?? 0).replace(/[^\n]/g, '_'),
+  );
   if (flat.startsWith('_')) return text.slice(text.indexOf('`', 1) + 1);
   if (!flat.startsWith('(')) return null;
   let depth = 0;

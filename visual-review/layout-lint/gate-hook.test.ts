@@ -10,14 +10,15 @@ import { gateOf, readGate, stamp, startRound, writeGate } from './gate.ts';
 import { lintState } from './state.ts';
 import type { capture } from './capture.ts';
 
-const grab = (async () => ({
-  screen: {
-    width: 402,
-    height: 300,
-    items: [{ id: 'a', label: 'a', kind: 'control', box: { x: 0, y: 0, w: 100, h: 50 } }],
-  },
-  png: Buffer.from('x'),
-})) as unknown as typeof capture;
+const grab = (() =>
+  Promise.resolve({
+    screen: {
+      width: 402,
+      height: 300,
+      items: [{ id: 'a', label: 'a', kind: 'control', box: { x: 0, y: 0, w: 100, h: 50 } }],
+    },
+    png: Buffer.from('x'),
+  })) as unknown as typeof capture;
 const publish = (file: string, extra = {}) =>
   JSON.stringify({ tool_name: 'Artifact', tool_input: { file_path: file, ...extra } });
 

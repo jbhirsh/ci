@@ -10,7 +10,7 @@ import type { Box, Item, Screen } from './types.ts';
 const crops = vi.hoisted(() => ({ faults: [] as string[] }));
 vi.mock('./crops.ts', async (orig) => ({
   ...(await orig<typeof import('./crops.ts')>()),
-  checkCrops: async () => crops.faults,
+  checkCrops: () => Promise.resolve(crops.faults),
 }));
 
 import { command, runPage, statesOf } from './cli.ts';
@@ -37,7 +37,8 @@ const screen = (items: Item[], over: Partial<Screen> = {}): Screen => ({
 });
 const grab =
   (s: Screen): typeof capture =>
-  async () => ({ screen: s, png: Buffer.from('png') });
+  () =>
+    Promise.resolve({ screen: s, png: Buffer.from('png') });
 
 function write(dir: string, name: string, build: Screen, extra: object = {}) {
   writeFileSync(

@@ -21,14 +21,14 @@ function fakes({
   const waited: unknown[] = [];
   const target = {
     waitFor: async () => {},
-    boundingBox: async () => (y === undefined ? null : { x: 20, y, width: 60, height: 40 }),
-    elementHandle: async () => 'handle',
-    evaluate: async (fn: unknown) => (fn === isPinned ? pinned : undefined),
+    boundingBox: () => Promise.resolve(y === undefined ? null : { x: 20, y, width: 60, height: 40 }),
+    elementHandle: () => Promise.resolve('handle'),
+    evaluate: (fn: unknown) => Promise.resolve(fn === isPinned ? pinned : undefined),
   } as unknown as Locator;
   const page = {
     viewportSize: () => ({ width: 402, height: 874 }),
-    evaluate: async () => room,
-    waitForFunction: async (...args: unknown[]) => void waited.push(args),
+    evaluate: () => Promise.resolve(room),
+    waitForFunction: (...args: unknown[]) => Promise.resolve(void waited.push(args)),
   } as unknown as Page;
   return { page, target, waited };
 }

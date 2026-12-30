@@ -10,10 +10,11 @@ import type { Json } from '../../lib/test-json.ts';
 const box = { x: 0, y: 0, w: 100, h: 30 };
 const item = (id: string) => ({ id, label: id, kind: 'text', key: id, box });
 const grab = (build: string[], mock: string[]) =>
-  (async (url: string) => ({
-    screen: { width: 402, height: 300, items: (url.endsWith('/mock') ? mock : build).map(item) },
-    png: Buffer.from(url),
-  })) as unknown as typeof capture;
+  ((url: string) =>
+    Promise.resolve({
+      screen: { width: 402, height: 300, items: (url.endsWith('/mock') ? mock : build).map(item) },
+      png: Buffer.from(url),
+    })) as unknown as typeof capture;
 const manifest = (states: unknown[]) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'run-'));
   const file = path.join(dir, 'states.json');
@@ -87,14 +88,14 @@ describe('runStates: the mock is held to main outside the feature', () => {
   const at = (id: string, y: number) => ({ ...item(id), box: { x: 0, y, w: 100, h: 30 } });
   const features = [{ name: 'f', box: { x: 0, y: 200, w: 402, h: 80 } }];
   const grabMain = (titleSize: number) =>
-    (async (url: string) => {
+    ((url: string) => {
       const mock = url.endsWith('/mock');
       const title = {
         ...at('Title', 10),
         font: { size: mock ? titleSize : 14, weight: 400, family: 'SF' },
       };
       const items = [title, at('Menu', 220)];
-      return {
+      return Promise.resolve({
         screen: {
           width: 402,
           height: 300,
@@ -102,7 +103,7 @@ describe('runStates: the mock is held to main outside the feature', () => {
           features: mock || url.endsWith('/build') ? features : undefined,
         },
         png: Buffer.from(url),
-      };
+      });
     }) as unknown as typeof capture;
   const run = async (titleSize: number) => {
     const m = readManifest(manifest([{ name: 'a', url: 'build', mock: 'mock', main: 'main', feature: ['.menu'] }]));

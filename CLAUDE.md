@@ -29,8 +29,8 @@ Changing and testing a tool against an app is in `CONTRIBUTING.md`.
 - **TypeScript that Node 24 runs as it is**, by stripping its types: no build, no compiled
   output. A relative import names the `.ts` file: TypeScript also takes `./x.js`, which Node
   then can't find. The only other source is what ESLint loads: `eslint.config.js`, and
-  `lint/playwright-typed.js`, which BoardGames' config imports. ESLint 10 loads a `.ts` config
-  only through a loader or a flag.
+  `lint/playwright-typed.js` and `lint/shared.config.js`, which BoardGames' config imports.
+  ESLint 10 loads a `.ts` config only through a loader or a flag.
   - An action on the runner's own Node (`job-summary/note`, `sample-load`) first checks that it
     strips types. It warns rather than fails when not.
   - `npm run typecheck` runs TypeScript 7 by path (`@typescript/native`), never bare `tsc`.

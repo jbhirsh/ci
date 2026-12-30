@@ -13,15 +13,17 @@ describe('show-test, before it plays', () => {
     const moves: string[] = [];
     const page = {
       locator: (selector: string) => ({
-        waitFor: async () => {
+        waitFor: () => {
           moves.push(`wait ${selector}`);
+
+          return Promise.resolve();
         },
       }),
     } as unknown as Page;
     const gif = {
-      glide: async (_page: Page, where: { x: number; y: number }) => {
+      glide: (_page: Page, where: { x: number; y: number }) => {
         moves.push(`glide ${where.x},${where.y}`);
-        return where;
+        return Promise.resolve(where);
       },
     } as unknown as Helpers;
     await scenario.ready?.(page, gif);

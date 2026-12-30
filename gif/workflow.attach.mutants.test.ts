@@ -14,13 +14,13 @@ describe('main', () => {
   afterEach(() => {
     // An unset variable is deleted again: assigning undefined would set "undefined".
     for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
       else process.env[name] = value;
     }
   });
 
   describe('check', () => {
-    it('runs gh with the API, and says which call failed, from the end of what it printed', async () => {
+    it('runs gh with the API, and says which call failed, from the end of what it printed', () => {
       app({});
       program('gh', (args) => {
         if (args.includes('--paginate')) return { status: 3, stderr: `${'E'.repeat(100)}${'X'.repeat(500)}\n` };
@@ -36,14 +36,14 @@ describe('main', () => {
     it.each([
       ['what gh printed on stdout', ' said so \n', /failed: said so$/],
       ['nothing', '', /failed: $/],
-    ])('falls back to %s', async (_, printed, says) => {
+    ])('falls back to %s', (_, printed, says) => {
       app({ scenarios: 's' });
       program('gh', (args) => (args.includes('--paginate') ? { status: 1, stdout: printed } : JSON.stringify(pull)));
       const w = world(event);
       expect(() => main(['check'], { env: w.env, log: () => {} })).toThrow(says);
     });
 
-    it('takes an answer of tens of megabytes', async () => {
+    it('takes an answer of tens of megabytes', () => {
       app({});
       const closed = JSON.stringify({ number: 12, state: 'closed', pad: 'x'.repeat(2 * 1024 * 1024) });
       program('gh', (args) => (args.some((a) => a.includes('/jobs')) ? '{"jobs":[]}' : closed));
@@ -54,7 +54,7 @@ describe('main', () => {
   });
 
   describe('attach', () => {
-    it('reports every outcome in the summary, and in the log', async () => {
+    it('reports every outcome in the summary, and in the log', () => {
       const gh = attachingGh();
       const cwd = folder({
         'pr-gif/sheet/sheet-after.gif': GIF,
@@ -76,7 +76,7 @@ describe('main', () => {
       expect(gh.body()).toContain('<!-- pr-gif:sheet -->');
     });
 
-    it('says only what failed, when nothing was recorded', async () => {
+    it('says only what failed, when nothing was recorded', () => {
       const gh = attachingGh();
       const cwd = folder({});
       const summary = path.join(cwd, 'summary.md');
@@ -94,7 +94,7 @@ describe('main', () => {
       expect(gh.body()).toBe('What changes.');
     });
 
-    it('says the blocks are up to date when nothing was recorded or failed, and logs nothing about a recording', async () => {
+    it('says the blocks are up to date when nothing was recorded or failed, and logs nothing about a recording', () => {
       attachingGh();
       const cwd = folder({});
       const summary = path.join(cwd, 'summary.md');
@@ -108,14 +108,14 @@ describe('main', () => {
       expect(logs.some((l) => l.includes('the description links'))).toBe(false);
     });
 
-    it('marks no scenario that is not a plain name as not updated', async () => {
+    it('marks no scenario that is not a plain name as not updated', () => {
       attachingGh();
       const cwd = folder({});
       const env = { ...attachEnv, RECORD: 'true', SCENARIOS: 'e2e/gifs/a.yaml' };
       expect(main(['attach'], { env, cwd, log: () => {} })).toBe(0);
     });
 
-    it("attaches nothing of a scenario the manifest doesn't name, whatever GIFs the artifact holds", async () => {
+    it("attaches nothing of a scenario the manifest doesn't name, whatever GIFs the artifact holds", () => {
       const gh = attachingGh();
       const cwd = folder({
         'pr-gif/sheet/sheet-after.gif': GIF,
@@ -127,7 +127,7 @@ describe('main', () => {
       expect(gh.body()).not.toContain('other');
     });
 
-    it('attaches nothing without a manifest, though the artifact holds GIFs', async () => {
+    it('attaches nothing without a manifest, though the artifact holds GIFs', () => {
       const gh = attachingGh();
       const cwd = folder({ 'pr-gif/sheet/sheet-after.gif': GIF });
       const env = { ...attachEnv, RECORD: 'true' };
@@ -135,7 +135,7 @@ describe('main', () => {
       expect(gh.body()).toBe('What changes.');
     });
 
-    it("lets a failure of gh through, but not a moved head's", async () => {
+    it("lets a failure of gh through, but not a moved head's", () => {
       attachingGh({ fail: true });
       const cwd = folder({
         'pr-gif/sheet/sheet-after.gif': GIF,
@@ -146,7 +146,7 @@ describe('main', () => {
       );
     });
 
-    it('fails when the description keeps no block for the GIFs it attached', async () => {
+    it('fails when the description keeps no block for the GIFs it attached', () => {
       attachingGh({ drop: true });
       const cwd = folder({
         'pr-gif/sheet/sheet-after.gif': GIF,
@@ -157,7 +157,7 @@ describe('main', () => {
       );
     });
 
-    it('reads no artifact folder when it is not to attach what is in it', async () => {
+    it('reads no artifact folder when it is not to attach what is in it', () => {
       attachingGh();
       const bad = { 'pr-gif/bad name/x-after.gif': GIF };
       const run = (cwd: string, env: Record<string, string>) =>
@@ -172,7 +172,7 @@ describe('main', () => {
       ).toBe(0);
     });
 
-    it('checks that the description links each GIF attached', async () => {
+    it('checks that the description links each GIF attached', () => {
       attachingGh({ link: false });
       const cwd = folder({
         'pr-gif/sheet/sheet-after.gif': GIF,

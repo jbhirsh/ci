@@ -156,7 +156,8 @@ describe('run, on the edges of what it reads and reports', () => {
   /** The sibling's own, in the load-only runs only: the profiler's flag. */
   const PROFILING = "process.execArgv.some((a) => a.startsWith('--cpu-prof'))";
   // the timed runs before the load-only ones, which these tests are not about
-  const timed: typeof timedRun = async () => ({ rows: [{ name: 'Games', phase: 'total', start: 'cold', ms: 1 }] });
+  const timed: typeof timedRun = () =>
+    Promise.resolve({ rows: [{ name: 'Games', phase: 'total', start: 'cold', ms: 1 }] });
 
   it('takes a 299 as an answer, past what the entry prints before it listens', async () => {
     const root = app(

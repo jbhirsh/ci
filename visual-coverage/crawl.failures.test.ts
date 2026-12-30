@@ -31,37 +31,41 @@ function fake(site: Site, fails: Fails = {}) {
   let panel = false;
   const clicks: string[] = [];
   const here = () => site[path] ?? {};
-  const click = (name: string) => async (o: { trial?: boolean }) => {
-    if (o.trial) return;
+  const click = (name: string) => (o: { trial?: boolean }) => {
+    if (o.trial) return Promise.resolve();
     clicks.push(`${path} ${name}`);
-    if (fails.click?.[name]) throw fails.click[name];
+    if (fails.click?.[name]) return Promise.reject(fails.click[name]);
     if (name === here().opensPanel) panel = true;
+
+    return Promise.resolve();
   };
   const chain = (names: () => string[]) => {
     const locator = { locator: () => locator, nth: (n: number) => ({ click: click(names()[n]) }) };
     return locator;
   };
   const page = {
-    goto: async (url: string) => {
+    goto: (url: string) => {
       path = new URL(url).pathname;
       panel = false;
-      if (fails.load?.[path]) throw fails.load[path];
-      return { headers: () => ({ 'content-type': 'text/html' }) };
+      if (fails.load?.[path]) return Promise.reject(fails.load[path]);
+      return Promise.resolve({ headers: () => ({ 'content-type': 'text/html' }) });
     },
-    evaluate: async (expr: string) => {
+    evaluate: (expr: string) => {
       // The owner's look at the screen, which lists links too.
-      if (expr.includes('data-crawl')) return { open: [], controls: [], headings: [], shape: '' };
-      if (expr.includes('inAlert')) return (here().triggers ?? []).map((name) => ({ name, sig: name }));
+      if (expr.includes('data-crawl')) return Promise.resolve({ open: [], controls: [], headings: [], shape: '' });
+      if (expr.includes('inAlert'))
+        return Promise.resolve((here().triggers ?? []).map((name) => ({ name, sig: name })));
       if (expr.includes('a[href]')) {
         const links = [...(here().links ?? []), ...(panel ? (here().inPanel ?? []) : [])];
-        return links.map((link) => new URL(link, 'http://app.test').href);
+        return Promise.resolve(links.map((link) => new URL(link, 'http://app.test').href));
       }
-      if (expr.includes(".map((el) => el.getAttribute('aria-label')")) return panel ? ['P'] : [];
-      if (expr.includes('const flow = new RegExp')) return (here().flow ?? []).map((name, nth) => ({ name, nth }));
-      return [];
+      if (expr.includes(".map((el) => el.getAttribute('aria-label')")) return Promise.resolve(panel ? ['P'] : []);
+      if (expr.includes('const flow = new RegExp'))
+        return Promise.resolve((here().flow ?? []).map((name, nth) => ({ name, nth })));
+      return Promise.resolve([]);
     },
     locator: (sel: string) => (sel === 'button' ? chain(() => here().flow ?? []) : chain(() => here().triggers ?? [])),
-    waitForFunction: async () => true,
+    waitForFunction: () => Promise.resolve(true),
   } as unknown as Page;
   return { page, clicks };
 }
@@ -85,7 +89,7 @@ describe('crawl, a hang', () => {
   });
 
   it('fails on an owner’s switch that never settles', async () => {
-    const owner = { switch: async () => Promise.reject(hung()), settled: async () => undefined };
+    const owner = { switch: async () => Promise.reject(hung()), settled: () => Promise.resolve(undefined) };
     await expect(run({ '/': {} }, {}, { owner })).rejects.toThrow('hung');
   });
 });

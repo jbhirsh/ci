@@ -39,7 +39,7 @@ describe('a helper module among the scenarios', () => {
     expect(log).toHaveBeenCalledWith('pr-gif: helper.mjs is a helper (no default export): nothing to record');
   });
 
-  it('is neither recorded nor failed by the record step, which passes', async () => {
+  it('is neither recorded nor failed by the record step, which passes', () => {
     const root = app({});
     const env = { PR: '7', SCENARIOS: 'helper.ts', AUTOMATIC: 'true', HEAD_SHA: 'e'.repeat(40) };
     expect(step(['record'], { env, run: () => HELPER_EXIT, log: () => {} })).toBe(0);
@@ -49,7 +49,7 @@ describe('a helper module among the scenarios', () => {
     });
   });
 
-  it('is told apart from a failure: the same step fails on any other exit code', async () => {
+  it('is told apart from a failure: the same step fails on any other exit code', () => {
     const root = app({});
     const env = { PR: '7', SCENARIOS: 'a.ts', AUTOMATIC: 'true', HEAD_SHA: 'e'.repeat(40) };
     expect(step(['record'], { env, run: () => 1, log: () => {} })).toBe(1);

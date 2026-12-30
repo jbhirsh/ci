@@ -25,7 +25,7 @@ const group = (over: Partial<Parameters<typeof gifGroup>[0]> = {}) =>
     kind: 'pr',
     number: 7,
     render: () => ['aaaaaaaa', 'bbbbbbbb', 'cccccccc'].map((id) => img(signed(id))).join(''),
-    get: async () => gif(),
+    get: () => Promise.resolve(gif()),
     ...over,
   });
 
@@ -54,7 +54,7 @@ describe('gifKey', () => {
 describe('gifGroup', () => {
   it("holds each scenario's GIFs as one card, read through the description's signed addresses", async () => {
     const render = vi.fn(() => ['aaaaaaaa', 'bbbbbbbb', 'cccccccc'].map((id) => img(signed(id))).join(''));
-    const get = vi.fn(async () => gif(402, 874));
+    const get = vi.fn(() => Promise.resolve(gif(402, 874)));
     const made = await group({ render, get });
     expect(render).toHaveBeenCalledExactlyOnceWith('repos/o/r/pulls/7');
     expect(get.mock.calls).toEqual([[signed('aaaaaaaa')], [signed('bbbbbbbb')], [signed('cccccccc')]]);
@@ -87,20 +87,20 @@ describe('gifGroup', () => {
       img('http://private-user-images.githubusercontent.com/bbbbbbbb.gif'),
       img(signed('cccccccc')),
     ].join('');
-    const made = await group({ render: () => hosts, get: async () => Buffer.from('<html>nothing') });
+    const made = await group({ render: () => hosts, get: () => Promise.resolve(Buffer.from('<html>nothing')) });
     expect(made.group).toBeNull();
     expect(made.missing).toEqual([
       'team-pad before: the description renders no picture of it',
       'team-pad after: the description renders no picture of it',
       'sheet_open before and after: not a GIF',
     ]);
-    expect((await group({ get: async () => Buffer.from('GIF89') })).missing[0]).toContain('not a GIF');
+    expect((await group({ get: () => Promise.resolve(Buffer.from('GIF89')) })).missing[0]).toContain('not a GIF');
   });
 
   it('leaves out a scenario short of one side, and keeps the screens when the description fails', async () => {
-    const get = async (url: string) => {
-      if (url.includes('bbbbbbbb')) throw new Error('404');
-      return gif();
+    const get = (url: string) => {
+      if (url.includes('bbbbbbbb')) return Promise.reject(new Error('404'));
+      return Promise.resolve(gif());
     };
     const made = await group({ get });
     expect(made.group?.screens.map((s) => s.name)).toEqual(['Sheet open']);
@@ -112,8 +112,8 @@ describe('gifGroup', () => {
   });
 
   it('keeps the page within its size', async () => {
-    const big = async () => gif(1, 1, 14_999_990);
-    expect((await group({ get: async () => gif(1, 1, 14_999_991) })).missing[0]).toBe(
+    const big = () => Promise.resolve(gif(1, 1, 14_999_990));
+    expect((await group({ get: () => Promise.resolve(gif(1, 1, 14_999_991)) })).missing[0]).toBe(
       'team-pad before: too large for the page',
     );
     const refs = Array.from({ length: 5 }, () => gifRefs(BODY)[0]);
@@ -133,7 +133,7 @@ describe('download', () => {
 
 describe('what a GIF is read with', () => {
   it('gives the download a time limit', async () => {
-    const fetched = vi.fn<typeof fetch>(async () => new Response('x'));
+    const fetched = vi.fn<typeof fetch>(() => Promise.resolve(new Response('x')));
     vi.stubGlobal('fetch', fetched);
     await download('https://github.com/a');
     expect(fetched.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
@@ -148,7 +148,7 @@ describe('what a GIF is read with', () => {
       kind: 'pr',
       number: 7,
       render: () => html,
-      get: async () => gif(402, 874),
+      get: () => Promise.resolve(gif(402, 874)),
     });
     expect(made.group?.screens.map((x) => x.name)).toEqual(['Team pad scores']);
   });

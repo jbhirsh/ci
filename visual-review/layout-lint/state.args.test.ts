@@ -39,10 +39,10 @@ const optionsOf = (args: unknown[]) => (args[2] ?? {}) as NonNullable<Parameters
 /** A capture that records its arguments and answers by the address: build, mock or main. */
 function recorder(answer: (url: string) => Shot) {
   const calls: Call[] = [];
-  const grab = (async (...args: unknown[]) => {
+  const grab = ((...args: unknown[]) => {
     // the harder conditions are measured again with a condition as the last argument: not asked of these
     if (optionsOf(args).condition === undefined) calls.push(args);
-    return answer(String(args[0]));
+    return Promise.resolve(answer(String(args[0])));
   }) as unknown as typeof capture;
   return { calls, grab };
 }
@@ -279,17 +279,17 @@ describe('lintState', () => {
 
 describe('lintState under the harder conditions', () => {
   it('measures the build and the mock again under each condition, a 320px screen at that width', async () => {
-    const seen: [string, unknown, unknown][] = [];
-    const grab = (async (...a: unknown[]) => {
+    const seen: [string, number | undefined, string][] = [];
+    const grab = ((...a: unknown[]) => {
       const { condition, width } = optionsOf(a);
       if (condition !== undefined) seen.push([String(a[0]), width, condition]);
-      return flat();
+      return Promise.resolve(flat());
     }) as unknown as typeof capture;
     const res = await lintState(
       { name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', width: 1470, height: 900 },
       grab,
     );
-    expect(seen.map(([, w, c]) => `${c} ${w}`).sort()).toEqual([
+    expect(seen.map(([, w, c]) => `${c} ${String(w)}`).sort()).toEqual([
       'a 320px screen 320',
       'a 320px screen 320',
       'a long name 1470',
@@ -313,9 +313,9 @@ describe('lintState under the harder conditions', () => {
 
   it("takes the conditions already measured (a test's live page) in place of capturing them again", async () => {
     const conditions: unknown[] = [];
-    const grab = (async (...a: unknown[]) => {
+    const grab = ((...a: unknown[]) => {
       if (optionsOf(a).condition !== undefined) conditions.push(optionsOf(a).condition);
-      return flat();
+      return Promise.resolve(flat());
     }) as unknown as typeof capture;
     const stress = [{ condition: 'a 320px screen', build: { width: 320, height: 600, items: [] } }];
     const res = await lintState({ name: 's', out: dir(), url: 'http://b/', stress }, grab);
@@ -325,9 +325,9 @@ describe('lintState under the harder conditions', () => {
 
   it('asks for no band and no kept pictures, takes the steps as given, and a mock scope of its own', async () => {
     const calls: unknown[][] = [];
-    const grab = (async (...a: unknown[]) => {
+    const grab = ((...a: unknown[]) => {
       if (optionsOf(a).condition !== undefined) calls.push(a);
-      return flat();
+      return Promise.resolve(flat());
     }) as unknown as typeof capture;
     await lintState({ name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', scope: '.build' }, grab);
     // no steps given: an empty list, not nothing; the mock falls back to the build's scope
@@ -351,7 +351,7 @@ describe('lintState under the harder conditions', () => {
   });
 
   it('has no mock side when the state has no mock', async () => {
-    const res = await lintState({ name: 's', out: dir(), url: 'http://b/' }, async () => flat());
+    const res = await lintState({ name: 's', out: dir(), url: 'http://b/' }, () => Promise.resolve(flat()));
     expect(res.stress?.every((s) => s.mock === undefined)).toBe(true);
   });
 });

@@ -13,7 +13,10 @@ describe('measures, on a page that answers as told', () => {
     const low = fakePage({}, null);
     await phone.play(low.page, low.gif);
     // Every part is below a window of no height: each turns to it.
-    expect(low.moves.filter((m) => m.startsWith('scroll'))).toEqual(['scroll 84', ...Array(6).fill('scroll 136')]);
+    expect(low.moves.filter((m) => m.startsWith('scroll'))).toEqual([
+      'scroll 84',
+      ...Array<string>(6).fill('scroll 136'),
+    ]);
     const gone = fakePage({ '#measures-card': null }, { height: 874 });
     await expect(phone.play(gone.page, gone.gif)).rejects.toThrow('measures: locator(#measures-card) has no box');
   });

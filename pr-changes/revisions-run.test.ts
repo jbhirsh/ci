@@ -17,7 +17,7 @@ const revisionsProblems = (text: string, head: string) => bodyProblems(text, hea
 /** The description with the current revision's placeholder row filled, as its author would (ci#140). */
 const filled = (text: string) => text.replace('|  |  |', '| A change | Its reason |');
 /** The check's one problem with a fresh write: the current revision's row, for `head`, is to fill. */
-const toFill = (head: string) => [
+const toFill = (head: string): unknown[] => [
   expect.stringMatching(new RegExp(`^fill Revisions' current revision, \`${head.slice(0, 7)}\`: `)),
 ];
 

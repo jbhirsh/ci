@@ -21,15 +21,15 @@ type Slice = { screen: { width: number; height: number; items: Item[] }; pageHei
 /** a capture that answers each slice of the 402px view from `slices`, in order, and records its arguments */
 const slices = (list: Slice[], calls: unknown[][] = []) => {
   let n = 0;
-  return (async (...args: unknown[]) => {
+  return ((...args: unknown[]) => {
     if ((args[2] as { width?: number }).width !== 402)
-      return {
+      return Promise.resolve({
         screen: { width: 1470, height: 100, items: [item('ok', 0, 0)] },
         png: Buffer.from('x'),
-      };
+      });
     calls.push(args);
     const s = list[Math.min(n++, list.length - 1)];
-    return { ...s, png: Buffer.from('x') };
+    return Promise.resolve({ ...s, png: Buffer.from('x') });
   }) as unknown as typeof capture;
 };
 const lines = (text: string) => text.split(/\n(?=page at)/);

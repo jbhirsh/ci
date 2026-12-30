@@ -95,7 +95,7 @@ describe('run', () => {
   it('writes the results file and the table, and passes', async () => {
     const fake = deployment();
     const root = app(PROBE);
-    const launch = vi.fn(async () => fake.browser);
+    const launch = vi.fn(() => Promise.resolve(fake.browser));
     const code = await run({
       env: withResults({ PROBE_URL: TARGET, PROBE_SECRET: 's3cret', PROBE_PLAYWRIGHT: '/pw' }),
       root,
@@ -138,7 +138,7 @@ describe('run', () => {
 
   it('never prints the secret, and launches from the checkout when no folder is named', async () => {
     const root = app(PROBE);
-    const launch = vi.fn(async () => deployment().browser);
+    const launch = vi.fn(() => Promise.resolve(deployment().browser));
     await run({
       env: withResults({ PROBE_URL: TARGET, PROBE_SECRET: 's3cret', GITHUB_ACTIONS: 'true' }),
       root,
@@ -197,7 +197,7 @@ describe('run', () => {
     const code = await run({
       env: withResults({ PROBE_URL: TARGET }),
       root: app(PROBE),
-      launch: async () => fake.browser,
+      launch: () => Promise.resolve(fake.browser),
     });
     expect(code).toBe(1);
     expect(fake.isClosed()).toBe(true);

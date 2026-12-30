@@ -97,7 +97,7 @@ describe('usual', () => {
   it('is the median, given enough values', () => {
     expect(usual([3, 1, 2])).toBe(2);
     expect(usual([4, 1, 3, 2])).toBe(2.5);
-    expect(usual(Array(MIN_SAMPLES - 1).fill(5))).toBeNull();
+    expect(usual(Array<number>(MIN_SAMPLES - 1).fill(5))).toBeNull();
   });
 });
 

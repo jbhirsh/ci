@@ -107,7 +107,7 @@ export class Repo {
         continue;
       }
       const dir = path.slice(0, slash);
-      const inside = dirs.get(dir) ?? new Map();
+      const inside = dirs.get(dir) ?? new Map<string, File>();
       dirs.set(dir, inside.set(path.slice(slash + 1), file));
     }
     for (const [dir, inside] of dirs) own.set(dir, { mode: '40000', sha: this.writeTree(inside) });
@@ -136,7 +136,7 @@ export class Repo {
   commit(more: Record<string, Entry>, message = 'app', branch = 'main'): string {
     const ref = `refs/heads/${branch}`;
     const head = this.refs.get(ref);
-    const files: Files = head ? this.files(this.tree(head)) : new Map();
+    const files: Files = head ? this.files(this.tree(head)) : (new Map() as Files);
     for (const [path, entry] of Object.entries(more)) {
       const given = typeof entry === 'string' || Buffer.isBuffer(entry) ? { mode: '100644', content: entry } : entry;
       const sha =

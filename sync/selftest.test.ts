@@ -13,7 +13,7 @@ const app = (files: Record<string, string>) => {
 };
 
 describe("this repo's manifest", () => {
-  it('loads, and holds these forty-eight files, in order', () => {
+  it('loads, and holds these forty-nine files, in order', () => {
     expect(loadManifest().files.map((f) => f.path)).toEqual([
       '.github/pull_request_template.md',
       '.github/ISSUE_TEMPLATE/feature.md',
@@ -36,6 +36,7 @@ describe("this repo's manifest", () => {
       '.github/workflows/review-when-green.yml',
       '.github/workflows/claude-review.yml',
       'eslint.playwright.js',
+      'eslint.shared.config.js',
       ...['e2e/coverage', 'tests/visual/coverage'].flatMap((dir) =>
         [
           'keys.ts',
@@ -81,8 +82,8 @@ describe('appName', () => {
 
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
-    expect(selftest(app({}))[0]).toBe('sync: 49 synced files (no app named, so every entry) fit this checkout.');
-    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 33 synced files; they fit this checkout.');
+    expect(selftest(app({}))[0]).toBe('sync: 50 synced files (no app named, so every entry) fit this checkout.');
+    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 34 synced files; they fit this checkout.');
   });
 
   it('passes an app whose files and settings differ from this repo’s: that is the sync’s job', () => {

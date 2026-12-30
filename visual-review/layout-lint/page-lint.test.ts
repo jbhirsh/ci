@@ -13,9 +13,9 @@ const file = (html: string) => {
   return f;
 };
 const grabOf = (items: Item[], seen: number[] = []) =>
-  (async (_url: string, _steps: unknown, { width = 402 }: { width?: number } = {}) => {
+  ((_url: string, _steps: unknown, { width = 402 }: { width?: number } = {}) => {
     seen.push(width);
-    return { screen: { width, height: 300, items }, png: Buffer.from('x') };
+    return Promise.resolve({ screen: { width, height: 300, items }, png: Buffer.from('x') });
   }) as unknown as typeof capture;
 const text: Item = { id: 'a', label: 'a', kind: 'text', box: { x: 0, y: 0, w: 50, h: 20 } };
 
@@ -45,14 +45,14 @@ describe('lintPage', () => {
 
   it('measures a page taller than one picture in overlapping slices, down to its foot', async () => {
     const froms: unknown[] = [];
-    const grab = (async (_u: string, steps: readonly object[], { width }: { width: number }) => {
+    const grab = ((_u: string, steps: readonly object[], { width }: { width: number }) => {
       // the widths are measured at once, so what is asked is read per width, not in call order
       if (width === 402) froms.push(steps.find((s) => 'slice' in s));
-      return {
+      return Promise.resolve({
         screen: { width, height: 8000, items: [text] },
         png: Buffer.from('x'),
         pageHeight: 20000,
-      };
+      });
     }) as unknown as typeof capture;
     const r = await lintPage(file('<p>x</p>'), grab);
     expect(froms).toEqual([undefined, { slice: 7600 }, { slice: 15200 }]);
@@ -65,18 +65,18 @@ describe('lintPage', () => {
     const top: Item = { id: 'a', label: 'a', kind: 'box', box: { x: 380, y: 100, w: 50, h: 20 } };
     // where each slice, by number, lands: the last is clamped
     const lands: Record<number, number> = { 0: 0, 7600: 7600, 15200: 9000 };
-    const grab = (async (_u: string, steps: readonly object[], { width }: { width: number }) => {
+    const grab = ((_u: string, steps: readonly object[], { width }: { width: number }) => {
       const asked = (steps.find((s) => 'slice' in s) as { slice: number } | undefined)?.slice ?? 0;
       const scrollY = lands[asked];
       // the same off-screen item sits at abs 9100 to 9120: in slices 2 and 3
       const y = 9100 - scrollY;
       const items = scrollY ? [{ ...top, box: { ...top.box, y } }] : [text];
-      return {
+      return Promise.resolve({
         screen: { width, height: 8000, items },
         png: Buffer.from('x'),
         pageHeight: 17000,
         scrollY,
-      };
+      });
     }) as unknown as typeof capture;
     const r = await lintPage(file('<p>x</p>'), grab);
     expect(r.text).toContain('page at 402px (from 9000px down)');
@@ -140,11 +140,11 @@ describe('lintPage', () => {
   });
 
   it('leaves out, and ignores a failure of, a slice past the foot of a page that turns out shorter', async () => {
-    const grab = (async (_u: string, steps: readonly object[], { width }: { width: number }) => {
+    const grab = ((_u: string, steps: readonly object[], { width }: { width: number }) => {
       const from = (steps.find((s) => 'slice' in s) as { slice: number } | undefined)?.slice ?? 0;
-      if (from > 7600) throw new Error('no such slice');
+      if (from > 7600) return Promise.reject(new Error('no such slice'));
       const pageHeight = from ? 9000 : 20000;
-      return { screen: { width, height: 8000, items: [text] }, png: Buffer.from('x'), pageHeight };
+      return Promise.resolve({ screen: { width, height: 8000, items: [text] }, png: Buffer.from('x'), pageHeight });
     }) as unknown as typeof capture;
     const r = await lintPage(file('<p>x</p>'), grab, [402]);
     expect(r.text).toContain('(from 7600px down)');

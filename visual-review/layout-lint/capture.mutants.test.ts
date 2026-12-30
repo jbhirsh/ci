@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { quickPng } from '../../lib/test-pixels.ts';
 
 const app = vi.hoisted<{ mod: unknown }>(() => ({ mod: undefined }));
-vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => app.mod }));
+vi.mock('../../lib/app.ts', () => ({ importFromApp: () => Promise.resolve(app.mod) }));
 // No test waits for a real thread to start.
 vi.mock('node:worker_threads', async () => ({ Worker: (await import('./test-ink-thread.ts')).InkThread }));
 
@@ -22,8 +22,8 @@ const text = (id: string, b: Box, extra: Partial<Item> = {}): Item => ({
 describe('launch', () => {
   // a kind whose browser, once launched and connected to, is its name
   const kind = (name: string) => ({
-    launchServer: async () => ({ wsEndpoint: () => name, kill: async () => {} }),
-    connect: async (endpoint: string) => ({ name: endpoint, close: async () => {} }),
+    launchServer: () => Promise.resolve({ wsEndpoint: () => name, kill: async () => {} }),
+    connect: (endpoint: string) => Promise.resolve({ name: endpoint, close: async () => {} }),
   });
   const launched = async () => ((await launch()) as unknown as { name: string }).name;
   beforeEach(() => {
@@ -53,15 +53,17 @@ describe('runSteps', () => {
   const recorder = (failOn?: string, timeout = true) => {
     const calls: string[] = [];
     const page = {
-      click: async (s: string) => {
+      click: (s: string) => {
         calls.push(`click ${s}`);
-        if (s === failOn) throw new Error('missing');
+        if (s === failOn) return Promise.reject(new Error('missing'));
+
+        return Promise.resolve();
       },
-      fill: async (s: string, v: string) => void calls.push(`fill ${s} ${v}`),
-      keyboard: { press: async (k: string) => void calls.push(`press ${k}`) },
-      goto: async (u: string) => void calls.push(`goto ${u}`),
-      evaluate: async (s: string) => void calls.push(`eval ${s}`),
-      locator: (s: string) => ({ waitFor: async () => void calls.push(`wait ${s}`) }),
+      fill: (s: string, v: string) => Promise.resolve(void calls.push(`fill ${s} ${v}`)),
+      keyboard: { press: (k: string) => Promise.resolve(void calls.push(`press ${k}`)) },
+      goto: (u: string) => Promise.resolve(void calls.push(`goto ${u}`)),
+      evaluate: (s: string) => Promise.resolve(void calls.push(`eval ${s}`)),
+      locator: (s: string) => ({ waitFor: () => Promise.resolve(void calls.push(`wait ${s}`)) }),
       ...(timeout ? { setDefaultTimeout: (ms: number) => void calls.push(`timeout ${ms}`) } : {}),
     } as unknown as Page;
     return { calls, page };
@@ -115,25 +117,28 @@ describe('capture of a scrolled and scoped page', () => {
     const shots: Shot[] = [];
     const styles: string[] = [];
     const page = {
-      goto: async () => undefined,
-      addStyleTag: async (o: { content: string }) => void styles.push(o.content),
-      mouse: { move: async () => undefined },
-      evaluate: async (f: string) =>
-        f.includes('lint-axe')
-          ? []
-          : f === 'document.documentElement.scrollHeight'
-            ? 900
-            : f === 'window.scrollY'
-              ? (opts.scrollY ?? 0)
-              : f.includes('lint-crop')
-                ? (opts.crop ?? null)
-                : screen,
-      screenshot: async (o: Shot & { clip: { width: number; height: number } }) => {
+      goto: () => Promise.resolve(undefined),
+      addStyleTag: (o: { content: string }) => Promise.resolve(void styles.push(o.content)),
+      mouse: { move: () => Promise.resolve(undefined) },
+      evaluate: (f: string) =>
+        Promise.resolve(
+          f.includes('lint-axe')
+            ? []
+            : f === 'document.documentElement.scrollHeight'
+              ? 900
+              : f === 'window.scrollY'
+                ? (opts.scrollY ?? 0)
+                : f.includes('lint-crop')
+                  ? (opts.crop ?? null)
+                  : screen,
+        ),
+      screenshot: (o: Shot & { clip: { width: number; height: number } }) => {
         shots.push(o);
-        return png(o.clip.width, opts.shotHeight ?? o.clip.height);
+        return Promise.resolve(png(o.clip.width, opts.shotHeight ?? o.clip.height));
       },
     } as unknown as Page;
-    const open = async () => ({ newPage: async () => page, close: async () => undefined });
+    const open = () =>
+      Promise.resolve({ newPage: () => Promise.resolve(page), close: () => Promise.resolve(undefined) });
     const out = await capture('u', [], { width: screen.width, height: 874, open, scope: opts.scope });
     return { out, shots, styles };
   };

@@ -89,11 +89,13 @@ function fake(
   const tabLocator = (at = 0, nth = 0): object => ({
     locator: () => tabLocator(at, nth),
     nth: (n: number) => (shown.length > 1 ? tabLocator(n, nth) : tabLocator(at, n)),
-    click: async (o: { trial?: boolean; timeout?: number } = {}) => {
+    click: (o: { trial?: boolean; timeout?: number } = {}) => {
       log.timeouts.push(o.timeout);
-      if (o.trial) return;
+      if (o.trial) return Promise.resolve();
       tab = panel(at).tabs![nth];
       log.clicks.push(tab);
+
+      return Promise.resolve();
     },
   });
   const triggersIn = (scope: 'body' | 'popup') => {
@@ -109,18 +111,20 @@ function fake(
           ? { last: () => (log.roots.push('last'), locator('popup')) }
           : locator(scope),
     nth: (n: number) => locator(scope, n),
-    click: async (o: { timeout: number; trial?: boolean }) => {
+    click: (o: { timeout: number; trial?: boolean }) => {
       // A trial finds the control clickable. A replayed control is known to be, so it waits longer.
       const limits = o.trial ? [CLICK_LIMIT_MS, HANDLED_LIMIT_MS] : [HANDLED_LIMIT_MS];
-      if (!limits.includes(o.timeout)) throw new Error('a click with no limit');
+      if (!limits.includes(o.timeout)) return Promise.reject(new Error('a click with no limit'));
       log.timeouts.push(o.timeout);
-      if (o.trial) return;
+      if (o.trial) return Promise.resolve();
       const t = triggersIn(scope)[nth];
       log.clicks.push(t.name);
-      if (t.stuck) throw new Error('not clickable');
+      if (t.stuck) return Promise.reject(new Error('not clickable'));
       if (t.opens) open.push({ role: t.role ?? 'dialog', name: t.opens });
       if (t.becomes) live = t.becomes;
       if (t.panel) shown = t.alsoPanel ? [t.panel, t.alsoPanel] : [t.panel];
+
+      return Promise.resolve();
     },
   });
   /** The saved entries put in storage, or their keys taken out (crawl.ts's storeExpression). */
@@ -157,26 +161,26 @@ function fake(
       sig: t.sig ?? t.name,
     }));
   const page: Page = {
-    goto: async (url, options) => {
+    goto: (url, options) => {
       log.options.push(options);
       path = new URL(url).pathname;
       log.gotos.push(path);
-      if (site[path]?.download) return null;
+      if (site[path]?.download) return Promise.resolve(null);
       open = [];
       shown = [];
       tab = '';
       live = [...(state().triggers ?? []), ...(storage.size > 0 ? (state().savedTriggers ?? []) : [])];
-      return { headers: () => state().headers ?? { 'content-type': 'text/html' } };
+      return Promise.resolve({ headers: () => state().headers ?? { 'content-type': 'text/html' } });
     },
-    evaluate: async (expr) => {
-      if (expr.includes('localStorage.setItem')) return stored(expr);
+    evaluate: (expr) => {
+      if (expr.includes('localStorage.setItem')) return Promise.resolve(stored(expr));
       // Where the innermost pop-up is: a box's list (role group here) by its id, else by its place.
-      if (expr.includes('top.id')) return innermost();
-      if (expr.includes('a[href]')) return linked();
-      if (expr.includes("el.getAttribute('aria-label').replace")) return [...shown];
-      if (expr.includes("on: ['aria-selected'")) return tabsOf(expr);
-      if (expr.includes('inAlert')) return triggersOf(expr);
-      return [...open];
+      if (expr.includes('top.id')) return Promise.resolve(innermost());
+      if (expr.includes('a[href]')) return Promise.resolve(linked());
+      if (expr.includes("el.getAttribute('aria-label').replace")) return Promise.resolve([...shown]);
+      if (expr.includes("on: ['aria-selected'")) return Promise.resolve(tabsOf(expr));
+      if (expr.includes('inAlert')) return Promise.resolve(triggersOf(expr));
+      return Promise.resolve([...open]);
     },
     locator: (sel: string) =>
       sel === 'body'
@@ -186,11 +190,11 @@ function fake(
           : sel.startsWith('[id=')
             ? (log.roots.push(`id:${JSON.parse(sel.slice(4, -1))}`), locator('popup'))
             : { nth: (n: number) => (log.roots.push(`role:${n}`), locator('popup')) },
-    waitForFunction: async (expr, _arg, o) => {
+    waitForFunction: (expr, _arg, o) => {
       log.waits.push(o.timeout);
       const count = Number(/> (\d+)$/.exec(expr)![1]);
-      if (open.length > count) return true;
-      throw new Error('timeout');
+      if (open.length > count) return Promise.resolve(true);
+      return Promise.reject(new Error('timeout'));
     },
   } as Page;
   return { page, log, storage };
@@ -595,7 +599,7 @@ describe('crawl, saved data', () => {
     const f = fake(SITE);
     const seen: [number, boolean][] = [];
     // At each `ready`: how many loads there had been, and whether the entry was stored.
-    const ready = async () => void seen.push([f.log.gotos.length, f.storage.has('app:names')]);
+    const ready = () => Promise.resolve(void seen.push([f.log.gotos.length, f.storage.has('app:names')]));
     await replay(f.page, 'http://app.test', '/', { steps: [], seams: { saved: SAVED, ready }, saved: true });
     expect(seen).toEqual([
       [1, false],
@@ -657,7 +661,7 @@ describe('crawl, painting', () => {
       if (expr.includes('opacity: 0')) calls.push('unpaint');
       return evaluate(expr);
     };
-    const ready = async () => void calls.push('ready');
+    const ready = () => Promise.resolve(void calls.push('ready'));
     await crawl(f.page, 'http://app.test', { panels: false, ready });
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.join()).toBe(calls.map((_, i) => (i % 2 ? 'ready' : 'unpaint')).join());
@@ -774,9 +778,11 @@ describe('onPages', () => {
   it('stops taking items once one throws, after those in hand have ended', async () => {
     const ran: number[] = [];
     const boom = new Error('boom');
-    const out = onPages(['a', 'b'], [1, 2, 3, 4], async (page, item) => {
+    const out = onPages(['a', 'b'], [1, 2, 3, 4], (page, item) => {
       ran.push(item);
-      if (page === 'a') throw boom;
+      if (page === 'a') return Promise.reject(boom);
+
+      return Promise.resolve();
     });
     // The page's own error, not one that onPages makes.
     await expect(out).rejects.toBe(boom);
@@ -901,7 +907,7 @@ describe('crawl, panels', () => {
       if (switched && expr.includes('a[href]')) readAsOwner++;
       return evaluate(expr);
     };
-    const owner = { switch: async () => void (switched = true), settled: async () => undefined };
+    const owner = { switch: () => Promise.resolve(void (switched = true)), settled: () => Promise.resolve(undefined) };
     const found = await crawl(f.page, 'http://app.test', { owner });
     expect(keys(found)).toContain('/h › region:Two');
     expect(readAsOwner).toBe(0);

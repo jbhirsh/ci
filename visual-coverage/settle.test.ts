@@ -18,14 +18,14 @@ function fake(evaluate: (expr: string) => unknown = still) {
   const scripts: unknown[] = [];
   const page = {
     on: (event: string, listener: (r: PageRequest) => void) => void on.set(event, listener),
-    addInitScript: async (script: unknown) => void scripts.push(script),
+    addInitScript: (script: unknown) => Promise.resolve(void scripts.push(script)),
     // Answered as asked, a turn of the loop later, as a browser's round trip is.
     evaluate: async (expr: string) => {
       const answer = evaluate(expr);
       await turn();
       return answer;
     },
-    waitForFunction: async () => true,
+    waitForFunction: () => Promise.resolve(true),
   } as unknown as Page;
   const emit = (event: string, r: PageRequest) => on.get(event)!(r);
   return { page, emit, scripts };
@@ -68,10 +68,10 @@ describe('settle', () => {
     const late = request();
     let asked = false;
     const f = fake((expr) => (expr.startsWith('window.__crawlBusy') ? [] : true));
-    f.page.waitForFunction = async () => {
+    f.page.waitForFunction = () => {
       if (!asked) f.emit('request', late);
       asked = true;
-      return true;
+      return Promise.resolve(true);
     };
     await watch(f.page);
     let done = false;
@@ -143,7 +143,7 @@ describe('settle', () => {
   it('asks the page nothing while a request is in flight, and gives its waits the limit', async () => {
     const f = fake();
     const waits: unknown[] = [];
-    f.page.waitForFunction = async (_expr, _arg, options) => void waits.push(options);
+    f.page.waitForFunction = (_expr, _arg, options) => Promise.resolve(void waits.push(options));
     await watch(f.page);
     const [a, b] = [request(), request()];
     f.emit('request', a);
@@ -195,8 +195,8 @@ describe('settle', () => {
 
   it('takes a wait that reached the limit first for a hang', async () => {
     const f = fake();
-    f.page.waitForFunction = async () => {
-      throw new Error('page.waitForFunction: Timeout 30000ms exceeded.\nCall log');
+    f.page.waitForFunction = () => {
+      return Promise.reject(new Error('page.waitForFunction: Timeout 30000ms exceeded.\nCall log'));
     };
     await watch(f.page);
     const settled = settle(f.page);
@@ -252,9 +252,11 @@ describe('click', () => {
   const target = (refuses: boolean) => {
     const calls: unknown[] = [];
     const locator = {
-      click: async (options: { trial?: boolean }) => {
+      click: (options: { trial?: boolean }) => {
         calls.push(options);
-        if (refuses) throw new Error('covered');
+        if (refuses) return Promise.reject(new Error('covered'));
+
+        return Promise.resolve();
       },
     };
     return { calls, locator: locator as unknown as Parameters<typeof click>[0] };
@@ -269,9 +271,11 @@ describe('click', () => {
   const timedOut = (log: string) => {
     const calls: unknown[] = [];
     const locator = {
-      click: async (options: { trial?: boolean; timeout: number }) => {
+      click: (options: { trial?: boolean; timeout: number }) => {
         calls.push(options);
-        if (options.timeout === 3000) throw Object.assign(new Error(log), { name: 'TimeoutError' });
+        if (options.timeout === 3000) return Promise.reject(Object.assign(new Error(log), { name: 'TimeoutError' }));
+
+        return Promise.resolve();
       },
     };
     return { calls, locator: locator as unknown as Parameters<typeof click>[0] };
@@ -298,9 +302,9 @@ describe('click', () => {
   it('gives a trial no second turn once it has had the hang limit', async () => {
     let calls = 0;
     const locator = {
-      click: async () => {
+      click: () => {
         calls++;
-        throw Object.assign(new Error(found), { name: 'TimeoutError' });
+        return Promise.reject(Object.assign(new Error(found), { name: 'TimeoutError' }));
       },
     };
     await expect(click(locator as unknown as Parameters<typeof click>[0], 30_000)).rejects.toThrow('Timeout');
@@ -310,7 +314,12 @@ describe('click', () => {
   it('throws at once for any other failure, whatever its words', async () => {
     const locator = { click: async () => Promise.reject(new Error(`${found}\n  - waiting for element`)) };
     await expect(click(locator as unknown as Parameters<typeof click>[0])).rejects.toThrow('Timeout');
-    const thrown = { click: async () => Promise.reject(found) };
+    const thrown = {
+      click: () =>
+        Promise.resolve().then(() => {
+          throw found as unknown;
+        }),
+    };
     await expect(click(thrown as unknown as Parameters<typeof click>[0])).rejects.toBe(found);
   });
 

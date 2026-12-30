@@ -16,7 +16,7 @@ const info = (o: object = {}) => ({
   ...o,
 });
 const page = (url: string, open: unknown[] = []) =>
-  ({ url: () => url, evaluate: async () => open }) as unknown as Page & { url(): string };
+  ({ url: () => url, evaluate: () => Promise.resolve(open) }) as unknown as Page & { url(): string };
 
 function shot(base: string, rel: string, at: number) {
   const f = path.join(base, 'visual-shots', rel);
@@ -146,7 +146,7 @@ describe('the labelled parts', () => {
   const answering = (parts: () => unknown) =>
     ({
       url: () => 'http://x/',
-      evaluate: async (script: string) => (script.includes('data-lint-name') ? parts() : []),
+      evaluate: (script: string) => Promise.resolve(script.includes('data-lint-name') ? parts() : []),
     }) as unknown as Page & { url(): string };
   const line = async (title: string, file: string, parts: () => unknown) => {
     const base = root();
@@ -197,7 +197,7 @@ describe('the labelled parts', () => {
 });
 
 describe('partsNow', () => {
-  const answering = (answer: () => unknown) => ({ evaluate: async () => answer() }) as unknown as Page;
+  const answering = (answer: () => unknown) => ({ evaluate: () => Promise.resolve(answer()) }) as unknown as Page;
   it('gives the width and parts, each empty when the page answers nothing', async () => {
     await expect(partsNow(answering(() => ({ width: 1, parts: [] })))).resolves.toStrictEqual({ width: 1, parts: [] });
     await expect(partsNow(answering(() => undefined))).resolves.toStrictEqual({ width: undefined, parts: undefined });
