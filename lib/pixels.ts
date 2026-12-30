@@ -15,14 +15,7 @@ export type Pixels = {
   /** encodes one */
   write: (image: Image) => Buffer;
   /** counts differing pixels, painting them into `out` if given (`diffMask`: only differing ones) */
-  match: (
-    a: Uint8Array,
-    b: Uint8Array,
-    out: Uint8Array | null,
-    width: number,
-    height: number,
-    options: { threshold: number; diffMask?: boolean },
-  ) => number;
+  match: typeof pixelmatch;
 };
 
 /**

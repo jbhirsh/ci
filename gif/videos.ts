@@ -75,6 +75,44 @@ export type VideoOptions = {
   only?: string[];
 };
 
+const wholeNumber = (flag: string, value: string | undefined) => {
+  const n = Number(value);
+  if (!value || !Number.isInteger(n) || n <= 0) throw new Error(`${flag} needs a whole number above 0`);
+  return n;
+};
+
+/** Each flag that takes a value, and what it does with it. */
+const VALUES: Record<string, (options: VideoOptions, value: string | undefined) => void> = {
+  '--width': (o, v) => (o.width = wholeNumber('--width', v)),
+  '--fps': (o, v) => (o.fps = wholeNumber('--fps', v)),
+  '--after-run': (o, v) => (o.afterRun = wholeNumber('--after-run', v)),
+  '--out': (o, v) => {
+    if (!v || v.startsWith('-')) throw new Error('--out needs a folder');
+    o.out = v;
+  },
+  '--head': (o, v) => {
+    if (!v || !/^[0-9a-f]{40}$/.test(v)) throw new Error('--head needs a full commit SHA');
+    o.head = v;
+  },
+  '--only': (o, v) => {
+    const names = (v ?? '').split(',').filter(Boolean);
+    if (names.length === 0 || names.some((n) => !/^\w[\w.-]*$/.test(n))) {
+      throw new Error('--only needs scenario names, comma-separated');
+    }
+    o.only = names;
+  },
+  '--repo': (o, v) => {
+    if (!v || !/^[\w.-]+\/[\w.-]+$/.test(v)) throw new Error('--repo needs owner/name');
+    o.repo = v;
+  },
+};
+
+/** Reads one argument that isn't a switch or the PR number: a flag, with its value. */
+function takeValue(options: VideoOptions, flag: string, value: string | undefined) {
+  if (!Object.hasOwn(VALUES, flag)) throw new Error(`Unknown argument: ${flag}`);
+  VALUES[flag]?.(options, value);
+}
+
 /**
  * Reads the command line, with the width and frame rate from the settings
  * unless given.
@@ -88,38 +126,12 @@ export function parseVideoArgs(argv: readonly string[], defaults: { width: numbe
     fps: defaults.fps,
     noBefore: false,
   };
-  const number = (flag: string, value: string | undefined) => {
-    const n = Number(value);
-    if (!value || !Number.isInteger(n) || n <= 0) throw new Error(`${flag} needs a whole number above 0`);
-    return n;
-  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = must(argv[i]);
     if (arg === '--side-by-side') options.sideBySide = true;
     else if (arg === '--no-before') options.noBefore = true;
-    else if (arg === '--width') options.width = number(arg, argv[++i]);
-    else if (arg === '--fps') options.fps = number(arg, argv[++i]);
-    else if (arg === '--out') {
-      const dir = argv[++i];
-      if (!dir || dir.startsWith('-')) throw new Error('--out needs a folder');
-      options.out = dir;
-    } else if (arg === '--after-run') options.afterRun = number(arg, argv[++i]);
-    else if (arg === '--head') {
-      const sha = argv[++i];
-      if (!sha || !/^[0-9a-f]{40}$/.test(sha)) throw new Error('--head needs a full commit SHA');
-      options.head = sha;
-    } else if (arg === '--only') {
-      const names = (argv[++i] ?? '').split(',').filter(Boolean);
-      if (names.length === 0 || names.some((n) => !/^\w[\w.-]*$/.test(n))) {
-        throw new Error('--only needs scenario names, comma-separated');
-      }
-      options.only = names;
-    } else if (arg === '--repo') {
-      const repo = argv[++i];
-      if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('--repo needs owner/name');
-      options.repo = repo;
-    } else if (/^\d+$/.test(arg) && Number.isNaN(options.pr)) options.pr = Number(arg);
-    else throw new Error(`Unknown argument: ${arg}`);
+    else if (/^\d+$/.test(arg) && Number.isNaN(options.pr)) options.pr = Number(arg);
+    else takeValue(options, arg, argv[++i]);
   }
   if (Number.isNaN(options.pr)) throw new Error('Give the PR number');
   if (options.sideBySide && options.noBefore) throw new Error('--side-by-side needs a before');
@@ -170,32 +182,33 @@ export async function waitForRun(
   for (;;) {
     const reply = run('gh', ['api', `repos/${repo}/actions/runs/${runId}`], { allowFail: true });
     if (reply.status !== 0) {
-      const notYet =
-        justStarted && !seen && /\b404\b|Not Found/.test(reply.stderr) && Date.now() - startedAt <= timing.startLimitMs;
-      if (!notYet) {
-        throw new Error(
-          `gh api repos/${repo}/actions/runs/${runId} failed: ${(reply.stderr || reply.stdout).slice(0, 500)}`,
-        );
-      }
+      const lagging = justStarted && !seen && Date.now() - startedAt <= timing.startLimitMs;
+      retryMissing(reply, lagging, `gh api repos/${repo}/actions/runs/${runId}`);
       log(`  run ${runId}: not readable yet…`);
-      await sleep(timing.pollMs);
-      continue;
-    }
-    seen = true;
-    const r = JSON.parse(reply.stdout) as Run;
-    if (r.status === 'completed') {
-      if (r.conclusion === 'cancelled') {
-        throw new Error(`Run ${runId} was cancelled before it finished: run this again`);
+    } else {
+      seen = true;
+      const r = JSON.parse(reply.stdout) as Run;
+      if (r.status === 'completed') return finished(r, runId);
+      if (Date.now() - startedAt > timing.waitLimitMs) {
+        throw new Error(`Run ${runId} still ${r.status} after ${timing.waitLimitMs / 3_600_000} h`);
       }
-      if (r.conclusion !== 'success') log(`  run ${runId} ended ${r.conclusion}; using its videos anyway`);
-      return r;
+      log(`  run ${runId}: ${r.status}…`);
     }
-    if (Date.now() - startedAt > timing.waitLimitMs) {
-      throw new Error(`Run ${runId} still ${r.status} after ${timing.waitLimitMs / 3_600_000} h`);
-    }
-    log(`  run ${runId}: ${r.status}…`);
     await sleep(timing.pollMs);
   }
+}
+
+/** Throws for a failed read, unless it is a run too new to be there yet. */
+function retryMissing(reply: { stdout: string; stderr: string }, lagging: boolean, what: string) {
+  if (lagging && /\b404\b|Not Found/.test(reply.stderr)) return;
+  throw new Error(`${what} failed: ${(reply.stderr || reply.stdout).slice(0, 500)}`);
+}
+
+/** A completed run, unless it was cancelled. */
+function finished(r: Run, runId: number): Run {
+  if (r.conclusion === 'cancelled') throw new Error(`Run ${runId} was cancelled before it finished: run this again`);
+  if (r.conclusion !== 'success') log(`  run ${runId} ended ${r.conclusion}; using its videos anyway`);
+  return r;
 }
 
 /**
@@ -282,6 +295,11 @@ export async function beforeRun(repo: string, videos: VideoSettings, sha: string
   const answer = (reply.stdout.trim() ? JSON.parse(reply.stdout) : {}) as { workflow_run_id?: unknown };
   const named = answer.workflow_run_id;
   if (typeof named === 'number') return { id: named };
+  return nextFinished(repo, videos, newestBefore);
+}
+
+/** Waits for a hand run newer than `newestBefore` that finished with the artifact. */
+async function nextFinished(repo: string, videos: VideoSettings, newestBefore: number): Promise<Run> {
   const passedOver: Set<number> = new Set();
   let seen = false;
   for (const startedAt = Date.now(); ;) {
@@ -289,17 +307,8 @@ export async function beforeRun(repo: string, videos: VideoSettings, sha: string
       .filter((r) => r.id > newestBefore && !passedOver.has(r.id))
       .sort((a, b) => a.id - b.id);
     seen ||= fresh.length > 0;
-    let unfinished = 0;
-    for (const listed of fresh) {
-      const r: Run = listed.status ? listed : ghJson([`repos/${repo}/actions/runs/${listed.id}`]);
-      if (r.status !== 'completed') {
-        unfinished += 1;
-        continue;
-      }
-      if (artifactOf(repo, r.id, videos.artifact)) return r;
-      log(`  run ${r.id} on main has no ${videos.artifact}: not the one started here`);
-      passedOver.add(r.id);
-    }
+    const { found, unfinished } = lookAt(repo, fresh, videos.artifact, passedOver);
+    if (found) return found;
     const waited = Date.now() - startedAt;
     if (!seen && waited > timing.startLimitMs) throw new Error('The run on main never started');
     if (waited > timing.waitLimitMs) {
@@ -310,6 +319,22 @@ export async function beforeRun(repo: string, videos: VideoSettings, sha: string
     if (unfinished > 0) log(`  waiting on ${unfinished} run(s) by hand on main…`);
     await sleep(seen ? timing.pollMs : Math.min(5000, timing.pollMs));
   }
+}
+
+/** The first of these runs with the artifact, noting the finished ones without it, and how many still run. */
+function lookAt(repo: string, runs: Run[], artifact: string, passedOver: Set<number>) {
+  let unfinished = 0;
+  for (const listed of runs) {
+    const r: Run = listed.status ? listed : ghJson([`repos/${repo}/actions/runs/${listed.id}`]);
+    if (r.status !== 'completed') {
+      unfinished += 1;
+      continue;
+    }
+    if (artifactOf(repo, r.id, artifact)) return { found: r, unfinished };
+    log(`  run ${r.id} on main has no ${artifact}: not the one started here`);
+    passedOver.add(r.id);
+  }
+  return { found: null, unfinished };
 }
 
 /**
@@ -522,19 +547,139 @@ export function makeSideBySide(
   ]);
 }
 
+/** One video that can't be made into a GIF is a warning; the rest go on. */
+function attempt<T>(what: string, make: () => T): T | null {
+  try {
+    return make();
+  } catch (err) {
+    log(`  warning: ${what}: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+/** The repository the GIFs' links point at: this clone's origin. */
+function linkRepo(options: VideoOptions, root: string): string {
+  const origin = run('git', ['remote', 'get-url', 'origin'], { cwd: root }).stdout;
+  // The GIFs are pushed to this clone's origin: links to another repository
+  // would show nothing.
+  if (options.repo && /github\.com/.test(origin) && repoFromRemote(origin) !== options.repo) {
+    throw new Error(`This clone's origin (${origin.trim()}) isn't ${options.repo}, where the links will point`);
+  }
+  return must(options.repo ?? repoFromRemote(origin));
+}
+
+/** What the two runs' waits and downloads need. */
+type Job = { repo: string; videos: VideoSettings; options: VideoOptions; work: string };
+
+/** The after run's videos and the scenarios to make, once it's done. */
+function takeAfter({ repo, videos, options: { only }, work }: Job, done: Run) {
+  const recorded = downloadVideos(repo, done.id, videos.artifact, mkdtempSync(path.join(work, 'after-')));
+  for (const name of (only ?? []).filter((n) => !recorded[n])) {
+    log(`  warning: run ${done.id} has no finished recording of ${name}; no GIF of it`);
+  }
+  const names = Object.keys(recorded)
+    .filter((name) => !only || only.includes(name))
+    .sort();
+  if (names.length === 0) throw new Error('The PR run recorded no GIF scenarios');
+  return { done, recorded, names };
+}
+
+/** The PR's run and main's, each with its downloaded videos. */
+async function recordings(job: Job, head: string) {
+  const { repo, videos, options, work } = job;
+  const afterId = options.afterRun ?? (await afterRun(repo, videos.workflow, head)).id;
+  // A given run has finished: its videos first, so a run with none of
+  // them starts nothing on main.
+  const early = options.afterRun ? takeAfter(job, await waitForRun(repo, afterId)) : null;
+  const beforeId = options.noBefore ? null : (await beforeRun(repo, videos, head)).id;
+  if (beforeId) log(`Recording the same scenarios on main: run ${beforeId} (before)…`);
+  const [after, beforeDone] = await Promise.all([
+    early ?? waitForRun(repo, afterId).then((done) => takeAfter(job, done)),
+    beforeId ? waitForRun(repo, beforeId, { justStarted: true }) : Promise.resolve(null),
+  ]);
+  const beforeVideos = beforeDone
+    ? downloadVideos(repo, beforeDone.id, videos.artifact, mkdtempSync(path.join(work, 'before-')))
+    : {};
+  return { after, beforeDone, beforeVideos };
+}
+
+/** Cuts each recording's waits for the test driver, found by its drawn touches. */
+async function cutAll(recordings: Record<string, string>[], names: string[], ring: ReturnType<typeof parseColor>) {
+  // Only the scenarios kept.
+  for (const recorded of recordings) {
+    for (const name of names.filter((n) => recorded[n])) {
+      try {
+        recorded[name] = await cutWaits(must(recorded[name]), ring);
+      } catch (err) {
+        log(
+          `  warning: ${name}: cutting its waits failed (${err instanceof Error ? err.message : String(err)}); keeping it whole`,
+        );
+      }
+    }
+  }
+}
+
+type Videos = { before: Record<string, string>; after: Record<string, string> };
+
+/** One scenario's GIFs, each added to `files`. Null when there is no "after" GIF. */
+function scenarioGifs(
+  name: string,
+  videos: Videos,
+  { options, work, files }: { options: VideoOptions; work: string; files: [string, string][] },
+): Published | null {
+  const named = gifNames(name);
+  const dir = String(options.pr);
+  const gif = (side: 'before' | 'after') => {
+    const video = must(videos[side][name]);
+    const out = path.join(work, named[side]);
+    const analysis = attempt(`${name} (${side})`, () => makeGif(video, out, options));
+    if (!analysis) return null;
+    files.push([`${dir}/${named[side]}`, out]);
+    return { video, analysis };
+  };
+  const after = gif('after');
+  if (!after) return null;
+  let before: ReturnType<typeof gif> = null;
+  if (videos.before[name]) before = gif('before');
+  else if (!options.noBefore) log(`  ${name}: main has no recording of it (a new scenario?); after only`);
+  let sideBySide: string | null = null;
+  if (options.sideBySide && before) {
+    const out = path.join(work, named.side);
+    const joined = before;
+    if (attempt(`${name} (side by side)`, () => (makeSideBySide(joined, after, out, options), true))) {
+      files.push([`${dir}/${named.side}`, out]);
+      sideBySide = `${dir}/${named.side}`;
+    }
+  }
+  return { name, before: before ? `${dir}/${named.before}` : null, after: `${dir}/${named.after}`, sideBySide };
+}
+
+/** Copies the GIFs into `--out`, a folder a scenario, publishing nothing. */
+function keepLocal(out: string, files: [string, string][], scenarios: Published[]) {
+  for (const [file, local] of files) {
+    const name = (scenarios.find((s) => [s.before, s.after, s.sideBySide].includes(file)) as Published).name;
+    mkdirSync(path.join(out, name), { recursive: true });
+    copyFileSync(local, path.join(out, name, path.posix.basename(file)));
+  }
+  log(`GIFs for ${scenarios.length} scenario(s) left in ${out}/, nothing published`);
+}
+
+/** Warns of each published GIF that isn't served. */
+function checkServed(repo: string, sha: string, files: [string, string][]) {
+  for (const [file] of files) {
+    const args = ['-s', '-o', '/dev/null', '-w', '%{http_code}', rawUrl(repo, sha, file)];
+    const status = run('curl', args, { allowFail: true }).stdout;
+    if (status !== '200') log(`  warning: ${file} answered ${status}`);
+  }
+}
+
 // `--after-run`, `--head` and `--only` are pr-gif-attach.yml's: `--head` pins the recorded commit despite
 // newer pushes. `gif.videos` gives workflow, artifact, inputs and ring color.
 export async function main(argv: readonly string[], { root, settings }: { root: string; settings: GifSettings }) {
   const { videos } = settings;
   const options = parseVideoArgs(argv, videos);
   const ring = parseColor(videos.ringColor);
-  const origin = run('git', ['remote', 'get-url', 'origin'], { cwd: root }).stdout;
-  const repo = options.repo ?? repoFromRemote(origin);
-  // The GIFs are pushed to this clone's origin: links to another repository
-  // would show nothing.
-  if (options.repo && /github\.com/.test(origin) && repoFromRemote(origin) !== options.repo) {
-    throw new Error(`This clone's origin (${origin.trim()}) isn't ${options.repo}, where the links will point`);
-  }
+  const repo = linkRepo(options, root);
   if (options.sideBySide && !/\sdrawtext\s/.test(run('ffmpeg', ['-hide_banner', '-filters']).stdout)) {
     throw new Error('--side-by-side labels each side with drawtext, which this ffmpeg lacks (build it with freetype)');
   }
@@ -543,95 +688,14 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
   const work = mkdtempSync(path.join(tmpdir(), `pr-gifs-${pr}-`));
   try {
     log(`PR #${pr} at ${head.slice(0, 7)}: waiting for its ${videos.workflow} run (after)…`);
-    const afterId = options.afterRun ?? (await afterRun(must(repo), videos.workflow, head)).id;
-    const { only } = options;
-    /**
-     * The after run's videos and the scenarios to make, once it's done.
-     */
-    const takeAfter = (done: Run) => {
-      const recorded = downloadVideos(must(repo), done.id, videos.artifact, mkdtempSync(path.join(work, 'after-')));
-      for (const name of (only ?? []).filter((n) => !recorded[n])) {
-        log(`  warning: run ${done.id} has no finished recording of ${name}; no GIF of it`);
-      }
-      const names = Object.keys(recorded)
-        .filter((name) => !only || only.includes(name))
-        .sort();
-      if (names.length === 0) throw new Error('The PR run recorded no GIF scenarios');
-      return { done, recorded, names };
-    };
-    // A given run has finished: its videos first, so a run with none of
-    // them starts nothing on main.
-    const early = options.afterRun ? takeAfter(await waitForRun(must(repo), afterId)) : null;
-    const beforeId = options.noBefore ? null : (await beforeRun(must(repo), videos, head)).id;
-    if (beforeId) log(`Recording the same scenarios on main: run ${beforeId} (before)…`);
-    const [after, beforeDone] = await Promise.all([
-      early ?? waitForRun(must(repo), afterId).then(takeAfter),
-      beforeId ? waitForRun(must(repo), beforeId, { justStarted: true }) : Promise.resolve(null),
-    ]);
+    const { after, beforeDone, beforeVideos } = await recordings({ repo, videos, options, work }, head);
     const { done: afterDone, recorded: afterVideos, names } = after;
-    const beforeVideos = beforeDone
-      ? downloadVideos(must(repo), beforeDone.id, videos.artifact, mkdtempSync(path.join(work, 'before-')))
-      : {};
-
-    // Cut each recording's waits for the test driver, found by its drawn
-    // touches: only the scenarios kept.
-    for (const recorded of [afterVideos, beforeVideos]) {
-      for (const name of names.filter((n) => recorded[n])) {
-        try {
-          recorded[name] = await cutWaits(must(recorded[name]), ring);
-        } catch (err) {
-          log(
-            `  warning: ${name}: cutting its waits failed (${err instanceof Error ? err.message : String(err)}); keeping it whole`,
-          );
-        }
-      }
-    }
+    await cutAll([afterVideos, beforeVideos], names, ring);
 
     const files: [string, string][] = [];
-    const scenarios: Published[] = [];
-    /**
-     * One video that can't be made into a GIF is a warning; the rest go on.
-     */
-    const attempt = <T>(what: string, make: () => T): T | null => {
-      try {
-        return make();
-      } catch (err) {
-        log(`  warning: ${what}: ${err instanceof Error ? err.message : String(err)}`);
-        return null;
-      }
-    };
-    const dir = String(pr);
-    for (const name of names) {
-      const named = gifNames(name);
-      const gif = (side: 'before' | 'after') => {
-        const video = must((side === 'after' ? afterVideos : beforeVideos)[name]);
-        const out = path.join(work, named[side]);
-        const analysis = attempt(`${name} (${side})`, () => makeGif(video, out, options));
-        if (!analysis) return null;
-        files.push([`${dir}/${named[side]}`, out]);
-        return { video, analysis };
-      };
-      const after = gif('after');
-      if (!after) continue;
-      let before: ReturnType<typeof gif> = null;
-      if (beforeVideos[name]) before = gif('before');
-      else if (!options.noBefore) log(`  ${name}: main has no recording of it (a new scenario?); after only`);
-      let sideBySide: string | null = null;
-      if (options.sideBySide && before) {
-        const out = path.join(work, named.side);
-        const joined = before;
-        if (attempt(`${name} (side by side)`, () => (makeSideBySide(joined, after, out, options), true))) {
-          files.push([`${dir}/${named.side}`, out]);
-          sideBySide = `${dir}/${named.side}`;
-        }
-      }
-      scenarios.push({
-        name,
-        before: before ? `${dir}/${named.before}` : null,
-        after: `${dir}/${named.after}`,
-        sideBySide,
-      });
-    }
+    const scenarios = names
+      .map((name) => scenarioGifs(name, { before: beforeVideos, after: afterVideos }, { options, work, files }))
+      .filter((s) => s !== null);
     if (scenarios.length === 0) throw new Error('No GIF could be made');
 
     for (const [file, local] of files) {
@@ -639,12 +703,7 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
       if (note.includes('over 5 MB')) log(`  warning: ${note}`);
     }
     if (options.out) {
-      for (const [file, local] of files) {
-        const name = (scenarios.find((s) => [s.before, s.after, s.sideBySide].includes(file)) as Published).name;
-        mkdirSync(path.join(options.out, name), { recursive: true });
-        copyFileSync(local, path.join(options.out, name, path.posix.basename(file)));
-      }
-      log(`GIFs for ${scenarios.length} scenario(s) left in ${options.out}/, nothing published`);
+      keepLocal(options.out, files, scenarios);
       return;
     }
     const sha = publishFiles(gitIn(root), files, {
@@ -653,13 +712,8 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
       push: true,
       log,
     });
-    for (const [file] of files) {
-      const status = run('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', rawUrl(must(repo), sha, file)], {
-        allowFail: true,
-      }).stdout;
-      if (status !== '200') log(`  warning: ${file} answered ${status}`);
-    }
-    process.stdout.write(`${markdownTable(must(repo), sha, scenarios, { width: settings.cellWidth })}\n`);
+    checkServed(repo, sha, files);
+    process.stdout.write(`${markdownTable(repo, sha, scenarios, { width: settings.cellWidth })}\n`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

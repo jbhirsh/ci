@@ -6,21 +6,18 @@ import { ATTACH_MAX_BYTES } from '../lib/attach.ts';
 import {
   attachmentLinks,
   automaticChange,
-  changedScenarios,
-  checkRun,
   collectGifs,
   main,
-  parseApiFiles,
   parseInputs,
-  parseNameStatus,
   readManifest,
-  recordedBy,
   recordRuns,
-  screenRun,
   writeManifest,
 } from './workflow.ts';
+import { checkRun, recordedBy, screenRun } from './run-check.ts';
+import { changedScenarios, parseApiFiles, parseNameStatus } from './changes.ts';
 import { recordedLine, withBlock } from './publish.ts';
-import type { Inputs, Manifest, Pull, WorkflowRun } from './workflow.ts';
+import type { Inputs, Manifest } from './workflow.ts';
+import type { Pull, WorkflowRun } from './run-check.ts';
 import { GIF, folder, saved, dropping, head } from './test-workflow.ts';
 import { typescriptFor } from '../comment-only/git.ts';
 

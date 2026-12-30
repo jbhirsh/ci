@@ -304,6 +304,45 @@ interface Options {
   profileOne?: typeof profiledRun;
 }
 
+type Measuring = {
+  entry: string;
+  settings: NonNullable<ReturnType<typeof loadNodeSettings>>;
+  context: { root: string; env: ReturnType<typeof childEnv>['env'] };
+  results: Results;
+  problems: string[];
+  timeOne: typeof timedRun;
+  profileOne: typeof profiledRun;
+};
+
+/** Times the runs, then profiles them for the import notes, stopping at the first problem. */
+async function measure({ entry, settings, context, results, problems, timeOne, profileOne }: Measuring) {
+  // A call, so the check isn't narrowed away: each step below can add a problem.
+  const sound = () => problems.length === 0;
+  const runs: Measurement[][] = [];
+  // RUNS + 1 timed runs, the first discarded (cold disk cache). Profiled runs only give import
+  // notes: the profiler adds about 17% to loading (on BoardGames). The `timeout` setting is only
+  // a hang limit.
+  for (let i = 0; i <= RUNS && sound(); i++) {
+    const outcome = await timeOne(entry, settings, context);
+    if ('problem' in outcome) problems.push(outcome.problem);
+    else if (i > 0) runs.push(outcome.rows);
+  }
+  if (!sound()) return;
+  results.measurements = medianRows(runs);
+  results.notes.unshift(
+    `cold: the median of ${RUNS} fresh processes, each serving one ${settings.request.name} request, after 1 discarded`,
+  );
+  const profiled: { profile: Profile; log: LoadLog }[] = [];
+  for (let i = 0; i < PROFILED && sound(); i++) {
+    const outcome = await profileOne(entry, settings, context);
+    if ('problem' in outcome) problems.push(outcome.problem);
+    else profiled.push(outcome);
+  }
+  if (!sound()) return;
+  const own = (f: string) => path.dirname(f) === HERE;
+  results.notes.push(...importNotes(importTable(profiled, { root: context.root, own })));
+}
+
 /**
  * Times the entry, profiles its loading, writes the results file and the
  * summary's table, and returns the exit code.
@@ -327,8 +366,6 @@ export async function run({
     notes: [],
   };
   const problems: string[] = [];
-  // A call, so the check isn't narrowed away: each step below can add a problem.
-  const sound = () => problems.length === 0;
   try {
     const settings = loadNodeSettings(root);
     if (!settings) throw new Error(`${SETTINGS_FILE} has no ${NODE_KEY} key: nothing to probe`);
@@ -342,31 +379,7 @@ export async function run({
       results.notes.push(`env: ${name} is listed but not set in this step, so the runs lack it`);
     }
     const context = { root, env: child.env };
-    const runs: Measurement[][] = [];
-    // RUNS + 1 timed runs, the first discarded (cold disk cache). Profiled runs only give import
-    // notes: the profiler adds about 17% to loading (on BoardGames). The `timeout` setting is only
-    // a hang limit.
-    for (let i = 0; i <= RUNS && sound(); i++) {
-      const outcome = await timeOne(entry, settings, context);
-      if ('problem' in outcome) problems.push(outcome.problem);
-      else if (i > 0) runs.push(outcome.rows);
-    }
-    if (sound()) {
-      results.measurements = medianRows(runs);
-      results.notes.unshift(
-        `cold: the median of ${RUNS} fresh processes, each serving one ${settings.request.name} request, after 1 discarded`,
-      );
-      const profiled: { profile: Profile; log: LoadLog }[] = [];
-      for (let i = 0; i < PROFILED && sound(); i++) {
-        const outcome = await profileOne(entry, settings, context);
-        if ('problem' in outcome) problems.push(outcome.problem);
-        else profiled.push(outcome);
-      }
-      if (sound()) {
-        const own = (f: string) => path.dirname(f) === HERE;
-        results.notes.push(...importNotes(importTable(profiled, { root, own })));
-      }
-    }
+    await measure({ entry, settings, context, results, problems, timeOne, profileOne });
   } catch (error) {
     problems.push(error instanceof Error ? error.message : String(error));
   }

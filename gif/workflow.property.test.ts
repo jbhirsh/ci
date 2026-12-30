@@ -1,14 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  changedScenarios,
-  parseApiFiles,
-  parseInputs,
-  parseNameStatus,
-  readManifest,
-  recordRuns,
-  writeManifest,
-} from './workflow.ts';
+import { parseInputs, readManifest, recordRuns, writeManifest } from './workflow.ts';
+import { changedScenarios, parseApiFiles, parseNameStatus } from './changes.ts';
 
 // What a person or session types into the dispatch: any text, with path and
 // option pieces.

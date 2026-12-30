@@ -120,10 +120,12 @@ export async function lintVisualState(
   page: VisualPage,
   title: string,
   out: string,
-  received: Received,
-  linting: typeof lintState = lintState,
-  stressing: typeof liveStress = liveStress,
-  gating: typeof gate = gate,
+  {
+    received,
+    linting = lintState,
+    stressing = liveStress,
+    gating = gate,
+  }: { received: Received; linting?: typeof lintState; stressing?: typeof liveStress; gating?: typeof gate },
 ): Promise<string | null> {
   const name = stateName(title);
   mkdirSync(out, { recursive: true });

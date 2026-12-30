@@ -1,7 +1,7 @@
 // A real page frozen as one html file (ci#250): the mocks' starting point. Edit the running app's
 // html in the reviewed state. Never draw a lookalike page.
 
-import { launch } from './capture.ts';
+import { launch, runInput } from './capture.ts';
 import type { Step } from './types.ts';
 
 /**
@@ -58,14 +58,11 @@ export async function snapshot(
     });
     await page.goto(url);
     for (const s of steps) {
-      if ('click' in s) await page.click(s.click);
-      else if ('fill' in s) await page.fill(s.fill[0], s.fill[1]);
-      else if ('press' in s) await page.keyboard.press(s.press);
-      else if ('goto' in s) await page.goto(s.goto);
-      else if ('scroll' in s) await page.evaluate(`window.scrollTo(0, ${s.scroll})`);
+      if (await runInput(page, s)) continue;
+      if ('scroll' in s) await page.evaluate(`window.scrollTo(0, ${s.scroll})`);
       else if ('slice' in s) await page.evaluate(`window.scrollTo(0, ${s.slice})`);
       else if ('run' in s) await page.evaluate(s.run);
-      else await page.locator(s.wait).waitFor();
+      else if ('wait' in s) await page.locator(s.wait).waitFor();
     }
     // an app that has not drawn yet freezes as an empty shell, which then measures nothing: add a wait step
     const drawn = await page.evaluate<boolean>('document.body.innerText.trim().length > 0');

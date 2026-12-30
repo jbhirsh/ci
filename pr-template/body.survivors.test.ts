@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Loaded afresh for each test, or Stryker would miss changes to its constants.
 let bodyProblems: (typeof import('./body.ts'))['bodyProblems'];
-let holdsText: (typeof import('./body.ts'))['holdsText'];
+let holdsText: (typeof import('./tables.ts'))['holdsText'];
 let renderedLines: (typeof import('./body.ts'))['renderedLines'];
 let revisionsPair: (typeof import('./body.ts'))['revisionsPair'];
 beforeEach(async () => {
   vi.resetModules();
-  ({ bodyProblems, holdsText, renderedLines, revisionsPair } = await import('./body.ts'));
+  ({ bodyProblems, renderedLines, revisionsPair } = await import('./body.ts'));
+  ({ holdsText } = await import('./tables.ts'));
 });
 
 const GOOD = [

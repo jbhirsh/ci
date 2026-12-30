@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { groupOf, pageHtml, unitsOf } from './page.ts';
-import type { PageState, Unit } from './page.ts';
+import { groupOf, pageHtml } from './page.ts';
+import { unitsOf } from './page-units.ts';
+import type { PageState } from './page.ts';
+import type { Unit } from './page-units.ts';
 import type { Row } from './report.ts';
 import type { Json } from '../../lib/test-json.ts';
 

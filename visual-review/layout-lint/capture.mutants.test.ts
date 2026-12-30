@@ -134,7 +134,7 @@ describe('capture of a scrolled and scoped page', () => {
       },
     } as unknown as Page;
     const open = async () => ({ newPage: async () => page, close: async () => undefined });
-    const out = await capture('u', [], screen.width, 874, open, opts.scope);
+    const out = await capture('u', [], { width: screen.width, height: 874, open, scope: opts.scope });
     return { out, shots, styles };
   };
 

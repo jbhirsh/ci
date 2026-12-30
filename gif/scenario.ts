@@ -60,27 +60,38 @@ export function scenarioProblems(scenario: unknown): string[] {
       problems.push(`${hook} must be a function`);
     }
   }
-  const { name, path: at, viewport, colorScheme, clip, width } = scenario;
-  if (name !== undefined && (typeof name !== 'string' || !/^[\w.-]+$/.test(name))) {
-    problems.push('name must be letters, digits, . _ -');
-  }
-  if (at !== undefined && (typeof at !== 'string' || !at.startsWith('/'))) {
-    problems.push("path must start with '/'");
-  }
-  if (viewport !== undefined && !isSize(viewport)) problems.push('viewport must be { width, height }');
-  if (colorScheme !== undefined && colorScheme !== 'light' && colorScheme !== 'dark') {
-    problems.push("colorScheme must be 'light' or 'dark'");
-  }
-  if (clip !== undefined && typeof clip !== 'function' && !(isSize(clip) && isPoint(clip))) {
-    problems.push('clip must be { x, y, width, height } or a function of the page');
-  }
-  if (width !== undefined && !(typeof width === 'number' && width > 0)) {
-    problems.push('width must be a number above 0');
-  }
-  return problems;
+  return [...problems, ...valueProblems(scenario)];
+}
+
+/** What's wrong with a scenario's settings, each of which may be left out. */
+function valueProblems({ name, path: at, viewport, colorScheme, clip, width }: Record<string, unknown>): string[] {
+  const checks: [boolean, string][] = [
+    [name === undefined || (typeof name === 'string' && /^[\w.-]+$/.test(name)), 'name must be letters, digits, . _ -'],
+    [at === undefined || (typeof at === 'string' && at.startsWith('/')), "path must start with '/'"],
+    [viewport === undefined || isSize(viewport), 'viewport must be { width, height }'],
+    [
+      colorScheme === undefined || colorScheme === 'light' || colorScheme === 'dark',
+      "colorScheme must be 'light' or 'dark'",
+    ],
+    [
+      clip === undefined || typeof clip === 'function' || (isSize(clip) && isPoint(clip)),
+      'clip must be { x, y, width, height } or a function of the page',
+    ],
+    [width === undefined || (typeof width === 'number' && width > 0), 'width must be a number above 0'],
+  ];
+  return checks.filter(([fine]) => !fine).map(([, problem]) => problem);
 }
 
 const SETUP_KEYS = ['options', 'beforeSetup', 'afterSetup', 'check'];
+
+/** What's wrong with a setup module's `options`, which may be left out. */
+function optionProblems(options: unknown): string[] {
+  if (options === undefined) return [];
+  if (!isObject(options)) return ['options must map names to { type }'];
+  return Object.entries(options)
+    .filter(([, option]) => !isObject(option) || (option.type !== 'boolean' && option.type !== 'string'))
+    .map(([name]) => `option --${name} needs a type, 'boolean' or 'string'`);
+}
 
 /**
  * What's wrong with a setup module's default export, or nothing.
@@ -96,17 +107,7 @@ export function setupProblems(setup: unknown): string[] {
       problems.push(`${hook} must be a function`);
     }
   }
-  if (setup.options !== undefined) {
-    if (!isObject(setup.options)) problems.push('options must map names to { type }');
-    else {
-      for (const [name, option] of Object.entries(setup.options)) {
-        if (!isObject(option) || (option.type !== 'boolean' && option.type !== 'string')) {
-          problems.push(`option --${name} needs a type, 'boolean' or 'string'`);
-        }
-      }
-    }
-  }
-  return problems;
+  return [...problems, ...optionProblems(setup.options)];
 }
 
 /**

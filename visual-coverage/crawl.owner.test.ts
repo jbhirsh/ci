@@ -146,23 +146,23 @@ describe('crawl, with an owner', () => {
 
   it('replays a visitor’s click as a click, with an owner known', async () => {
     const f = fake(site);
-    await replay(f.page, 'http://app.test', '/', [{ scope: 'body', nth: 0, name: 'S' }], { owner: f.hers });
+    await replay(f.page, 'http://app.test', '/', {
+      steps: [{ scope: 'body', nth: 0, name: 'S' }],
+      seams: { owner: f.hers },
+    });
     expect(await f.page.evaluate('open')).toEqual([{ role: 'dialog', name: 'S' }]);
     expect(f.switched).toEqual([]);
   });
 
   it('replays her click that opens something', async () => {
     const f = fake({ '/': { hers: [{ name: 'Log', opens: 'Log' }] } });
-    await replay(
-      f.page,
-      'http://app.test',
-      '/',
-      [
+    await replay(f.page, 'http://app.test', '/', {
+      steps: [
         { scope: 'body', nth: 0, name: 'owner', kind: 'switch' },
         { scope: 'body', nth: 0, name: 'Log', kind: 'owner' },
       ],
-      { owner: f.hers },
-    );
+      seams: { owner: f.hers },
+    });
     expect(await f.page.evaluate('open')).toEqual([{ role: 'dialog', name: 'Log' }]);
   });
 
@@ -179,7 +179,7 @@ describe('crawl, with an owner', () => {
       { scope: 'body' as const, nth: 0, name: 'owner', kind: 'switch' as const },
       { scope: 'body' as const, nth: 0, name: 'Log', kind: 'owner' as const },
     ];
-    await replay(f.page, 'http://app.test', '/', steps, { owner: f.hers });
+    await replay(f.page, 'http://app.test', '/', { steps, seams: { owner: f.hers } });
     expect(late).toBe(true);
   });
 
@@ -189,7 +189,7 @@ describe('crawl, with an owner', () => {
       { scope: 'body' as const, nth: 0, name: 'owner', kind: 'switch' as const },
       { scope: 'body' as const, nth: 1, name: 'Mine', kind: 'owner' as const },
     ];
-    await expect(replay(f.page, 'http://app.test', '/', steps, { owner: f.hers })).rejects.toThrow(
+    await expect(replay(f.page, 'http://app.test', '/', { steps, seams: { owner: f.hers } })).rejects.toThrow(
       '"Mine" opened nothing',
     );
     expect(f.switched).toEqual(['/']);

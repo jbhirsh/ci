@@ -168,11 +168,13 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
 
 export function findingsOf(
   build: Screen,
-  mock?: Screen,
-  scale?: readonly number[],
-  drift = false,
-  main?: Screen,
-  stress?: readonly Stress[],
+  {
+    mock,
+    scale,
+    drift = false,
+    main,
+    stress,
+  }: { mock?: Screen; scale?: readonly number[]; drift?: boolean; main?: Screen; stress?: readonly Stress[] } = {},
 ): Finding[] {
   return [
     ...(stress ? stressFindings(stress) : []),

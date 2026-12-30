@@ -9,24 +9,27 @@ export function parseJsonc(text: string): unknown {
   // A byte-order mark, as some editors write, isn't JSON's.
   let i = text.startsWith('\uFEFF') ? 1 : 0;
   while (i < text.length) {
-    const c = text[i];
-    if (c === '"') {
-      const end = stringEnd(text, i);
-      out += text.slice(i, end);
-      i = end;
-    } else if (c === '/' && text[i + 1] === '/') {
-      while (i < text.length && text[i] !== '\n') i++;
-    } else if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      if (end === -1) throw new SyntaxError('Unterminated comment in JSONC');
-      out += ' ';
-      i = end + 2;
-    } else {
-      out += c;
-      i++;
-    }
+    const piece = pieceAt(text, i);
+    out += piece.keep;
+    i = piece.end;
   }
   return JSON.parse(withoutTrailingCommas(out));
+}
+
+/** What the text keeps of the piece at `i`, and where the next one starts. */
+function pieceAt(text: string, i: number): { keep: string; end: number } {
+  const two = text.slice(i, i + 2);
+  if (two === '//') {
+    const newline = text.indexOf('\n', i);
+    return { keep: '', end: newline === -1 ? text.length : newline };
+  }
+  if (two === '/*') {
+    const close = text.indexOf('*/', i + 2);
+    if (close === -1) throw new SyntaxError('Unterminated comment in JSONC');
+    return { keep: ' ', end: close + 2 };
+  }
+  const end = two.startsWith('"') ? stringEnd(text, i) : i + 1;
+  return { keep: text.slice(i, end), end };
 }
 
 /** The index just past the string that opens at `start`, or past the end of an unclosed one. */

@@ -42,7 +42,7 @@ describe('pastRuns', () => {
         ],
       },
     });
-    expect((await pastRuns('o/r', now, 'main', 9, gh)).map((r) => r.id)).toEqual([3, 2]);
+    expect((await pastRuns('o/r', now, 'main', { count: 9, gh })).map((r) => r.id)).toEqual([3, 2]);
   });
 
   it('leaves out this run, and any that began as it did', async () => {
@@ -55,11 +55,11 @@ describe('pastRuns', () => {
         ],
       },
     });
-    expect((await pastRuns('o/r', now, 'main', 9, gh)).map((r) => r.id)).toEqual([40]);
+    expect((await pastRuns('o/r', now, 'main', { count: 9, gh })).map((r) => r.id)).toEqual([40]);
   });
 
   it('takes a page with no runs in it for none', async () => {
-    expect(await pastRuns('o/r', now, 'main', 9, fakeGh({ [list('main', 9)]: {} }))).toEqual([]);
+    expect(await pastRuns('o/r', now, 'main', { count: 9, gh: fakeGh({ [list('main', 9)]: {} }) })).toEqual([]);
   });
 });
 
@@ -139,7 +139,7 @@ describe('history', () => {
       }
       return fakeGh(answers)(args);
     };
-    const [past] = await history('o/r', now, 'main', 'E2E', 3, gh);
+    const [past] = await history('o/r', now, 'main', 'E2E', { count: 3, gh });
     expect(past).toMatchObject({
       recorded: true,
       seconds: 70,
@@ -150,7 +150,7 @@ describe('history', () => {
   it('says whether a run’s record could be read', async () => {
     const gh = fakeGh(answers);
     const recorded = async (text: string | null) =>
-      (await history('o/r', now, 'main', 'E2E', 3, gh, () => text))[0].recorded;
+      (await history('o/r', now, 'main', 'E2E', { count: 3, gh, record: () => text }))[0].recorded;
     expect(await recorded(null)).toBe(false);
     expect(await recorded('not json')).toBe(false);
     expect(await recorded('{"seconds":5}')).toBe(true);
@@ -159,19 +159,8 @@ describe('history', () => {
   it('still looks when its time is up only after the clock passes it', async () => {
     const gh = fakeGh(answers);
     const read = async (clock: number) =>
-      (
-        await history(
-          'o/r',
-          now,
-          'main',
-          'E2E',
-          3,
-          gh,
-          () => null,
-          1000,
-          () => clock,
-        )
-      ).length;
+      (await history('o/r', now, 'main', 'E2E', { count: 3, gh, record: () => null, until: 1000, clock: () => clock }))
+        .length;
     expect(await read(1000)).toBe(1);
     expect(await read(1001)).toBe(0);
   });

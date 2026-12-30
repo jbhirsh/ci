@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PAGE_MARK } from '../table.ts';
 import { gifKey } from './gifs.ts';
 import { addPage, buildPage, uploadFile } from './publish.ts';
-import type { PageRequest } from '../review.ts';
+import type { PageRequest } from '../review-types.ts';
 import type { Json } from '../../lib/test-json.ts';
 
 const uploadArtifact = vi.fn();

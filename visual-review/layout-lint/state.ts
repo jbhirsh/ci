@@ -13,6 +13,7 @@ import { checkCount } from './rules.ts';
 import { findingsFor } from './result.ts';
 import type { LintResult } from './result.ts';
 import type { Screen, Stress } from './types.ts';
+import { must } from '../../lib/must.ts';
 
 export type StateInput = {
   name: string;
@@ -96,7 +97,15 @@ async function stressOf(i: StateInput, grab: typeof capture): Promise<Stress[]> 
     conditions.map(async (condition) => {
       const width = condition === 'a 320px screen' ? NARROW : i.width;
       const at = (url: string, steps: Step[] | undefined, scope: string | undefined, feature?: string[]) =>
-        grab(addressOf(url), steps ?? [], width, i.height, undefined, scope, false, feature, false, condition);
+        grab(addressOf(url), steps ?? [], {
+          width,
+          height: i.height,
+          scope,
+          band: false,
+          feature,
+          keep: false,
+          condition,
+        });
       const [build, mock] = await Promise.all([
         at(i.url, i.steps, i.scope, i.feature),
         i.mock ? at(i.mock, i.mockSteps, i.mockScope ?? i.scope, i.feature) : undefined,
@@ -106,21 +115,92 @@ async function stressOf(i: StateInput, grab: typeof capture): Promise<Stress[]> 
   );
 }
 
-/** A capture that opens every page in `scheme`: the colour scheme is the capture's eleventh argument. */
+/** A capture that opens every page in `scheme`. */
 const inScheme =
   (grab: typeof capture, scheme: Scheme): typeof capture =>
-  (...args: Parameters<typeof capture>) => {
-    args[10] = scheme;
-    return grab(...args);
-  };
+  (url, steps, options) =>
+    grab(url, steps, { ...options, scheme });
 
-/** A capture with no axe scan: that switch is the capture's twelfth argument. */
+/** A capture with no axe scan. */
 const unscanned =
   (grab: typeof capture): typeof capture =>
-  (...args: Parameters<typeof capture>) => {
-    args[11] = false;
-    return grab(...args);
-  };
+  (url, steps, options) =>
+    grab(url, steps, { ...options, axe: false });
+
+type Grab = typeof capture;
+type Captured = Awaited<ReturnType<Grab>>;
+
+/** Starts the captures: the build, and the mock and main beside it (a browser each; see limit.ts). */
+function shoot(i: StateInput, grab: Grab) {
+  const building = grab(addressOf(i.url), i.steps ?? [], {
+    width: i.width,
+    height: i.height,
+    scope: i.scope,
+    band: false,
+    feature: i.feature,
+    keep: true,
+  });
+  const mocking = i.mock
+    ? grab(addressOf(i.mock), i.mockSteps ?? [], {
+        width: i.mockWidth ?? i.width,
+        height: i.mockHeight ?? i.height,
+        scope: i.mockScope ?? i.scope,
+        band: false,
+        feature: i.feature,
+      })
+    : undefined;
+  const mainly = i.mock && i.main ? shootMain(i, grab) : undefined;
+  mainly?.catch(() => undefined);
+  // the build's own failure is the one reported, so the other's is held until it is awaited
+  building.catch(() => undefined);
+  mocking?.catch(() => undefined);
+  return { building, mocking, mainly };
+}
+
+const shootMain = (i: StateInput, grab: Grab) =>
+  grab(addressOf(must(i.main)), i.mainSteps ?? i.steps ?? [], {
+    width: i.width,
+    height: i.height,
+    scope: i.scope,
+    band: false,
+    feature: i.mainFeature,
+    keep: true,
+  });
+
+type Shots = { build: Captured; mocking: Promise<Captured>; mainly: Promise<Captured> | undefined };
+
+/** Adds the mock, and main beside it, to the build's result, both cut to the same area. */
+async function holdToMock(i: StateInput, result: LintResult, { build, mocking, mainly }: Shots) {
+  const mock = await mocking;
+  nothingMeasured(mock.screen, 'the mock');
+  mustShowSomething(mock.shown ?? mock.png, 'mock');
+  // a mock of one component, held to a whole page, would come back all missing, extra or different
+  const area = (sc: Screen) => sc.width * sc.height;
+  if (!i.scope && area(mock.screen) < MOCK_SMALLER * area(build.screen))
+    throw new Error(
+      `${i.name}: the mock is smaller than the build (${mock.screen.width}x${mock.screen.height} against ${build.screen.width}x${build.screen.height}): set a scope (and a mockScope) so the same component of each is compared`,
+    );
+  // both pictures show the same area: the part of the screen they share, from the top left
+  const w = Math.min(build.screen.width, mock.screen.width);
+  const h = Math.min(build.screen.height, mock.screen.height);
+  if (build.screen.width !== w || build.screen.height !== h) {
+    result.build = fitTo(build.screen, w, h);
+    writeFileSync(path.join(i.out, result.buildFile), fitPng(build.shown ?? build.png, w, h));
+  }
+  if (mock.screen.width !== w || mock.screen.height !== h) {
+    mock.screen = fitTo(mock.screen, w, h);
+    mock.shown = fitPng(mock.shown ?? mock.png, w, h);
+  }
+  result.mock = mock.screen;
+  if (mainly) {
+    const main = await mainly;
+    nothingMeasured(main.screen, 'main');
+    result.main = fitTo(main.screen, w, h);
+  }
+  result.mockFile = `${i.name}-lint-mock.png`;
+  writeFileSync(path.join(i.out, result.mockFile), mock.shown ?? mock.png);
+  result.checked += checkCount(mock.screen) + mock.screen.items.length * 4;
+}
 
 /**
  * Captures and measures a state, and writes its result and pictures to `out`.
@@ -133,38 +213,7 @@ export async function lintState(i: StateInput, capturing: typeof capture = captu
   const grab = i.scheme ? inScheme(scanning, i.scheme) : scanning;
   if (!/^[\w-]+$/.test(i.name)) throw new Error(`a state name is letters, digits, - and _`);
   mkdirSync(i.out, { recursive: true });
-  // the mock is captured beside the build, not after it (a browser each; see limit.ts)
-  const building = grab(addressOf(i.url), i.steps ?? [], i.width, i.height, undefined, i.scope, false, i.feature, true);
-  const mocking = i.mock
-    ? grab(
-        addressOf(i.mock),
-        i.mockSteps ?? [],
-        i.mockWidth ?? i.width,
-        i.mockHeight ?? i.height,
-        undefined,
-        i.mockScope ?? i.scope,
-        false,
-        i.feature,
-      )
-    : undefined;
-  const mainly =
-    i.mock && i.main
-      ? grab(
-          addressOf(i.main),
-          i.mainSteps ?? i.steps ?? [],
-          i.width,
-          i.height,
-          undefined,
-          i.scope,
-          false,
-          i.mainFeature,
-          true,
-        )
-      : undefined;
-  mainly?.catch(() => undefined);
-  // the build's own failure is the one reported, so the other's is held until it is awaited
-  building.catch(() => undefined);
-  mocking?.catch(() => undefined);
+  const { building, mocking, mainly } = shoot(i, grab);
   const build = await building;
   nothingMeasured(build.screen, 'the build');
   mustShowSomething(build.shown ?? build.png, 'build');
@@ -179,37 +228,7 @@ export async function lintState(i: StateInput, capturing: typeof capture = captu
   };
   if (i.drift) result.drift = true;
   writeFileSync(path.join(i.out, result.buildFile), build.shown ?? build.png);
-  if (mocking) {
-    const mock = await mocking;
-    nothingMeasured(mock.screen, 'the mock');
-    mustShowSomething(mock.shown ?? mock.png, 'mock');
-    // a mock of one component, held to a whole page, would come back all missing, extra or different
-    const area = (sc: Screen) => sc.width * sc.height;
-    if (!i.scope && area(mock.screen) < MOCK_SMALLER * area(build.screen))
-      throw new Error(
-        `${i.name}: the mock is smaller than the build (${mock.screen.width}x${mock.screen.height} against ${build.screen.width}x${build.screen.height}): set a scope (and a mockScope) so the same component of each is compared`,
-      );
-    // both pictures show the same area: the part of the screen they share, from the top left
-    const w = Math.min(build.screen.width, mock.screen.width);
-    const h = Math.min(build.screen.height, mock.screen.height);
-    if (build.screen.width !== w || build.screen.height !== h) {
-      result.build = fitTo(build.screen, w, h);
-      writeFileSync(path.join(i.out, result.buildFile), fitPng(build.shown ?? build.png, w, h));
-    }
-    if (mock.screen.width !== w || mock.screen.height !== h) {
-      mock.screen = fitTo(mock.screen, w, h);
-      mock.shown = fitPng(mock.shown ?? mock.png, w, h);
-    }
-    result.mock = mock.screen;
-    if (mainly) {
-      const main = await mainly;
-      nothingMeasured(main.screen, 'main');
-      result.main = fitTo(main.screen, w, h);
-    }
-    result.mockFile = `${i.name}-lint-mock.png`;
-    writeFileSync(path.join(i.out, result.mockFile), mock.shown ?? mock.png);
-    result.checked += checkCount(mock.screen) + mock.screen.items.length * 4;
-  }
+  if (mocking) await holdToMock(i, result, { build, mocking, mainly });
   result.stress = i.stress ?? (await stressOf(i, grab));
   result.findings = findingsFor(result);
   writeFileSync(path.join(i.out, `${i.name}-lint.json`), JSON.stringify(result, null, 1));

@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { blockMessage, cli, openThreads } from './threads.ts';
-import { readyCall, verdict } from './hook.ts';
+import { verdict } from './hook.ts';
+import { readyCall } from './command-line.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Deps } from './hook.ts';
 

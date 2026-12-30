@@ -36,6 +36,22 @@ const measured = (controlAt?: number): Screen => ({
 });
 
 /** A page that answers the lint's scripts, and writes down each step it was asked for. */
+const STEPS = new Map([
+  [UNPAINTED, 'unpaint'],
+  [PAINTED, 'paint'],
+  [SETTLED, 'settled'],
+  [CALMED, 'calm'],
+  [UNCALMED, 'uncalm'],
+  [UNDO, 'undo'],
+  [SCROLLS, 'scrolls'],
+  [RESCROLL, 'rescroll'],
+]);
+
+/** Which step of a live measurement a script is. */
+const stepOf = (script: string) =>
+  STEPS.get(script) ??
+  (script.includes(MEASURE) ? 'measure' : Object.entries(STRESS).find(([, s]) => s && script === applying(s))?.[0]);
+
 const fakePage = (
   o: {
     size?: { width: number; height: number } | null;
@@ -49,26 +65,7 @@ const fakePage = (
   let measures = 0;
   const page: LivePage = {
     evaluate: async <T>(script: string) => {
-      const step =
-        script === UNPAINTED
-          ? 'unpaint'
-          : script === PAINTED
-            ? 'paint'
-            : script === SETTLED
-              ? 'settled'
-              : script === CALMED
-                ? 'calm'
-                : script === UNCALMED
-                  ? 'uncalm'
-                  : script === UNDO
-                    ? 'undo'
-                    : script === SCROLLS
-                      ? 'scrolls'
-                      : script === RESCROLL
-                        ? 'rescroll'
-                        : script.includes(MEASURE)
-                          ? 'measure'
-                          : Object.entries(STRESS).find(([, s]) => s && script === applying(s))?.[0];
+      const step = stepOf(script);
       if (step) log.push(step);
       if (step === 'measure') {
         measures += 1;

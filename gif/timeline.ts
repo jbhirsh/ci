@@ -155,6 +155,18 @@ export function concatList(stills: readonly Still[]) {
   return `${lines.join('\n')}\n`;
 }
 
+/** What a marker is, by what follows it. */
+function kindOf(marker: number): 'fill' | 'bare' | 'end' | 'frame' | 'segment' {
+  // Fill bytes before a marker.
+  if (marker === 0xff) return 'fill';
+  // Markers with no length: TEM, the restart markers; the image data
+  // starts after SOS, where no header can come.
+  if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) return 'bare';
+  if (marker === 0xda || marker === 0xd9) return 'end';
+  // SOF0-SOF15, but for DHT (c4), JPG (c8) and DAC (cc).
+  return marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker) ? 'frame' : 'segment';
+}
+
 /**
  * A JPEG's size in pixels, from its first frame header (SOF), or null for
  * bytes that hold none. Segments are skipped by their lengths, so a
@@ -166,29 +178,20 @@ export function jpegSize(jpeg: Uint8Array): { width: number; height: number } | 
   let at = 2;
   while (at + 4 <= jpeg.length) {
     if (jpeg[at] !== 0xff) return null;
-    const marker = must(jpeg[at + 1]);
-    // Fill bytes before a marker.
-    if (marker === 0xff) {
-      at += 1;
-      continue;
-    }
-    // Markers with no length: TEM, the restart markers; the image data
-    // starts after SOS, where no header can come.
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      at += 2;
-      continue;
-    }
-    if (marker === 0xda || marker === 0xd9) return null;
-    const length = view.getUint16(at + 2);
-    // SOF0-SOF15, but for DHT (c4), JPG (c8) and DAC (cc).
-    const frame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
-    if (frame) {
-      if (at + 9 > jpeg.length || length < 7) return null;
-      return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
-    }
-    at += 2 + length;
+    const kind = kindOf(must(jpeg[at + 1]));
+    if (kind === 'end') return null;
+    if (kind === 'fill') at += 1;
+    else if (kind === 'bare') at += 2;
+    else if (kind === 'frame') return frameSize(view, at);
+    else at += 2 + view.getUint16(at + 2);
   }
   return null;
+}
+
+/** The size in the frame header at `at`, or null when it is cut short. */
+function frameSize(view: DataView, at: number) {
+  if (at + 9 > view.byteLength || view.getUint16(at + 2) < 7) return null;
+  return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
 }
 
 /** The ffmpeg crop for `clip` from a `frame` of `viewport`, per-axis scale, never past the edge (ffmpeg refuses). */

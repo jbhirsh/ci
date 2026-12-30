@@ -50,24 +50,8 @@ function renamed(before: string, after: string): boolean {
   return was !== undefined && now !== undefined && was !== now;
 }
 
-/**
- * Lines lost and gained between texts, by longest common subsequence over `\n` lines. Never throws.
- */
-export function lineDiff(before: string, after: string): { removed: string[]; added: string[] } {
-  const a = before.split('\n');
-  const b = after.split('\n');
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  let endA = a.length;
-  let endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA--;
-    endB--;
-  }
-  const x = a.slice(start, endA);
-  const y = b.slice(start, endB);
-  if (x.length * y.length > MAX_CELLS) return { removed: x, added: y };
-  // lengths[i][j]: the longest common run of x[i..] and y[j..].
+/** The longest common run of x[i..] and y[j..], for every i and j. */
+function commonRuns(x: string[], y: string[]) {
   const lengths = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
   const run = (i: number, j: number) => must(must(lengths[i])[j]);
   for (let i = x.length - 1; i >= 0; i--) {
@@ -75,6 +59,11 @@ export function lineDiff(before: string, after: string): { removed: string[]; ad
       must(lengths[i])[j] = x[i] === y[j] ? run(i + 1, j + 1) + 1 : Math.max(run(i + 1, j), run(i, j + 1));
     }
   }
+  return run;
+}
+
+/** The lines x loses and y gains along the common runs. */
+function walk(x: string[], y: string[], run: (i: number, j: number) => number) {
   const removed: string[] = [];
   const added: string[] = [];
   let i = 0;
@@ -92,6 +81,26 @@ export function lineDiff(before: string, after: string): { removed: string[]; ad
   removed.push(...x.slice(i));
   added.push(...y.slice(j));
   return { removed, added };
+}
+
+/**
+ * Lines lost and gained between texts, by longest common subsequence over `\n` lines. Never throws.
+ */
+export function lineDiff(before: string, after: string): { removed: string[]; added: string[] } {
+  const a = before.split('\n');
+  const b = after.split('\n');
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  const x = a.slice(start, endA);
+  const y = b.slice(start, endB);
+  if (x.length * y.length > MAX_CELLS) return { removed: x, added: y };
+  return walk(x, y, commonRuns(x, y));
 }
 
 /**

@@ -66,6 +66,35 @@ export function createGuard({ roots, cwd, maxSearches = 5 }: { roots: string[]; 
       : { allow: false, reason: `${value} is outside the checkout and this repo's tree` };
   };
 
+  const globAllowed = (args: Record<string, unknown>): Decision => {
+    const where = pathAllowed(args.path);
+    if (!where.allow) return where;
+    const pattern = typeof args.pattern === 'string' ? args.pattern : '';
+    // An absolute pattern, or one climbing out, names its own folder.
+    // `..` anywhere, braces included (`{..,x}/f`), would climb out.
+    if (path.isAbsolute(pattern) || pattern.includes('..')) {
+      return { allow: false, reason: 'a Glob pattern stays inside its folder' };
+    }
+    return { allow: true };
+  };
+
+  const searchAllowed = (): Decision => {
+    if (searches >= maxSearches) return { allow: false, reason: `at most ${maxSearches} searches a pass` };
+    searches += 1;
+    return { allow: true };
+  };
+
+  const fetchAllowed = (given: unknown): Decision => {
+    const url = typeof given === 'string' ? given : '';
+    if (!/^https?:\/\//.test(url)) return { allow: false, reason: 'only http(s) URLs' };
+    return seen.has(normalUrl(url))
+      ? { allow: true }
+      : {
+          allow: false,
+          reason: 'open only a URL from a search result, the PR (the pr tool) or the diff',
+        };
+  };
+
   /**
    * Whether this tool call may run.
    */
@@ -76,32 +105,9 @@ export function createGuard({ roots, cwd, maxSearches = 5 }: { roots: string[]; 
       return args.file_path === undefined ? { allow: false, reason: 'not a path' } : pathAllowed(args.file_path);
     }
     if (tool === 'Grep') return pathAllowed(args.path);
-    if (tool === 'Glob') {
-      const where = pathAllowed(args.path);
-      if (!where.allow) return where;
-      const pattern = typeof args.pattern === 'string' ? args.pattern : '';
-      // An absolute pattern, or one climbing out, names its own folder.
-      // `..` anywhere, braces included (`{..,x}/f`), would climb out.
-      if (path.isAbsolute(pattern) || pattern.includes('..')) {
-        return { allow: false, reason: 'a Glob pattern stays inside its folder' };
-      }
-      return { allow: true };
-    }
-    if (tool === 'WebSearch') {
-      if (searches >= maxSearches) return { allow: false, reason: `at most ${maxSearches} searches a pass` };
-      searches += 1;
-      return { allow: true };
-    }
-    if (tool === 'WebFetch') {
-      const url = typeof args.url === 'string' ? args.url : '';
-      if (!/^https?:\/\//.test(url)) return { allow: false, reason: 'only http(s) URLs' };
-      return seen.has(normalUrl(url))
-        ? { allow: true }
-        : {
-            allow: false,
-            reason: 'open only a URL from a search result, the PR (the pr tool) or the diff',
-          };
-    }
+    if (tool === 'Glob') return globAllowed(args);
+    if (tool === 'WebSearch') return searchAllowed();
+    if (tool === 'WebFetch') return fetchAllowed(args.url);
     return { allow: false, reason: `${tool} is not one of the review's tools` };
   };
 

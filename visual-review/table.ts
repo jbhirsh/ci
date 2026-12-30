@@ -390,6 +390,158 @@ function leftSentence(left: number, unlisted: number, needed: number, runUrl: st
   return `${lead}${link}${more}`;
 }
 
+type Draw = { links: Map<string, string>; names?: ReadonlyMap<string, string>; front: Set<Line> };
+
+function picture({ links }: Draw, row: Line, side: Picture['side'], width: number) {
+  const url = links.get(keyOf({ file: row.change.file, side }));
+  if (!url) return 'not shown (too many pictures)';
+  return `<img src="${html(url)}" alt="${html(`${row.label}, ${side}`)}" width="${width}">`;
+}
+
+/** What a view is, said under its screen's name: new, removed, resized or how much changed. */
+function how(row: Line) {
+  const c = row.change;
+  if (c.kind === 'added') return 'new';
+  if (c.kind === 'removed') return 'removed';
+  return c.resized ? 'resized' : share(c.ratio ?? 0);
+}
+
+function bigRow(draw: Draw, row: Line) {
+  const c = row.change;
+  const width = shownWidth(row);
+  const before = picture(draw, row, 'before', width);
+  const after = c.kind === 'removed' ? 'removed' : picture(draw, row, 'after', width);
+  const diff = c.kind === 'changed' && c.diff ? picture(draw, row, 'diff', width) : '–';
+  return `| ${before} | ${after} | ${diff} |`;
+}
+
+function minorRow(draw: Draw, row: Line) {
+  const look = row.change.look as Look;
+  const where = picture(draw, row, 'where', Math.min(WHERE_WIDTH, look.width));
+  const zoom = look.large ? picture(draw, row, 'diff', shownWidth(row)) : picture(draw, row, 'zoom', zoomWidth(look));
+  return `| ${where} | ${zoom} |`;
+}
+
+const hasPicture = ({ links }: Draw, r: Line) =>
+  (['before', 'after', 'diff', 'where', 'zoom'] as const).some((side) =>
+    links.has(keyOf({ file: r.change.file, side })),
+  );
+
+/**
+ * A view as a reader names it: `dark phone`, `light desktop`. An uncolumned shot is one-view, so never listed
+ * among several.
+ */
+const viewName = (row: Line) => {
+  const v = view(row);
+  return `${v.dark ? 'dark' : 'light'}${v.size === 'other' ? '' : ` ${v.size}`}`;
+};
+
+/**
+ * New views in one row, top-aligned cells: inline pictures share a baseline, leaving short
+ * desktop shots hanging below tall phones'.
+ */
+const sideBySide = (pictures: readonly string[]) =>
+  pictures.length < 2
+    ? pictures.join('')
+    : `<table><tr>${pictures.map((p) => `<td valign="top">${p}</td>`).join('')}</tr></table>`;
+
+/** One kind's table, big or minor, or nothing. */
+function tableOf(draw: Draw, rest: readonly Line[], kind: 'big' | 'minor') {
+  const ofKind = rest.filter((r) => isMinor(r) === (kind === 'minor'));
+  if (ofKind.length === 0) return '';
+  const row = kind === 'big' ? bigRow : minorRow;
+  return [...HEADERS[kind], ...ofKind.map((r) => row(draw, r))].join('\n');
+}
+
+/**
+ * Some rows, as read: new views side by side (nothing to compare), then tables of big and minor
+ * changes.
+ */
+function tablesOf(draw: Draw, all: readonly Line[]) {
+  // A view with no picture at all is no row: one line says how many were left out.
+  const group = all.filter((r) => hasPicture(draw, r));
+  const missing = all.length - group.length;
+  const fresh = group.filter((r) => r.change.kind === 'added');
+  const rest = group.filter((r) => r.change.kind !== 'added');
+  return [
+    sideBySide(fresh.map((r) => picture(draw, r, 'after', shownWidth(r)))),
+    ...(['big', 'minor'] as const).map((kind) => tableOf(draw, rest, kind)),
+    missing > 0
+      ? `Not shown, too many pictures: ${all
+          .filter((r) => !hasPicture(draw, r))
+          .map(viewName)
+          .join(', ')}.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** A screen's rows phone first, then desktop, then any other size, each as lines has them. */
+const bySize = (group: readonly Line[]) =>
+  [...group].sort((a, b) => ORDER.indexOf(view(a).size) - ORDER.indexOf(view(b).size));
+
+/** How much each of a screen's front views changed: one number when the views agree, else each named. */
+function saysOf(up: readonly Line[]) {
+  const hows = up.map(how);
+  if (new Set(hows).size <= 1) return hows[0] ?? '';
+  return up
+    .map((r, i) => {
+      const size = view(r).size;
+      return size === 'other' ? hows[i] : `${size} ${hows[i]}`;
+    })
+    .join(', ');
+}
+
+/** One screen's block of the description, and whether it goes in the minor fold. */
+function block(draw: Draw, screen: string, group: Line[]) {
+  // a name comes from the app's page: a word joiner stops `#12` or an address linking and closing
+  // an issue
+  const name = draw.names?.get(screen)?.replace(/#|www(?=\.)/gi, '$&\u2060') ?? screen;
+  const up = bySize(group.filter((r) => draw.front.has(r)));
+  const folded = bySize(group.filter((r) => !draw.front.has(r)));
+  const says = saysOf(up);
+  // A big change in a folded view keeps the screen out of the minor fold.
+  const kind = group.every(isMinor) ? ('minor' as const) : ('big' as const);
+  // A screen with no picture at all is its name and one line, with no fold.
+  if (!group.some((r) => hasPicture(draw, r))) {
+    return { kind, text: `<b>${html(name)}</b> · ${says}\n\nNot shown, too many pictures.` };
+  }
+  const parts = [`<b>${html(name)}</b> · ${says}`, tablesOf(draw, up)];
+  if (folded.length > 0 && !folded.some((r) => hasPicture(draw, r))) {
+    // Nothing to open: say so in place of an empty fold.
+    parts.push(tablesOf(draw, folded));
+  } else if (folded.length > 0) {
+    parts.push(`<details><summary>Other views (${folded.length})</summary>\n\n${tablesOf(draw, folded)}\n\n</details>`);
+  }
+  return { kind, text: parts.join('\n\n') };
+}
+
+/** Every screen's block, big ones first, each behind its part marker. */
+function screenParts(draw: Draw, screens: ReturnType<typeof byScreen>) {
+  const made = [...screens].map(([name, group]) => ({ name, group, ...block(draw, name, group) }));
+  const inOrder = [...made.filter((m) => m.kind === 'big'), ...made.filter((m) => m.kind === 'minor')];
+  const parts = inOrder.flatMap(({ name, group, kind, text }) => {
+    const state = must(group[0]).state;
+    return ['', partMarker(state !== undefined && isScreenState(name) ? `${kind}:${name}` : kind), text];
+  });
+  return { parts, minorMade: made.some((m) => m.kind === 'minor') };
+}
+
+/** How many screens are new, gone or modified by their views; omitted screens' kinds aren't known. */
+function kindsOf(rows: readonly Line[]) {
+  // Parts (describe/describe.ts): `head`, `big:<state>`, `minor:<state>`, `fold:open`,
+  // `fold:closed`. Uncolumned or unnameable ones are plain `big`/`minor`. Any big row makes a big
+  // part.
+  const kinds = { added: 0, modified: 0, removed: 0 };
+  for (const group of byScreen(rows).values()) {
+    if (group.every((r) => r.change.kind === 'added')) kinds.added++;
+    else if (group.every((r) => r.change.kind === 'removed')) kinds.removed++;
+    else kinds.modified++;
+  }
+  return kinds;
+}
+
 /**
  * The section's Markdown: summary, then screens: name, up-front table (frontOf), minor table,
  * others in `<details>`.
@@ -426,97 +578,13 @@ export function renderTable({
   /** each screen's name for a reader, by screenOf; one not in it shows as its state */
   names?: ReadonlyMap<string, string>;
 }) {
-  const picture = (row: Line, side: Picture['side'], width: number) => {
-    const url = links.get(keyOf({ file: row.change.file, side }));
-    if (!url) return 'not shown (too many pictures)';
-    return `<img src="${html(url)}" alt="${html(`${row.label}, ${side}`)}" width="${width}">`;
-  };
-  const how = (row: Line) => {
-    const c = row.change;
-    return c.kind === 'added' ? 'new' : c.kind === 'removed' ? 'removed' : c.resized ? 'resized' : share(c.ratio ?? 0);
-  };
-  const bigRow = (row: Line) => {
-    const c = row.change;
-    const width = shownWidth(row);
-    const before = picture(row, 'before', width);
-    const after = c.kind === 'removed' ? 'removed' : picture(row, 'after', width);
-    const diff = c.kind === 'changed' && c.diff ? picture(row, 'diff', width) : '–';
-    return `| ${before} | ${after} | ${diff} |`;
-  };
-  const minorRow = (row: Line) => {
-    const look = row.change.look as Look;
-    const where = picture(row, 'where', Math.min(WHERE_WIDTH, look.width));
-    const zoom = look.large ? picture(row, 'diff', shownWidth(row)) : picture(row, 'zoom', zoomWidth(look));
-    return `| ${where} | ${zoom} |`;
-  };
-  const pictured = new Set(
-    rows.filter((r) =>
-      (['before', 'after', 'diff', 'where', 'zoom'] as const).some((side) =>
-        links.has(keyOf({ file: r.change.file, side })),
-      ),
-    ),
-  );
-  const hasPicture = (r: Line) => pictured.has(r);
-  /**
-   * Some rows, as read: new views side by side (nothing to compare), then tables of big and minor
-   * changes.
-   */
-  /**
-   * A view as a reader names it: `dark phone`, `light desktop`. An uncolumned shot is one-view, so never listed
-   * among several.
-   */
-  const viewName = (row: Line) => {
-    const v = view(row);
-    return `${v.dark ? 'dark' : 'light'}${v.size === 'other' ? '' : ` ${v.size}`}`;
-  };
-  /**
-   * New views in one row, top-aligned cells: inline pictures share a baseline, leaving short
-   * desktop shots hanging below tall phones'.
-   */
-  const sideBySide = (pictures: readonly string[]) =>
-    pictures.length < 2
-      ? pictures.join('')
-      : `<table><tr>${pictures.map((p) => `<td valign="top">${p}</td>`).join('')}</tr></table>`;
-  const tablesOf = (all: readonly Line[]) => {
-    // A view with no picture at all is no row: one line says how many were left out.
-    const group = all.filter(hasPicture);
-    const missing = all.length - group.length;
-    const fresh = group.filter((r) => r.change.kind === 'added');
-    const rest = group.filter((r) => r.change.kind !== 'added');
-    return [
-      sideBySide(fresh.map((r) => picture(r, 'after', shownWidth(r)))),
-      ...(['big', 'minor'] as const).map((kind) => {
-        const ofKind = rest.filter((r) => isMinor(r) === (kind === 'minor'));
-        return ofKind.length === 0
-          ? ''
-          : [...HEADERS[kind], ...ofKind.map(kind === 'big' ? bigRow : minorRow)].join('\n');
-      }),
-      missing > 0
-        ? `Not shown, too many pictures: ${all
-            .filter((r) => !hasPicture(r))
-            .map(viewName)
-            .join(', ')}.`
-        : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-  };
-
+  const draw: Draw = { links, names, front: new Set() };
   const count = new Set(rows.map(screenOf)).size;
   const allMinor = rows.every(isMinor);
   const unlisted = left.slice(NAMED);
   const shown = rows.filter((r) => !unlisted.includes(screenOf(r)));
   const front = frontOf(shown);
-  // Each screen is new, gone or modified by its views; omitted screens' kinds aren't known.
-  // Parts (describe/describe.ts): `head`, `big:<state>`, `minor:<state>`, `fold:open`,
-  // `fold:closed`. Uncolumned or unnameable ones are plain `big`/`minor`. Any big row makes a big
-  // part.
-  const kinds = { added: 0, modified: 0, removed: 0 };
-  for (const group of byScreen(rows).values()) {
-    if (group.every((r) => r.change.kind === 'added')) kinds.added++;
-    else if (group.every((r) => r.change.kind === 'removed')) kinds.removed++;
-    else kinds.modified++;
-  }
+  const kinds = kindsOf(rows);
   const out = [
     partMarker('head'),
     summary({
@@ -536,54 +604,9 @@ export function renderTable({
   if (omitted > 0) {
     out.push('', `${omitted} more screen${omitted === 1 ? '' : 's'} changed, not shown.`);
   }
-  const screens = byScreen(shown);
-  /** A screen's rows phone first, then desktop, then any other size, each as lines has them. */
-  const bySize = (group: readonly Line[]) =>
-    [...group].sort((a, b) => ORDER.indexOf(view(a).size) - ORDER.indexOf(view(b).size));
-  const block = (screen: string, group: Line[]) => {
-    // a name comes from the app's page: a word joiner stops `#12` or an address linking and closing
-    // an issue
-    const name = names?.get(screen)?.replace(/#|www(?=\.)/gi, '$&\u2060') ?? screen;
-    const up = bySize(group.filter((r) => front.has(r)));
-    const folded = bySize(group.filter((r) => !front.has(r)));
-    // One number when the views agree; otherwise each is named, so a reader knows which is which.
-    const hows = up.map(how);
-    const says =
-      new Set(hows).size <= 1
-        ? (hows[0] ?? '')
-        : up
-            .map((r, i) => {
-              const size = view(r).size;
-              return size === 'other' ? hows[i] : `${size} ${hows[i]}`;
-            })
-            .join(', ');
-    // A screen with no picture at all is its name and one line, with no fold.
-    if (!group.some(hasPicture)) {
-      return {
-        kind: group.every(isMinor) ? 'minor' : 'big',
-        text: `<b>${html(name)}</b> · ${says}\n\nNot shown, too many pictures.`,
-      };
-    }
-    const parts = [`<b>${html(name)}</b> · ${says}`, tablesOf(up)];
-    if (folded.length > 0 && !folded.some(hasPicture)) {
-      // Nothing to open: say so in place of an empty fold.
-      parts.push(tablesOf(folded));
-    } else if (folded.length > 0) {
-      parts.push(`<details><summary>Other views (${folded.length})</summary>\n\n${tablesOf(folded)}\n\n</details>`);
-    }
-    // A big change in a folded view keeps the screen out of the minor fold.
-    return { kind: group.every(isMinor) ? 'minor' : 'big', text: parts.join('\n\n') };
-  };
-  let minorMade = false;
-  for (const kind of ['big', 'minor'] as const) {
-    for (const [name, group] of screens) {
-      const made = block(name, group);
-      if (made.kind !== kind) continue;
-      if (kind === 'minor') minorMade = true;
-      const state = must(group[0]).state;
-      out.push('', partMarker(state !== undefined && isScreenState(name) ? `${kind}:${name}` : kind), made.text);
-    }
-  }
+  draw.front = front;
+  const { parts, minorMade } = screenParts(draw, byScreen(shown));
+  out.push(...parts);
   // The fold's label only when some screen goes in it: with none there is nothing to say.
   if (minorMade) {
     const pct = `${Number((minor * 100).toPrecision(2))}%`;

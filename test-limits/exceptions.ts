@@ -8,6 +8,8 @@
 // own title. A comment whose title can't be read is listed under the line below it, so none goes
 // unapproved.
 
+import { must } from '../lib/must.ts';
+
 export type Exception = { name: string; reason: string };
 
 const MARK = /^\s*\/\/\s*slow-test:\s*(.*)$/;
@@ -60,7 +62,7 @@ function titleOf(code: string): { name: string | undefined; down: number } | nul
   const call = CALL.exec(code);
   if (!call) return null;
   let rest: string | null = afterTypes(code.slice(call[0].length));
-  if (CURRIED.test(call[1])) rest = afterFirstGroup(rest);
+  if (CURRIED.test(must(call[1]))) rest = afterFirstGroup(rest);
   const opened = /^\s*\(/.exec(rest ?? '');
   if (!opened) return null;
   const after = (rest as string).slice(opened[0].length);
@@ -80,7 +82,7 @@ function refusal(code: string): string | null {
   const call = CALL.exec(code);
   if (!call) return 'it goes right above an it or test call';
   // Vitest gives a tagged table's tests the wrong line.
-  const table = CURRIED.test(call[1]) && afterTypes(code.slice(call[0].length)).startsWith('`');
+  const table = CURRIED.test(must(call[1])) && afterTypes(code.slice(call[0].length)).startsWith('`');
   return table ? 'give .each an array, not a template, under it' : null;
 }
 
@@ -91,13 +93,13 @@ export function marksIn(source: string): Mark[] {
   for (const [i, text] of lines.entries()) {
     const mark = MARK.exec(text);
     if (!mark) continue;
-    const reason = [mark[1]];
+    const reason = [must(mark[1])];
     let next = i + 1;
     // past the last line there is no comment to read
-    for (; COMMENT.test(lines[next]); next++) reason.push(lines[next].replace(COMMENT, '$1'));
+    for (; COMMENT.test(lines[next] ?? ''); next++) reason.push(must(lines[next]).replace(COMMENT, '$1'));
     const code = lines.slice(next).join('\n');
     const titled = titleOf(code);
-    const name = titled?.name ?? code.trim().split('\n')[0];
+    const name = titled?.name ?? must(code.trim().split('\n')[0]);
     const why = reason.join(' ').replace(/\s+/g, ' ').trim();
     if (name === '' || why === '') continue;
     const line = next + 1 + (titled?.down ?? 0);

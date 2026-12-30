@@ -20,7 +20,7 @@ vi.mock('node:child_process', async (importActual) => ({
 
 import { attach, main, readHandoff } from './attach.ts';
 import type { Io } from './attach.ts';
-import type { Handoff } from './review.ts';
+import type { Handoff } from './review-types.ts';
 
 const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);

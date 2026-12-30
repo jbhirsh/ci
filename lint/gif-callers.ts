@@ -46,24 +46,49 @@ function lintJob(where: string, kind: 'record' | 'attach', job: Doc, doc: Doc, a
   }
   const permissions = isObject(job.permissions) ? (job.permissions as Doc) : {};
   const token = (isObject(secrets) ? (secrets as Doc)['bot-token'] : undefined) as string | undefined;
-  /** The workflow runs only when started by hand (sift: its CI is the recording). */
-  const manual = on.size === 1 && on.has('workflow_dispatch');
+  const caller = { where, permissions, token };
   if (kind === 'record') {
-    const allowed = manual ? ['contents', 'actions', 'pull-requests'] : ['contents'];
-    for (const [name, level] of Object.entries(permissions)) {
-      const ok = allowed.includes(name) && (name === 'actions' || level === 'read');
-      if (!ok) errors.push(`${where}: permission \`${name}: ${String(level)}\` isn't allowed on the recording caller`);
-    }
-    if (permissions.contents !== 'read') {
-      errors.push(`${where}: the recording caller needs \`contents: read\``);
-    }
-    if (!manual && token !== undefined && squash(token) !== EVENT_ONLY) {
-      errors.push(
-        `${where}: bot-token must be empty unless the event is workflow_dispatch: ${EVENT}, not ${String(token)}`,
-      );
-    }
-    return errors;
+    /** The workflow runs only when started by hand (sift: its CI is the recording). */
+    const manual = on.size === 1 && on.has('workflow_dispatch');
+    errors.push(...recordingProblems(caller, manual));
+  } else errors.push(...attachingProblems(caller, { on, doc, appNames }));
+  return errors;
+}
+
+type Caller = { where: string; permissions: Doc; token: string | undefined };
+
+/** What a caller of the recording workflow may not grant or pass. */
+function recordingProblems({ where, permissions, token }: Caller, manual: boolean): string[] {
+  const errors: string[] = [];
+  const allowed = manual ? ['contents', 'actions', 'pull-requests'] : ['contents'];
+  for (const [name, level] of Object.entries(permissions)) {
+    const ok = allowed.includes(name) && (name === 'actions' || level === 'read');
+    if (!ok) errors.push(`${where}: permission \`${name}: ${String(level)}\` isn't allowed on the recording caller`);
   }
+  if (permissions.contents !== 'read') {
+    errors.push(`${where}: the recording caller needs \`contents: read\``);
+  }
+  if (!manual && token !== undefined && squash(token) !== EVENT_ONLY) {
+    errors.push(
+      `${where}: bot-token must be empty unless the event is workflow_dispatch: ${EVENT}, not ${String(token)}`,
+    );
+  }
+  return errors;
+}
+
+/** Problems in how a caller of the attaching workflow is woken, and in what it grants and passes. */
+function attachingProblems(
+  caller: Caller,
+  { on, doc, appNames }: { on: ReturnType<typeof triggers>; doc: Doc; appNames: Set<string> | null },
+): string[] {
+  return [...wakeProblems(caller.where, { on, doc, appNames }), ...grantProblems(caller)];
+}
+
+function wakeProblems(
+  where: string,
+  { on, doc, appNames }: { on: ReturnType<typeof triggers>; doc: Doc; appNames: Set<string> | null },
+): string[] {
+  const errors: string[] = [];
   if (!(on.size === 1 && on.has('workflow_run'))) {
     errors.push(
       `${where}: the attach caller runs only on \`workflow_run\` (this copy has ${[...on].join(', ') || 'no trigger'}): any other trigger runs a branch's copy with the token`,
@@ -82,6 +107,11 @@ function lintJob(where: string, kind: 'record' | 'attach', job: Doc, doc: Doc, a
         errors.push(`${where}: workflow_run waits for "${name}", which no workflow of the app is named`);
     }
   }
+  return errors;
+}
+
+function grantProblems({ where, permissions, token }: Caller): string[] {
+  const errors: string[] = [];
   /** What the reusable workflow's jobs ask for, and no more. */
   const grants: [string, string[]][] = [
     ['contents', ['read']],

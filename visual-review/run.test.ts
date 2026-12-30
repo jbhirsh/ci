@@ -1,4 +1,4 @@
-import { UPLOAD_FORMAT } from './review.ts';
+import { UPLOAD_FORMAT } from './review-types.ts';
 import { BOT, recordLine } from './record.ts';
 import { blocks } from '../describe/describe.ts';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { testPng } from '../lib/test-pixels.ts';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { gitHubIo, main, parseTarget, run, ticked as tickedBy } from './run.ts';
 import type { Api } from '../lib/comment.ts';
-import type { Handoff } from './review.ts';
+import type { Handoff } from './review-types.ts';
 import { HEAD, PR5, PULL, REPO } from './test-run.ts';
 import type { Json } from '../lib/test-json.ts';
 

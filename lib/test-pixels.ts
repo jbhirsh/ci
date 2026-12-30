@@ -27,7 +27,7 @@ export const fakePixels: Pixels = {
   },
   write: (image) => Buffer.from(JSON.stringify({ w: image.width, h: image.height, px: [...image.data] })),
   match: (a, b, out) =>
-    a.reduce((n, v, i) => {
+    Array.from(a).reduce((n, v, i) => {
       if (v === b[i]) return n;
       if (out) out[i] = 1;
       return n + 1;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { afterCommit, afterDescription, apiCall, pushOf, run, split, verdict, words, workDir } from './hook.ts';
+import { afterCommit, afterDescription, pushOf, run, verdict, workDir } from './hook.ts';
+import { apiCall, split, words } from './command-line.ts';
 import type { Deps } from './hook.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 

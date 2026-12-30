@@ -70,6 +70,24 @@ export function defaults(): Settings {
 const isStrings = (value: unknown) => Array.isArray(value) && value.every((v) => typeof v === 'string');
 const isPositive = (value: unknown) => Number.isInteger(value) && Number(value) > 0;
 
+/** What a setting that isn't a section has to be, when its value is something else. */
+function wanted(key: string, value: unknown, fallback: unknown): string | null {
+  if (key === 'perFileThreshold') {
+    const score = typeof value === 'number' && value >= 0 && value <= 100;
+    return value === null || score ? null : 'a score from 0 to 100, or null';
+  }
+  if (key === 'ignoreStatic') return value === null || typeof value === 'boolean' ? null : 'a boolean, or null';
+  if (Array.isArray(fallback)) return isStrings(value) ? null : 'a list of strings';
+  if (typeof fallback === 'number') return isPositive(value) ? null : 'a positive integer';
+  return typeof value === typeof fallback ? null : `a ${typeof fallback}`;
+}
+
+/** Throws when a setting that isn't a section holds the wrong type. */
+function check(key: string, value: unknown, fallback: unknown, name: string) {
+  const what = wanted(key, value, fallback);
+  if (what !== null) throw new Error(`mutation: "${name}" must be ${what}`);
+}
+
 /**
  * Checks one section's keys against the defaults' types, returning the merged
  * section. Throws naming the key on anything unknown or mistyped.
@@ -80,25 +98,12 @@ function merge<T extends Record<string, unknown>>(given: Record<string, unknown>
     const name = `${where}${key}`;
     if (!(key in base)) throw new Error(`mutation: unknown setting "${name}"`);
     const fallback = base[key];
-    if (key === 'perFileThreshold') {
-      if (value !== null && !(typeof value === 'number' && value >= 0 && value <= 100)) {
-        throw new Error(`mutation: "${name}" must be a score from 0 to 100, or null`);
-      }
-    } else if (key === 'ignoreStatic') {
-      if (value !== null && typeof value !== 'boolean') {
-        throw new Error(`mutation: "${name}" must be a boolean, or null`);
-      }
-    } else if (Array.isArray(fallback)) {
-      if (!isStrings(value)) throw new Error(`mutation: "${name}" must be a list of strings`);
-    } else if (typeof fallback === 'number') {
-      if (!isPositive(value)) throw new Error(`mutation: "${name}" must be a positive integer`);
-    } else if (isRecord(fallback)) {
+    if (isRecord(fallback)) {
       if (!isRecord(value)) throw new Error(`mutation: "${name}" must be an object`);
       out[key] = merge(value, fallback, `${name}.`);
       continue;
-    } else if (typeof value !== typeof fallback) {
-      throw new Error(`mutation: "${name}" must be a ${typeof fallback}`);
     }
+    check(key, value, fallback, name);
     out[key] = value;
   }
   return out as T;

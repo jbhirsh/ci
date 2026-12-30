@@ -4,7 +4,11 @@ import { betweenNeighbours, buttonsBeside } from './rules.ts';
 import type { Item, Screen } from './types.ts';
 
 const font = (size = 14, weight = 400) => ({ size, weight, family: 'SF' });
-const ctl = (id: string, x: number, over: Partial<Item> = {}, y = 100, w = 60, h = 40): Item => ({
+const ctl = (
+  id: string,
+  x: number,
+  { over = {}, y = 100, w = 60, h = 40 }: { over?: Partial<Item>; y?: number; w?: number; h?: number } = {},
+): Item => ({
   id,
   label: id,
   key: id,
@@ -19,8 +23,8 @@ const buttons = (...items: Item[]) => buttonsBeside(scr(...items));
 
 describe('buttonsBeside', () => {
   it('names a button of another height beside one, by more than 1px', () => {
-    expect(buttons(ctl('a', 0), ctl('b', 70, {}, 100, 60, 40.9))).toEqual([]);
-    const f = buttons(ctl('a', 0), ctl('b', 70, {}, 100, 60, 44));
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: {}, y: 100, w: 60, h: 40.9 }))).toEqual([]);
+    const f = buttons(ctl('a', 0), ctl('b', 70, { over: {}, y: 100, w: 60, h: 44 }));
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({
       rule: 'same-size',
@@ -29,18 +33,22 @@ describe('buttonsBeside', () => {
       title: 'b is a bit taller than a beside it',
     });
     expect(f[0].measured).toBe('height 44px against 40px (limit 1px)');
-    expect(buttons(ctl('a', 0), ctl('b', 70, {}, 100, 60, 36))[0].title).toContain('shorter');
-    expect(buttons(ctl('a', 0), ctl('b', 70, {}, 100, 60, 41))).toEqual([]);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: {}, y: 100, w: 60, h: 36 }))[0].title).toContain('shorter');
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: {}, y: 100, w: 60, h: 41 }))).toEqual([]);
   });
 
   it('leaves out controls of one group, which sameSize judges, and judges ones in different groups', () => {
-    expect(buttons(ctl('a', 0, { group: 'g' }), ctl('b', 70, { group: 'g' }, 100, 60, 44))).toEqual([]);
-    expect(buttons(ctl('a', 0, { group: 'g' }), ctl('b', 70, { group: 'h' }, 100, 60, 44))).toHaveLength(1);
-    expect(buttons(ctl('a', 0), ctl('b', 70, { group: 'h' }, 100, 60, 44))).toHaveLength(1);
+    expect(
+      buttons(ctl('a', 0, { over: { group: 'g' } }), ctl('b', 70, { over: { group: 'g' }, y: 100, w: 60, h: 44 })),
+    ).toEqual([]);
+    expect(
+      buttons(ctl('a', 0, { over: { group: 'g' } }), ctl('b', 70, { over: { group: 'h' }, y: 100, w: 60, h: 44 })),
+    ).toHaveLength(1);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { group: 'h' }, y: 100, w: 60, h: 44 }))).toHaveLength(1);
   });
 
   it('leaves a button beside a card (a control that holds other pieces) alone', () => {
-    const card = ctl('card', 0, {}, 100, 300, 69);
+    const card = ctl('card', 0, { over: {}, y: 100, w: 300, h: 69 });
     const picture: Item = {
       id: 'p',
       label: 'p',
@@ -55,20 +63,26 @@ describe('buttonsBeside', () => {
       box: { x: 70, y, w: 100, h: 20 },
       container: 'card',
     });
-    expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44), picture)).toEqual([]);
+    expect(buttons(card, ctl('handle', 310, { over: {}, y: 112, w: 44, h: 44 }), picture)).toEqual([]);
     expect(
-      buttons(ctl('handle', 0, {}, 112, 44, 44), { ...card, box: { x: 54, y: 100, w: 300, h: 69 } }, picture),
+      buttons(
+        ctl('handle', 0, { over: {}, y: 112, w: 44, h: 44 }),
+        { ...card, box: { x: 54, y: 100, w: 300, h: 69 } },
+        picture,
+      ),
     ).toEqual([]);
     // two lines of words make a card too; one line is a button's own label
-    expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44), line('a', 105), line('b', 130))).toEqual([]);
-    expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44), line('a', 105))).toHaveLength(1);
+    expect(
+      buttons(card, ctl('handle', 310, { over: {}, y: 112, w: 44, h: 44 }), line('a', 105), line('b', 130)),
+    ).toEqual([]);
+    expect(buttons(card, ctl('handle', 310, { over: {}, y: 112, w: 44, h: 44 }), line('a', 105))).toHaveLength(1);
     // a card that holds nothing measured is held to its neighbour like any button
-    expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44))).toHaveLength(1);
+    expect(buttons(card, ctl('handle', 310, { over: {}, y: 112, w: 44, h: 44 }))).toHaveLength(1);
   });
 
   it('makes a card of a control holding a box or another control, and not of one holding its label and an icon', () => {
-    const card = ctl('card', 0, { container: 'card' }, 100, 300, 69);
-    const handle = ctl('handle', 310, { container: 'handle' }, 112, 44, 44);
+    const card = ctl('card', 0, { over: { container: 'card' }, y: 100, w: 300, h: 69 });
+    const handle = ctl('handle', 310, { over: { container: 'handle' }, y: 112, w: 44, h: 44 });
     const inside = (kind: Item['kind'], container = 'card'): Item => ({
       id: kind,
       label: kind,
@@ -86,56 +100,66 @@ describe('buttonsBeside', () => {
   });
 
   it('only compares neighbours with 0 to 24px between them, side by side in one row', () => {
-    const tall = (gap: number) => buttons(ctl('a', 0), ctl('b', 60 + gap, {}, 100, 60, 44));
+    const tall = (gap: number) => buttons(ctl('a', 0), ctl('b', 60 + gap, { over: {}, y: 100, w: 60, h: 44 }));
     expect(tall(0)).toHaveLength(1);
     expect(tall(24)).toHaveLength(1);
     expect(tall(24.5)).toEqual([]);
     expect(tall(-1)).toEqual([]);
     // overlapping vertically by half the shorter one counts as one row; less does not
-    expect(buttons(ctl('a', 0), ctl('b', 70, {}, 120, 60, 44))).toHaveLength(1);
-    expect(buttons(ctl('a', 0), ctl('b', 70, {}, 121, 60, 44))).toEqual([]);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: {}, y: 120, w: 60, h: 44 }))).toHaveLength(1);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: {}, y: 121, w: 60, h: 44 }))).toEqual([]);
   });
 
   it('sorts a row by its left edge and does not compare across stacks or non-controls, and holds a button with words and one without to one height', () => {
-    const f = buttons(ctl('b', 70, {}, 100, 60, 44), ctl('a', 0));
+    const f = buttons(ctl('b', 70, { over: {}, y: 100, w: 60, h: 44 }), ctl('a', 0));
     expect(f.map((x) => x.item)).toEqual(['b']);
-    expect(buttons(ctl('a', 0), ctl('b', 70, { stack: 't' }, 100, 60, 44))).toEqual([]);
-    expect(buttons(ctl('a', 0), ctl('b', 70, { kind: 'text' }, 100, 60, 44))).toEqual([]);
-    expect(buttons(ctl('a', 0), ctl('b', 70, { stack: undefined }, 100, 60, 44))).toEqual([]);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { stack: 't' }, y: 100, w: 60, h: 44 }))).toEqual([]);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { kind: 'text' }, y: 100, w: 60, h: 44 }))).toEqual([]);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { stack: undefined }, y: 100, w: 60, h: 44 }))).toEqual([]);
     // an icon button beside a text button shares its height (its text is not compared)
-    const mixed = buttons(ctl('a', 0), ctl('b', 70, { font: undefined }, 100, 60, 44));
+    const mixed = buttons(ctl('a', 0), ctl('b', 70, { over: { font: undefined }, y: 100, w: 60, h: 44 }));
     expect(mixed.map((x) => x.rule)).toEqual(['same-size']);
-    expect(buttons(ctl('a', 0), ctl('b', 70, { font: undefined }))).toEqual([]);
-    expect(buttons(ctl('a', 0, { font: undefined }), ctl('b', 70, { font: undefined }, 100, 60, 44))).toHaveLength(1);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { font: undefined } }))).toEqual([]);
+    expect(
+      buttons(
+        ctl('a', 0, { over: { font: undefined } }),
+        ctl('b', 70, { over: { font: undefined }, y: 100, w: 60, h: 44 }),
+      ),
+    ).toHaveLength(1);
   });
 
   it('names text of another size, by more than half a pixel, and weight apart by 100 or more', () => {
-    expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(14.5) }))).toEqual([]);
-    const f = buttons(ctl('a', 0), ctl('b', 70, { font: font(15) }));
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { font: font(14.5) } }))).toEqual([]);
+    const f = buttons(ctl('a', 0), ctl('b', 70, { over: { font: font(15) } }));
     expect(f).toHaveLength(1);
     expect(f[0].title).toBe('b has slightly bigger text than a beside it');
     expect(f[0].measured).toBe('text 15px against 14px');
-    expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(13) }))[0].title).toContain('smaller text');
-    expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(14, 499) }))).toEqual([]);
-    const bold = buttons(ctl('a', 0), ctl('b', 70, { font: font(14, 400) }), ctl('c', 140, { font: font(14, 500) }));
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { font: font(13) } }))[0].title).toContain('smaller text');
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { font: font(14, 499) } }))).toEqual([]);
+    const bold = buttons(
+      ctl('a', 0),
+      ctl('b', 70, { over: { font: font(14, 400) } }),
+      ctl('c', 140, { over: { font: font(14, 500) } }),
+    );
     expect(bold.map((x) => x.title)).toEqual(['c is bolder than b beside it']);
-    expect(buttons(ctl('a', 0, { font: font(14, 600) }), ctl('b', 70, { font: font(14, 400) }))[0].title).toBe(
-      'b is lighter than a beside it',
-    );
-    expect(buttons(ctl('a', 0, { font: font(14, 600) }), ctl('b', 70, { font: font(14, 400) }))[0].measured).toBe(
-      'weight 400 against 600',
-    );
+    expect(
+      buttons(ctl('a', 0, { over: { font: font(14, 600) } }), ctl('b', 70, { over: { font: font(14, 400) } }))[0].title,
+    ).toBe('b is lighter than a beside it');
+    expect(
+      buttons(ctl('a', 0, { over: { font: font(14, 600) } }), ctl('b', 70, { over: { font: font(14, 400) } }))[0]
+        .measured,
+    ).toBe('weight 400 against 600');
     // the chosen one of a set (the page's tab) may be bolder or lighter; two chosen may not differ
-    expect(buttons(ctl('a', 0, { font: font(14, 600), current: true }), ctl('b', 70))).toEqual([]);
-    expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(14, 600), current: true }))).toEqual([]);
+    expect(buttons(ctl('a', 0, { over: { font: font(14, 600), current: true } }), ctl('b', 70))).toEqual([]);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { font: font(14, 600), current: true } }))).toEqual([]);
     expect(
       buttons(
-        ctl('a', 0, { font: font(14, 600), current: true }),
-        ctl('b', 70, { font: font(14, 400), current: true }),
+        ctl('a', 0, { over: { font: font(14, 600), current: true } }),
+        ctl('b', 70, { over: { font: font(14, 400), current: true } }),
       ),
     ).toHaveLength(1);
     // a different size is reported instead of a different weight, not as well
-    expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(16, 700) }))).toHaveLength(1);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { over: { font: font(16, 700) } }))).toHaveLength(1);
   });
 });
 
@@ -259,7 +283,7 @@ describe('betweenNeighbours: the gaps in a row of alike items', () => {
   it('leaves alone the links of a sentence, and no other links', () => {
     const sentence = word('s', 0, 300, { box: { x: 0, y: 90, w: 300, h: 40 } });
     const row = (over: Partial<Item>) =>
-      [0, 68, 136, 260].map((x, i) => ctl(`l${i}`, x, { inline: true, parent: 's', ...over }));
+      [0, 68, 136, 260].map((x, i) => ctl(`l${i}`, x, { over: { inline: true, parent: 's', ...over } }));
     expect(between(sentence, ...row({}))).toEqual([]);
     expect(between(sentence, ...row({ inline: false }))).toHaveLength(1);
     expect(between(sentence, ...row({ parent: undefined }))).toHaveLength(1);

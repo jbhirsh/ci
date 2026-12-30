@@ -45,8 +45,8 @@ describe('runLint scope', () => {
   it('hands --scope to both captures, a mock taking its own --mock-scope', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'cli-'));
     const seen: (string | undefined)[] = [];
-    const spy: typeof capture = async (...a) => {
-      if (a[9] === undefined) seen.push(a[5]);
+    const spy: typeof capture = async (_url, _steps, o = {}) => {
+      if (o.condition === undefined) seen.push(o.scope);
       return { screen: screen([item('a')]), png: Buffer.from('png') };
     };
     await runLint(
@@ -96,8 +96,8 @@ describe('runLint', () => {
     const mock = screen([item('a', { key: 'k', box: { x: 0, y: 0, w: 10, h: 10 } })]);
     const build = screen([item('a', { key: 'k', box: { x: 0, y: 0, w: 30, h: 10 } })]);
     const grabs = [build, mock];
-    const code = await runLint(flags(dir, [['mock', 'm']]), async (...a) => ({
-      screen: a[9] === undefined ? (grabs.shift() as Screen) : screen([]),
+    const code = await runLint(flags(dir, [['mock', 'm']]), async (_url, _steps, o = {}) => ({
+      screen: o.condition === undefined ? (grabs.shift() as Screen) : screen([]),
       png: Buffer.from('p'),
     }));
     expect(code).toBe(1);
@@ -237,8 +237,8 @@ describe('screen size', () => {
   it('hands --width and --height to the build, and the mock its own or the same', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'cli-'));
     const seen: unknown[][] = [];
-    const spy: typeof capture = async (...a) => {
-      if (a[9] === undefined) seen.push([a[2], a[3]]);
+    const spy: typeof capture = async (_url, _steps, o = {}) => {
+      if (o.condition === undefined) seen.push([o.width, o.height]);
       return { screen: screen([item('a')]), png: Buffer.from('png') };
     };
     await runLint(

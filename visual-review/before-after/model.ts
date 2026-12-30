@@ -135,6 +135,57 @@ export function partsChanged(boxes: readonly Box[], facts: ShotFacts | undefined
   return [...names];
 }
 
+type Reading = {
+  before: string;
+  after: string;
+  pixels: Pick<Pixels, 'read' | 'match'>;
+  encode: Encode;
+  facts: ReturnType<typeof shotFacts>;
+};
+
+/** The screen a row is a view of, made if this is its first. Two folders can hold the same state. */
+function entryFor(screens: Map<string, Screen>, row: Line, known: ShotFacts | undefined) {
+  const screen = screenOf(row);
+  const { name } = nameOf(screen, known);
+  const { size, dark } = view(row);
+  // lib/baselines.ts pairs by folder, so both are shown
+  const taken = screens.get(screen)?.views.some((v) => v.size === size && v.dark === dark);
+  const folder = path.posix.basename(path.posix.dirname(row.change.file));
+  const key = taken ? `${screen} ${path.posix.dirname(row.change.file)}` : screen;
+  const entry = screens.get(key) ?? { name: taken ? `${name} (${folder})` : name, views: [] };
+  screens.set(key, entry);
+  // a crawled screen's name already says what was opened
+  const crawled = known?.path !== undefined && isCrawled(screen);
+  if (crawled) Object.assign(entry, { path: known.path });
+  if (known?.popups.length && !crawled) entry.popup = known.popups.join(', ');
+  return { entry, size, dark };
+}
+
+/** Reads one row's pictures and adds the view of them to its screen. */
+async function addView(pages: Map<string, Map<string, Screen>>, row: Line, reading: Reading) {
+  const { before, after, pixels, encode, facts } = reading;
+  const { change } = row;
+  const image = (root: string) => pixels.read(readFileSync(path.join(root, change.file)));
+  const old = change.kind === 'added' ? undefined : image(before);
+  const now = change.kind === 'removed' ? undefined : image(after);
+  const shown = async (img: Image): Promise<Shown> => ({ src: await encode(img), w: img.width, h: img.height });
+  const known = facts.get(change.file);
+  const { page } = nameOf(screenOf(row), known);
+  const boxes = old && now ? changedBoxes(old, now, pixels) : [];
+  const screens = pages.get(page) ?? new Map<string, Screen>();
+  pages.set(page, screens);
+  const { entry, size, dark } = entryFor(screens, row, known);
+  entry.views.push({
+    size,
+    dark,
+    ...(old ? { before: await shown(old) } : {}),
+    ...(now ? { after: await shown(now) } : {}),
+    boxes,
+    // outlines, and so names, only where there is a picture after
+    changed: partsChanged(boxes, known, now?.width ?? 0),
+  });
+}
+
 /**
  * The changes' rows as pages of screens, pages and screens in name order.
  *
@@ -155,39 +206,7 @@ export async function model({
 }): Promise<PageGroup[]> {
   const facts = new Map([...shotFacts(before), ...shotFacts(after)]);
   const pages = new Map<string, Map<string, Screen>>();
-  for (const row of rows) {
-    const { change } = row;
-    const image = (root: string) => pixels.read(readFileSync(path.join(root, change.file)));
-    const old = change.kind === 'added' ? undefined : image(before);
-    const now = change.kind === 'removed' ? undefined : image(after);
-    const shown = async (img: Image): Promise<Shown> => ({ src: await encode(img), w: img.width, h: img.height });
-    const known = facts.get(change.file);
-    const screen = screenOf(row);
-    const { page, name } = nameOf(screen, known);
-    const boxes = old && now ? changedBoxes(old, now, pixels) : [];
-    const { size, dark } = view(row);
-    const screens = pages.get(page) ?? new Map<string, Screen>();
-    pages.set(page, screens);
-    // two folders can hold the same state (lib/baselines.ts pairs by folder): both are shown
-    const taken = screens.get(screen)?.views.some((v) => v.size === size && v.dark === dark);
-    const folder = path.posix.basename(path.posix.dirname(change.file));
-    const key = taken ? `${screen} ${path.posix.dirname(change.file)}` : screen;
-    const entry = screens.get(key) ?? { name: taken ? `${name} (${folder})` : name, views: [] };
-    screens.set(key, entry);
-    // a crawled screen's name already says what was opened
-    const crawled = known?.path !== undefined && isCrawled(screen);
-    if (crawled) Object.assign(entry, { path: known.path });
-    if (known?.popups.length && !crawled) entry.popup = known.popups.join(', ');
-    entry.views.push({
-      size,
-      dark,
-      ...(old ? { before: await shown(old) } : {}),
-      ...(now ? { after: await shown(now) } : {}),
-      boxes,
-      // outlines, and so names, only where there is a picture after
-      changed: partsChanged(boxes, known, now?.width ?? 0),
-    });
-  }
+  for (const row of rows) await addView(pages, row, { before, after, pixels, encode, facts });
   const byName = <T>(a: [string, T], b: [string, T]) => a[0].localeCompare(b[0]);
   return [...pages].sort(byName).map(([name, screens]) => {
     const sorted = [...screens].sort(byName).map(([, s]) => s);

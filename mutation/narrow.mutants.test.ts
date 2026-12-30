@@ -41,13 +41,13 @@ describe('narrow, on its edges', () => {
       },
     };
     const ids = (out: ReturnType<typeof narrow>) => out.files?.['src/a.ts'].mutants?.map((m) => m.id);
-    expect(ids(narrow(report, ['src/a.ts'], '/repo', () => lines, true))).toEqual(['1', '3']);
-    expect(ids(narrow(report, ['src/a.ts'], '/repo', () => lines))).toEqual(['1', '2', '3']);
+    expect(ids(narrow(report, ['src/a.ts'], '/repo', { read: () => lines, ignoresStatic: true }))).toEqual(['1', '3']);
+    expect(ids(narrow(report, ['src/a.ts'], '/repo', { read: () => lines }))).toEqual(['1', '2', '3']);
   });
   it('reads no file for one the report holds no source of', () => {
     const report = { files: { 'src/a.ts': { mutants: [at('1', 1)] } } };
     const read = (): string | null => 'a';
-    expect(narrow(report, ['src/a.ts:1-1'], '/repo', read).files?.['src/a.ts'].mutants).toEqual([]);
+    expect(narrow(report, ['src/a.ts:1-1'], '/repo', { read }).files?.['src/a.ts'].mutants).toEqual([]);
   });
 });
 
@@ -62,9 +62,9 @@ describe('narrowFile, on its edges', () => {
         files: { 'src/a.ts': { mutants: [at('1', 1, { static: true, coveredBy: [] })] } },
       }),
     );
-    narrowFile(file, ['src/a.ts'], cwd, () => {});
+    narrowFile(file, ['src/a.ts'], cwd, { log: () => {} });
     expect((JSON.parse(readFileSync(file, 'utf8')) as Json).files['src/a.ts'].mutants).toHaveLength(1);
-    narrowFile(file, ['src/a.ts'], cwd, () => {}, true);
+    narrowFile(file, ['src/a.ts'], cwd, { log: () => {}, ignoresStatic: true });
     expect((JSON.parse(readFileSync(file, 'utf8')) as Json).files['src/a.ts'].mutants).toHaveLength(0);
   });
 });
@@ -74,7 +74,7 @@ describe('narrow, on a report that names no source', () => {
     const report = {
       files: { 'src/a.ts': { mutants: [at('1', 2, { status: 'Survived' })] } },
     };
-    const out = narrow(report, ['src/a.ts:1-3'], '/x', () => 'a\nb\nc');
+    const out = narrow(report, ['src/a.ts:1-3'], '/x', { read: () => 'a\nb\nc' });
     expect(out.files?.['src/a.ts'].mutants).toEqual([]);
   });
 });

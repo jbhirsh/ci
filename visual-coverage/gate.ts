@@ -30,6 +30,29 @@ export function exceptionsBoxOf(body: string | null | undefined): ExceptionsBox 
   return found.every((m) => m[1] !== ' ') ? 'ticked' : 'open';
 }
 
+/** What still blocks: a GIF that is missing, or new exceptions nobody has ticked. */
+function blockedBy(verdict: Verdict, added: number, box: ExceptionsBox): string[] {
+  const problems: string[] = [];
+  if (verdict.missing.length > 0) {
+    problems.push(`${verdict.needs[0]} has no GIF (${verdict.missing[0]})`);
+  }
+  if (added > 0 && box !== 'ticked') {
+    const what = `${added} new exception${added === 1 ? '' : 's'}`;
+    problems.push(
+      box === 'open'
+        ? `${what}: tick "New exceptions approved" once you've looked`
+        : `${what}: add the "New exceptions approved" box to the Checklist`,
+    );
+  }
+  return problems;
+}
+
+/** What a gate that passes says is in place. */
+function passedAs(gif: boolean, exceptions: boolean) {
+  if (gif && exceptions) return 'GIF in place, new exceptions approved';
+  return gif ? 'GIF in place' : 'New exceptions approved';
+}
+
 /**
  * What the status must say for coverage, or undefined when the PR needs nothing.
  *
@@ -48,22 +71,7 @@ export function coverageGate(
     .update(JSON.stringify([verdict.needs, added]))
     .digest('hex')
     .slice(0, 8);
-  const problems: string[] = [];
-  if (verdict.missing.length > 0) {
-    problems.push(`${verdict.needs[0]} has no GIF (${verdict.missing[0]})`);
-  }
-  if (added.length > 0 && box !== 'ticked') {
-    problems.push(
-      box === 'open'
-        ? `${added.length} new exception${added.length === 1 ? '' : 's'}: tick "New exceptions approved" once you've looked`
-        : `${added.length} new exception${added.length === 1 ? '' : 's'}: add the "New exceptions approved" box to the Checklist`,
-    );
-  }
-  const what =
-    verdict.needs.length > 0 && added.length > 0
-      ? 'GIF in place, new exceptions approved'
-      : verdict.needs.length > 0
-        ? 'GIF in place'
-        : 'New exceptions approved';
+  const problems = blockedBy(verdict, added.length, box);
+  const what = passedAs(verdict.needs.length > 0, added.length > 0);
   return { blocked: problems.length > 0 ? problems.join('; ') : null, what, hash };
 }

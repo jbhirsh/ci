@@ -552,11 +552,11 @@ describe('main', () => {
   it('sends JSON only with a body, and accepts only the statuses it is told to', async () => {
     const calls: { url: string; headers?: Record<string, string> }[] = [];
     const fetchImpl = fakeFetch({ [`POST ${API}/x`]: [201, { ok: 1 }] }, calls);
-    expect(await api(fetchImpl, 't', 'POST', '/x', { a: 1 })).toEqual({ ok: 1 });
+    expect(await api(fetchImpl, 't', 'POST', '/x', { body: { a: 1 } })).toEqual({ ok: 1 });
     expect(calls[0].headers?.['content-type']).toBe('application/json');
     await expect(api(fetchImpl, 't', 'GET', '/y')).rejects.toThrow('GET /y: HTTP 404');
     expect(calls[1].headers?.['content-type']).toBeUndefined();
-    expect(await api(fetchImpl, 't', 'GET', '/y', undefined, 404)).toBeNull();
+    expect(await api(fetchImpl, 't', 'GET', '/y', { accept: [404] })).toBeNull();
     expect(
       await findOpen(
         fakeFetch({

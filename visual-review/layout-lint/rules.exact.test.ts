@@ -570,43 +570,64 @@ describe('on-screen, exactly', () => {
 });
 
 describe('matches-mock, exactly', () => {
-  const keyed = (key: string, x: number, y: number, w: number, h: number, over: Partial<Item> = {}) =>
-    item(key, { key, box: { x, y, w, h }, ...over });
+  const keyed = (
+    key: string,
+    x: number,
+    y: number,
+    { w, h, over = {} }: { w: number; h: number; over?: Partial<Item> },
+  ) => item(key, { key, box: { x, y, w, h }, ...over });
 
   it('judges the gap below the nearest item above, and says so', () => {
-    const mock = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 50, 100, 40)]);
-    const build = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 60, 100, 40)]);
+    const mock = screen([keyed('a', 0, 0, { w: 100, h: 40 }), keyed('b', 0, 50, { w: 100, h: 40 })]);
+    const build = screen([keyed('a', 0, 0, { w: 100, h: 40 }), keyed('b', 0, 60, { w: 100, h: 40 })]);
     const [f] = matchesMock(mock, build);
     expect(f.title).toBe('b sits far lower than in the mock');
     expect(f.measured).toBe("10px from the mock's place below a (limit 1px)");
   });
 
   it('judges an item with nothing above by its place', () => {
-    const [f] = matchesMock(screen([keyed('a', 0, 0, 100, 40)]), screen([keyed('a', 0, 3, 100, 40)]));
+    const [f] = matchesMock(
+      screen([keyed('a', 0, 0, { w: 100, h: 40 })]),
+      screen([keyed('a', 0, 3, { w: 100, h: 40 })]),
+    );
     expect(f.title).toBe('a sits some way lower than in the mock');
     expect(f.measured).toBe("3px from the mock's place (limit 1px)");
-    expect(matchesMock(screen([keyed('a', 0, 0, 100, 40)]), screen([keyed('a', 0, -1, 100, 40)]))).toEqual([]);
+    expect(
+      matchesMock(screen([keyed('a', 0, 0, { w: 100, h: 40 })]), screen([keyed('a', 0, -1, { w: 100, h: 40 })])),
+    ).toEqual([]);
   });
 
   it('counts an item as above when it overlaps by no more than a pixel', () => {
-    const mock = screen([keyed('a', 0, 0, 100, 51), keyed('b', 0, 50, 100, 40)]);
-    const build = screen([keyed('a', 0, 0, 100, 41), keyed('b', 0, 40, 100, 40)]);
+    const mock = screen([keyed('a', 0, 0, { w: 100, h: 51 }), keyed('b', 0, 50, { w: 100, h: 40 })]);
+    const build = screen([keyed('a', 0, 0, { w: 100, h: 41 }), keyed('b', 0, 40, { w: 100, h: 40 })]);
     expect(matchesMock(mock, build).filter((f) => f.item === 'b')).toEqual([]);
   });
 
   it('takes the nearest of several above', () => {
-    const mock = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 50, 100, 40), keyed('c', 0, 110, 100, 40)]);
-    const build = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 50, 100, 40), keyed('c', 0, 100, 100, 40)]);
-    const mockB = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 60, 100, 40), keyed('c', 0, 110, 100, 40)]);
+    const mock = screen([
+      keyed('a', 0, 0, { w: 100, h: 40 }),
+      keyed('b', 0, 50, { w: 100, h: 40 }),
+      keyed('c', 0, 110, { w: 100, h: 40 }),
+    ]);
+    const build = screen([
+      keyed('a', 0, 0, { w: 100, h: 40 }),
+      keyed('b', 0, 50, { w: 100, h: 40 }),
+      keyed('c', 0, 100, { w: 100, h: 40 }),
+    ]);
+    const mockB = screen([
+      keyed('a', 0, 0, { w: 100, h: 40 }),
+      keyed('b', 0, 60, { w: 100, h: 40 }),
+      keyed('c', 0, 110, { w: 100, h: 40 }),
+    ]);
     expect(matchesMock(mockB, build).filter((f) => f.item === 'c')).toEqual([]);
     expect(matchesMock(mock, build).filter((f) => f.item === 'c')).toHaveLength(1);
   });
 
   it('words across, width, height and text size, each with a pixel allowed', () => {
-    const mock = screen([keyed('a', 0, 0, 100, 40, { font: { size: 12 } as Item['font'] })]);
-    const same = screen([keyed('a', 1, 0, 101, 41, { font: { size: 12 } as Item['font'] })]);
+    const mock = screen([keyed('a', 0, 0, { w: 100, h: 40, over: { font: { size: 12 } as Item['font'] } })]);
+    const same = screen([keyed('a', 1, 0, { w: 101, h: 41, over: { font: { size: 12 } as Item['font'] } })]);
     expect(matchesMock(mock, same)).toEqual([]);
-    const build = screen([keyed('a', 1.5, 0, 150, 80, { font: { size: 18 } as Item['font'] })]);
+    const build = screen([keyed('a', 1.5, 0, { w: 150, h: 80, over: { font: { size: 18 } as Item['font'] } })]);
     const fs = matchesMock(mock, build);
     expect(titles(fs)).toEqual([
       'a differs from the mock: sits a little further right, is about 1.5 times wider, is about 2 times taller, its text is about 1.5 times bigger',
@@ -627,25 +648,25 @@ describe('matches-mock, exactly', () => {
   });
 
   it('words an item to the left, narrower, shorter or smaller', () => {
-    const mock = screen([keyed('a', 10, 0, 100, 40, { font: { size: 12 } as Item['font'] })]);
-    const build = screen([keyed('a', 0, 0, 50, 20, { font: { size: 6 } as Item['font'] })]);
+    const mock = screen([keyed('a', 10, 0, { w: 100, h: 40, over: { font: { size: 12 } as Item['font'] } })]);
+    const build = screen([keyed('a', 0, 0, { w: 50, h: 20, over: { font: { size: 6 } as Item['font'] } })]);
     expect(titles(matchesMock(mock, build))).toEqual([
       'a differs from the mock: sits far further left, is about 2 times narrower, is about 2 times shorter, its text is about 2 times smaller',
     ]);
   });
 
   it('lists findings from the top down, and ignores items the other side lacks', () => {
-    const mock = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 100, 100, 40)]);
+    const mock = screen([keyed('a', 0, 0, { w: 100, h: 40 }), keyed('b', 0, 100, { w: 100, h: 40 })]);
     const build = screen([
-      keyed('b', 0, 110, 100, 40),
-      keyed('a', 0, 5, 100, 40),
-      keyed('extra', 0, 0, 1, 1),
+      keyed('b', 0, 110, { w: 100, h: 40 }),
+      keyed('a', 0, 5, { w: 100, h: 40 }),
+      keyed('extra', 0, 0, { w: 1, h: 1 }),
       item('nokey'),
     ]);
     expect(matchesMock(mock, build).map((f) => f.item)).toEqual(['a', 'b']);
-    const bare = screen([keyed('a', 0, 0, 100, 40, { font: { size: 12 } as Item['font'] })]);
-    expect(matchesMock(bare, screen([keyed('a', 0, 0, 100, 40)]))).toEqual([]);
-    expect(matchesMock(screen([keyed('a', 0, 0, 100, 40)]), bare)).toEqual([]);
+    const bare = screen([keyed('a', 0, 0, { w: 100, h: 40, over: { font: { size: 12 } as Item['font'] } })]);
+    expect(matchesMock(bare, screen([keyed('a', 0, 0, { w: 100, h: 40 })]))).toEqual([]);
+    expect(matchesMock(screen([keyed('a', 0, 0, { w: 100, h: 40 })]), bare)).toEqual([]);
   });
 });
 

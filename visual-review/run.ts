@@ -22,7 +22,7 @@ import { settings } from './settings.ts';
 import { MAX_DESCRIPTION } from './status.ts';
 import { names, posting } from './verdict.ts';
 import type { Posting } from './verdict.ts';
-import type { Io, PageRequest, Target } from './review.ts';
+import type { Io, PageRequest, Target } from './review-types.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 
@@ -145,6 +145,38 @@ export function gitHubIo({
   };
 }
 
+type Failed = { api: Api; env: Record<string, string | undefined>; repo: string; run: number };
+
+/** A required check must never go unreported. An unfinishable review says why on the PR, then fails. */
+function reportFailure({ api, env, repo, run: id }: Failed, error: unknown) {
+  // A failure to say so is logged, keeping the first error.
+  try {
+    const run = api('GET', `repos/${repo}/actions/runs/${id}`) as { head_sha: string };
+    const why = (error as Error).message.replace(/\s+/g, ' ');
+    const description = `Visual review failed: ${why}`;
+    const route = `repos/${repo}/statuses/${run.head_sha}`;
+    // a rule that can't be read still gets both names, from the Actions token
+    let rule: Posting = { app: undefined, old: true };
+    try {
+      rule = posting(api, repo, env.DEFAULT_BRANCH || 'main');
+    } catch (unread) {
+      console.log(`::warning::Couldn't read the branch rule, so the Actions token posts: ${String(unread)}`);
+    }
+    for (const context of names(rule)) {
+      const body = {
+        state: 'failure',
+        context,
+        description:
+          description.length <= MAX_DESCRIPTION ? description : `${description.slice(0, MAX_DESCRIPTION - 1)}…`,
+      };
+      if (rule.app !== undefined && env.APP_TOKEN) api('POST', route, body, { token: env.APP_TOKEN });
+      else api('POST', route, body);
+    }
+  } catch (reporting) {
+    console.error(`::warning::Couldn't post the failure status: ${String(reporting)}`);
+  }
+}
+
 /**
  * @param env
  * @param seams for the tests
@@ -190,33 +222,7 @@ export function main(
   } catch (error) {
     // A required check must never go unreported. An unfinishable review says why on the PR, then
     // fails. A failure to say so is logged, keeping the first error.
-    if (target.kind === 'pr') {
-      try {
-        const run = api('GET', `repos/${repo}/actions/runs/${target.run}`) as { head_sha: string };
-        const why = (error as Error).message.replace(/\s+/g, ' ');
-        const description = `Visual review failed: ${why}`;
-        const route = `repos/${repo}/statuses/${run.head_sha}`;
-        // a rule that can't be read still gets both names, from the Actions token
-        let rule: Posting = { app: undefined, old: true };
-        try {
-          rule = posting(api, repo, env.DEFAULT_BRANCH || 'main');
-        } catch (unread) {
-          console.log(`::warning::Couldn't read the branch rule, so the Actions token posts: ${String(unread)}`);
-        }
-        for (const context of names(rule)) {
-          const body = {
-            state: 'failure',
-            context,
-            description:
-              description.length <= MAX_DESCRIPTION ? description : `${description.slice(0, MAX_DESCRIPTION - 1)}…`,
-          };
-          if (rule.app !== undefined && env.APP_TOKEN) api('POST', route, body, { token: env.APP_TOKEN });
-          else api('POST', route, body);
-        }
-      } catch (reporting) {
-        console.error(`::warning::Couldn't post the failure status: ${String(reporting)}`);
-      }
-    }
+    if (target.kind === 'pr') reportFailure({ api, env, repo, run: target.run }, error);
     throw error;
   }
 }

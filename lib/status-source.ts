@@ -45,9 +45,7 @@ export function postOptions(
   api: Api,
   repo: string,
   branch: string,
-  context: string,
-  token: string | undefined,
-  log: (line: string) => void = console.log,
+  { context, token, log = console.log }: { context: string; token: string | undefined; log?: (line: string) => void },
 ): ApiOptions {
   let app: number | undefined;
   try {

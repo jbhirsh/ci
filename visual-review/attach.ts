@@ -15,7 +15,7 @@ import { ghApi } from '../lib/comment.ts';
 import { commandIn } from '../lib/gh.ts';
 import { blocks, place } from '../describe/describe.ts';
 import { BOT, assetLink, parseRecord, recordLine } from './record.ts';
-import type { Handoff } from './review.ts';
+import type { Handoff } from './review-types.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Command } from '../lib/gh.ts';
 import { isMain } from '../lib/entry.ts';
@@ -115,6 +115,68 @@ export type Io = {
   log: (line: string) => void;
 };
 
+/** Why a PR's run no longer holds: it has moved on from the shot head. */
+function stalePr(h: Handoff, io: Io): string | undefined {
+  const pr = io.api('GET', `repos/${io.repo}/pulls/${h.number}`) as { head: { sha: string } };
+  return pr.head.sha === h.head ? undefined : `#${h.number} has moved on from ${h.head.slice(0, 7)}: edits nothing`;
+}
+
+/** Why a mockup's issue no longer takes it: closed, a PR, or showing a newer run. */
+function staleIssue(h: Handoff, io: Io, route: string): string | undefined {
+  const issue = io.api('GET', route) as { state?: string; pull_request?: unknown; body?: string | null };
+  if (issue.state !== 'open' || issue.pull_request) return `#${h.number} is no open issue now: edits nothing`;
+  const newer = parseRecord(issue.body ?? '');
+  return newer && newer.run > h.run ? `#${h.number} shows mockup run ${newer.run}, newer than ${h.run}` : undefined;
+}
+
+/**
+ * Edit 1 uses BOT_PR_TOKEN, the only kind GitHub lets attach: the record line plus `![01](./01.png)` per
+ * picture, which `gh pr edit --attach` uploads. Returns the section and assets with the links it got.
+ */
+function upload(h: Handoff, io: Io, { read, section }: { read: () => string; section: string }) {
+  const was = read();
+  // gh rewrites only Markdown images, never `<img src>`, appending unreferenced files at the end
+  // (ci#144's V1). So each file is referenced once and must read back linked.
+  const stem = (file: string) => file.slice(0, -'.png'.length);
+  const staged = blocks.write(
+    was,
+    BOT,
+    [recordLine({ ...h.record, assets: [] }), ...h.pictures.map((p) => `![${stem(p)}](./${p})`)].join('\n'),
+  );
+  const after = attachToDescription({
+    repo: io.repo,
+    pr: String(h.number),
+    kind: h.kind,
+    cwd: io.dir,
+    files: h.pictures,
+    was,
+    body: staged,
+    view: read,
+    gh: io.gh,
+    prefix: 'visual-review',
+    noun: 'picture',
+    log: io.log,
+    span: ownBlock,
+  });
+  const ids: Map<string, string> = new Map();
+  for (const m of ownBlock(after).matchAll(UPLOADED)) ids.set(must(m[1]), must(m[2]));
+  const missing = h.pictures.filter((p) => !ids.has(stem(p)));
+  if (missing.length > 0) {
+    throw new Error(
+      `visual-review: after the upload, #${h.number}'s description has no link for ${missing.join(', ')}`,
+    );
+  }
+  const assets = h.pictures.map((p) => ids.get(stem(p)) as string);
+  let linked = section;
+  let meant = staged;
+  h.pictures.forEach((p, i) => {
+    linked = linked.replaceAll(`"./${p}"`, `"${assetLink(must(assets[i]))}"`);
+    meant = meant.replace(`](./${p})`, `](${assetLink(must(assets[i]))})`);
+  });
+  const tidied = withoutAppended(after, meant);
+  return { section: linked, assets, tidy: (body: string) => (body === after ? tidied : body) };
+}
+
 /**
  * Puts a hand-off into its description. Returns 'stale' when the head check stopped it, 'written'
  * when the description changed, 'unchanged' when not. Shares PR GIFs' attach group; re-reading
@@ -123,27 +185,10 @@ export type Io = {
 export function attach(h: Handoff, io: Io): 'stale' | 'written' | 'unchanged' {
   const route = `repos/${io.repo}/issues/${h.number}`;
   const read = () => String((io.api('GET', route) as { body?: string | null }).body ?? '');
-  if (h.kind === 'pr') {
-    const pr = io.api('GET', `repos/${io.repo}/pulls/${h.number}`) as { head: { sha: string } };
-    if (pr.head.sha !== h.head) {
-      io.log(`visual-review: #${h.number} has moved on from ${h.head.slice(0, 7)}: edits nothing`);
-      return 'stale';
-    }
-  } else {
-    const issue = io.api('GET', route) as {
-      state?: string;
-      pull_request?: unknown;
-      body?: string | null;
-    };
-    if (issue.state !== 'open' || issue.pull_request) {
-      io.log(`visual-review: #${h.number} is no open issue now: edits nothing`);
-      return 'stale';
-    }
-    const newer = parseRecord(issue.body ?? '');
-    if (newer && newer.run > h.run) {
-      io.log(`visual-review: #${h.number} shows mockup run ${newer.run}, newer than ${h.run}`);
-      return 'stale';
-    }
+  const stale = h.kind === 'pr' ? stalePr(h, io) : staleIssue(h, io, route);
+  if (stale) {
+    io.log(`visual-review: ${stale}`);
+    return 'stale';
   }
 
   // Hide old comments (with the Actions token) before writing the record. Once it records the new
@@ -160,48 +205,8 @@ export function attach(h: Handoff, io: Io): 'stale' | 'written' | 'unchanged' {
   // Edit 1 uses BOT_PR_TOKEN, the only kind GitHub lets attach: the record line plus
   // `![01](./01.png)` per picture, which `gh pr edit --attach` uploads.
   if (h.pictures.length > 0) {
-    const was = read();
-    // gh rewrites only Markdown images, never `<img src>`, appending unreferenced files at the end
-    // (ci#144's V1). So each file is referenced once and must read back linked.
-    const stem = (file: string) => file.slice(0, -'.png'.length);
-    const staged = blocks.write(
-      was,
-      BOT,
-      [recordLine({ ...h.record, assets: [] }), ...h.pictures.map((p) => `![${stem(p)}](./${p})`)].join('\n'),
-    );
-    const after = attachToDescription({
-      repo: io.repo,
-      pr: String(h.number),
-      kind: h.kind,
-      cwd: io.dir,
-      files: h.pictures,
-      was,
-      body: staged,
-      view: read,
-      gh: io.gh,
-      prefix: 'visual-review',
-      noun: 'picture',
-      log: io.log,
-      span: ownBlock,
-    });
-    const ids: Map<string, string> = new Map();
-    for (const m of ownBlock(after).matchAll(UPLOADED)) ids.set(must(m[1]), must(m[2]));
-    const missing = h.pictures.filter((p) => !ids.has(stem(p)));
-    if (missing.length > 0) {
-      throw new Error(
-        `visual-review: after the upload, #${h.number}'s description has no link for ${missing.join(', ')}`,
-      );
-    }
-    assets = h.pictures.map((p) => ids.get(stem(p)) as string);
-    h.pictures.forEach((p, i) => {
-      section = section.replaceAll(`"./${p}"`, `"${assetLink(must(assets[i]))}"`);
-    });
-    let meant = staged;
-    h.pictures.forEach((p, i) => {
-      meant = meant.replace(`](./${p})`, `](${assetLink(must(assets[i]))})`);
-    });
-    const tidied = withoutAppended(after, meant);
-    tidy = (body) => (body === after ? tidied : body);
+    const up = upload(h, io, { read, section });
+    ({ section, assets, tidy } = up);
   }
   const written = place(
     {

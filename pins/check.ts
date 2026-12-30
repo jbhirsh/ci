@@ -121,6 +121,15 @@ export function packageFindings(text: string, exempt: Set<string> = new Set()): 
   // overrides use `"//overrides"` or `"//pins"`. Expo's SDK-chosen packages (less
   // `expo.install.exclude`) and `expo` need none, so run after install.
   const pins = notes(pkg['//pins']);
+  return [...pinFindings(text, pkg, { pins, exempt }), ...overrideFindings(text, pkg, pins)];
+}
+
+/** Ranges held below their next major, with no reason. */
+function pinFindings(
+  text: string,
+  pkg: Record<string, unknown>,
+  { pins, exempt }: { pins: string[]; exempt: Set<string> },
+): Finding[] {
   const findings: Finding[] = [];
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     const from = text.indexOf(JSON.stringify(field));
@@ -138,6 +147,12 @@ export function packageFindings(text: string, exempt: Set<string> = new Set()): 
       });
     }
   }
+  return findings;
+}
+
+/** Overrides with no reason. */
+function overrideFindings(text: string, pkg: Record<string, unknown>, pins: string[]): Finding[] {
+  const findings: Finding[] = [];
   const because = [...notes(pkg['//overrides']), ...pins];
   const from = text.indexOf('"overrides"');
   for (const key of Object.keys(record(pkg.overrides))) {
@@ -157,6 +172,27 @@ export function packageFindings(text: string, exempt: Set<string> = new Set()): 
 /** a shell word, or (`op`) what ends a command */
 export type Word = { text: string; op: boolean };
 
+/** A `'…'` quote from `open`: its text, and where it ends. */
+function singleQuoted(script: string, open: number) {
+  const close = script.indexOf("'", open + 1);
+  const stop = close === -1 ? script.length : close;
+  return { text: script.slice(open + 1, stop), stop };
+}
+
+/** A `"…"` quote from `open`, its `\\` escapes read: its text, and where it ends. */
+function doubleQuoted(script: string, open: number) {
+  let text = '';
+  let i = open + 1;
+  for (; i < script.length && script[i] !== '"'; i += 1) {
+    const next = script[i + 1] ?? '';
+    if (script[i] === '\\' && /["\\$`]/.test(next)) {
+      text += next;
+      i += 1;
+    } else text += script[i];
+  }
+  return { text, stop: i };
+}
+
 /**
  * A script's words as the shell splits them, quotes off (`'…'` literal, `\` escapes). `&&`, `||`,
  * `|`, `;`, `&` and newlines come back as operators. Nothing is expanded.
@@ -172,21 +208,11 @@ function shellWords(script: string): Word[] {
   };
   for (let i = 0; i < script.length; i += 1) {
     const c = script[i] ?? '';
-    if (c === "'") {
-      const close = script.indexOf("'", i + 1);
-      const stop = close === -1 ? script.length : close;
-      text += script.slice(i + 1, stop);
+    if (c === "'" || c === '"') {
+      const quoted = c === "'" ? singleQuoted(script, i) : doubleQuoted(script, i);
+      text += quoted.text;
       inWord = true;
-      i = stop;
-    } else if (c === '"') {
-      inWord = true;
-      for (i += 1; i < script.length && script[i] !== '"'; i += 1) {
-        const next = script[i + 1] ?? '';
-        if (script[i] === '\\' && /["\\$`]/.test(next)) {
-          text += next;
-          i += 1;
-        } else text += script[i];
-      }
+      i = quoted.stop;
     } else if (c === '\\') {
       text += script[i + 1] ?? '';
       inWord = true;
@@ -214,29 +240,34 @@ const TYPE_COVERAGE = /(?:^|\/)type-coverage(?:@[^/]*)?$/;
  * <glob>` (or `--ignore-files=<glob>`) in a command that runs it.
  */
 export function ignoreFilesArgs(script: string): string[] {
-  const globs: string[] = [];
-  const commands: string[][] = [];
-  let current: string[] = [];
-  for (const word of shellWords(script)) {
-    if (word.op) {
-      commands.push(current);
-      current = [];
-    } else current.push(word.text);
+  return commandsOf(shellWords(script))
+    .filter((words) => words.some((word) => TYPE_COVERAGE.test(word)))
+    .flatMap(globsOf);
+}
+
+/** The words of each command, split at the operators. */
+function commandsOf(all: Word[]): string[][] {
+  const commands: string[][] = [[]];
+  for (const word of all) {
+    if (word.op) commands.push([]);
+    else must(commands.at(-1)).push(word.text);
   }
-  commands.push(current);
-  for (const words of commands) {
-    if (!words.some((word) => TYPE_COVERAGE.test(word))) continue;
-    for (let i = 0; i < words.length; i += 1) {
-      const word = must(words[i]);
-      if (word.startsWith('--ignore-files=')) {
-        globs.push(word.slice('--ignore-files='.length));
-      } else if (word === '--ignore-files') {
-        // The next word is the glob, and is consumed with it; an option
-        // there (`--ignore-files --strict`) names no glob.
-        const value = words[i + 1];
-        if (value !== undefined && !value.startsWith('--')) globs.push(value);
-        i += 1;
-      }
+  return commands;
+}
+
+/** The globs one type-coverage command ignores. */
+function globsOf(words: string[]): string[] {
+  const globs: string[] = [];
+  for (let i = 0; i < words.length; i += 1) {
+    const word = must(words[i]);
+    if (word.startsWith('--ignore-files=')) {
+      globs.push(word.slice('--ignore-files='.length));
+    } else if (word === '--ignore-files') {
+      // The next word is the glob, and is consumed with it; an option
+      // there (`--ignore-files --strict`) names no glob.
+      const value = words[i + 1];
+      if (value !== undefined && !value.startsWith('--')) globs.push(value);
+      i += 1;
     }
   }
   return globs;
@@ -308,6 +339,35 @@ function commentAbove(lines: string[], index: number) {
   return block.join(' ');
 }
 
+/** The entries of the `ignore` list at line `start` that have no reason. */
+function unreasonedIn(lines: string[], start: number, file: string): Finding[] {
+  const findings: Finding[] = [];
+  const indent = indentOf(must(lines[start]));
+  const above = commentAbove(lines, start);
+  let reason = isReason(above) ? above : '';
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const current = must(lines[i]);
+    if (current.trim() === '') continue;
+    // The list may sit at its key's own indent, each entry a `- `.
+    const at = indentOf(current);
+    if (at < indent || (at === indent && !current.trimStart().startsWith('- '))) break;
+    if (isComment(current)) {
+      const block = commentAbove(lines, i + 1);
+      reason = isReason(block) ? block : '';
+      continue;
+    }
+    const entry = /^\s*-\s+dependency-name:\s*["']?([^"'\s#]+)/.exec(current);
+    if (entry && !reason) {
+      findings.push({
+        file,
+        line: i + 1,
+        message: `the ignore rule for ${entry[1]} has no reason: say why in a comment above it.`,
+      });
+    }
+  }
+  return findings;
+}
+
 /**
  * The Dependabot `ignore` entries with no reason above them.
  */
@@ -319,29 +379,7 @@ export function dependabotFindings(text: string, file: string): Finding[] {
   // a group with none.
   lines.forEach((line, start) => {
     if (!/^\s*(?:-\s+)?ignore:\s*(#.*)?$/.test(line)) return;
-    const indent = indentOf(line);
-    const above = commentAbove(lines, start);
-    let reason = isReason(above) ? above : '';
-    for (let i = start + 1; i < lines.length; i += 1) {
-      const current = must(lines[i]);
-      if (current.trim() === '') continue;
-      // The list may sit at its key's own indent, each entry a `- `.
-      const at = indentOf(current);
-      if (at < indent || (at === indent && !current.trimStart().startsWith('- '))) break;
-      if (isComment(current)) {
-        const block = commentAbove(lines, i + 1);
-        reason = isReason(block) ? block : '';
-        continue;
-      }
-      const entry = /^\s*-\s+dependency-name:\s*["']?([^"'\s#]+)/.exec(current);
-      if (entry && !reason) {
-        findings.push({
-          file,
-          line: i + 1,
-          message: `the ignore rule for ${entry[1]} has no reason: say why in a comment above it.`,
-        });
-      }
-    }
+    findings.push(...unreasonedIn(lines, start, file));
   });
   return findings;
 }

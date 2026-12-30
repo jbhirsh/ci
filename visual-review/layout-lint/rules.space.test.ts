@@ -8,7 +8,12 @@ const screen = (...items: Item[]): Screen => ({ width: 402, height: 600, items }
 
 const painted = { color: 'rgb(255, 255, 255)', bg: 'rgb(40, 40, 46)', border: '', radius: 10 };
 // a 32px high, 100px wide button, words `l` from its left edge and `r` from its right
-const button = (id: string, x: number, y: number, l = 2, r = 2, over: Partial<Item> = {}): Item => ({
+const button = (
+  id: string,
+  x: number,
+  y: number,
+  { l = 2, r = 2, over = {} }: { l?: number; r?: number; over?: Partial<Item> } = {},
+): Item => ({
   id,
   label: `"${id}"`,
   kind: 'control',
@@ -38,27 +43,27 @@ describe('a label in a painted control', () => {
   });
 
   it('is not part of a track with an unpainted neighbour', () => {
-    const bare = button('b', 200, 100, 20, 20, { style: { ...painted, bg: 'rgba(0, 0, 0, 0)' } });
+    const bare = button('b', 200, 100, { l: 20, r: 20, over: { style: { ...painted, bg: 'rgba(0, 0, 0, 0)' } } });
     expect(rooms(first, bare)).toEqual(['a']);
   });
 
   it('is left alone without a measured label, a font or a rounded corner', () => {
-    expect(rooms(button('a', 0, 0, 2, 2, { wordsBox: undefined }))).toEqual([]);
-    expect(rooms(button('a', 0, 0, 2, 2, { font: undefined }))).toEqual([]);
-    expect(rooms(button('a', 0, 0, 2, 2, { style: { ...painted, radius: 0 } }))).toEqual([]);
+    expect(rooms(button('a', 0, 0, { l: 2, r: 2, over: { wordsBox: undefined } }))).toEqual([]);
+    expect(rooms(button('a', 0, 0, { l: 2, r: 2, over: { font: undefined } }))).toEqual([]);
+    expect(rooms(button('a', 0, 0, { l: 2, r: 2, over: { style: { ...painted, radius: 0 } } }))).toEqual([]);
   });
 
   it('names the tighter side', () => {
-    const title = (l: number, r: number) => labelRoom(screen(button('a', 0, 0, l, r)))[0].title;
+    const title = (l: number, r: number) => labelRoom(screen(button('a', 0, 0, { l, r })))[0].title;
     expect(title(2, 30)).toBe('"a" has no room on its left side');
     expect(title(30, 2)).toBe('"a" has no room on its right side');
     expect(title(2, 2)).toBe('"a" has no room on its right side');
   });
 
   it('is off the middle from over 1px to 12px', () => {
-    expect(rooms(button('a', 0, 0, 16, 17))).toEqual([]);
-    expect(rooms(button('a', 0, 0, 16, 28))).toEqual(['a']);
-    expect(rooms(button('a', 0, 0, 16, 29))).toEqual([]);
+    expect(rooms(button('a', 0, 0, { l: 16, r: 17 }))).toEqual([]);
+    expect(rooms(button('a', 0, 0, { l: 16, r: 28 }))).toEqual(['a']);
+    expect(rooms(button('a', 0, 0, { l: 16, r: 29 }))).toEqual([]);
   });
 });
 
@@ -96,7 +101,12 @@ describe('the body under a heading', () => {
   });
 });
 
-const box = (id: string, x: number, y: number, w: number, h: number, over: Partial<Item> = {}): Item => ({
+const box = (
+  id: string,
+  x: number,
+  y: number,
+  { w, h, over = {} }: { w: number; h: number; over?: Partial<Item> },
+): Item => ({
   id,
   label: id,
   kind: 'box',
@@ -105,16 +115,21 @@ const box = (id: string, x: number, y: number, w: number, h: number, over: Parti
 });
 
 describe('a painted disc behind an icon among words', () => {
-  const row = box('row', 0, 0, 200, 40, { kind: 'control', container: 'row' });
-  const word = box('word', 60, 10, 80, 20, {
-    kind: 'text',
-    container: 'row',
-    centres: { x: true, y: true },
-    ink: { x: 100, y: 10, w: 40, h: 20 },
+  const row = box('row', 0, 0, { w: 200, h: 40, over: { kind: 'control', container: 'row' } });
+  const word = box('word', 60, 10, {
+    w: 80,
+    h: 20,
+    over: {
+      kind: 'text',
+      container: 'row',
+      centres: { x: true, y: true },
+      ink: { x: 100, y: 10, w: 40, h: 20 },
+    },
   });
   // with the disc's width the pair is centred (60 to 140); the word alone is 20px right of the middle
-  const disc = box('disc', 60, 10, 20, 20, { container: 'row' });
-  const icon = (container: string, kind: Item['kind'] = 'icon') => box('i', 65, 15, 10, 10, { kind, container });
+  const disc = box('disc', 60, 10, { w: 20, h: 20, over: { container: 'row' } });
+  const icon = (container: string, kind: Item['kind'] = 'icon') =>
+    box('i', 65, 15, { w: 10, h: 10, over: { kind, container } });
   const off = (...items: Item[]) => centred(screen(row, word, ...items)).map((f) => f.item);
 
   it('counts toward the width of its row', () => {

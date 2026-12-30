@@ -268,31 +268,38 @@ export async function launch(): Promise<Browser> {
   return launchKillable(kind);
 }
 
+/** Does a step that only types, clicks or goes to an address, and says whether it was one. */
+export async function runInput(page: Page, s: Step): Promise<boolean> {
+  if ('click' in s) await page.click(s.click);
+  else if ('fill' in s) await page.fill(s.fill[0], s.fill[1]);
+  else if ('press' in s) await page.keyboard.press(s.press);
+  else if ('goto' in s) await page.goto(s.goto);
+  else return false;
+  return true;
+}
+
+/** Does one step on the page. */
+async function runStep(page: Page, s: Step): Promise<void> {
+  if (await runInput(page, s)) return;
+  if ('scroll' in s) await page.evaluate(`window.scrollTo({ top: ${s.scroll}, left: 0, behavior: 'instant' })`);
+  else if ('run' in s) await page.evaluate(s.run);
+  else if ('slice' in s)
+    await page.evaluate(`${NO_ANCHOR}; ${UNSTICK}; window.scrollTo({ top: ${s.slice}, left: 0, behavior: 'instant' })`);
+  else if ('wait' in s) await page.locator(s.wait).waitFor();
+}
+
 /** Runs the steps that reach a state. */
 export async function runSteps(page: Page, steps: readonly Step[], lenient = false): Promise<void> {
   // a control main lacks is found missing quickly, not after the usual 30 seconds
   if (lenient) page.setDefaultTimeout?.(2000);
   for (const s of steps) {
     // a lenient run (main, which lacks the feature's own controls) skips a step whose element is not there
-    if (lenient) {
-      try {
-        await runSteps(page, [s]);
-      } catch {
-        // main may not have this control: the state is reached as far as it goes
-      }
-      continue;
+    try {
+      await runStep(page, s);
+    } catch (error) {
+      // main may not have this control: the state is reached as far as it goes
+      if (!lenient) throw error;
     }
-    if ('click' in s) await page.click(s.click);
-    else if ('fill' in s) await page.fill(s.fill[0], s.fill[1]);
-    else if ('press' in s) await page.keyboard.press(s.press);
-    else if ('goto' in s) await page.goto(s.goto);
-    else if ('scroll' in s) await page.evaluate(`window.scrollTo({ top: ${s.scroll}, left: 0, behavior: 'instant' })`);
-    else if ('run' in s) await page.evaluate(s.run);
-    else if ('slice' in s)
-      await page.evaluate(
-        `${NO_ANCHOR}; ${UNSTICK}; window.scrollTo({ top: ${s.slice}, left: 0, behavior: 'instant' })`,
-      );
-    else await page.locator(s.wait).waitFor();
   }
 }
 
@@ -300,20 +307,34 @@ export async function runSteps(page: Page, steps: readonly Step[], lenient = fal
 export async function capture(
   url: string,
   steps: readonly Step[],
-  width = 402,
-  height = 874,
-  open: () => Promise<Browser> = launch,
-  scope?: string,
-  band = false,
-  feature?: readonly string[],
-  keep = false,
-  condition?: Condition,
-  scheme: Scheme = 'dark',
-  axe = true,
-  picture = true,
+  {
+    width = 402,
+    height = 874,
+    open = launch,
+    scope,
+    band = false,
+    feature,
+    keep = false,
+    condition,
+    scheme = 'dark',
+    axe = true,
+    picture = true,
+  }: {
+    width?: number;
+    height?: number;
+    open?: () => Promise<Browser>;
+    scope?: string;
+    band?: boolean;
+    feature?: readonly string[];
+    keep?: boolean;
+    condition?: Condition;
+    scheme?: Scheme;
+    axe?: boolean;
+    picture?: boolean;
+  } = {},
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   return limited(() =>
-    captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme, axe, picture),
+    captureOne(url, steps, { width, height, open, scope, band, feature, keep, condition, scheme, axe, picture }),
   );
 }
 
@@ -373,21 +394,131 @@ export function fromViewportTop(measured: Screen, scrolled: number): void {
   view.content = view.content.map((b) => ({ ...b, y: b.y - scrolled }));
 }
 
-async function captureOne(
+type CaptureOptions = {
+  width: number;
+  height: number;
+  open: () => Promise<Browser>;
+  scope: string | undefined;
+  band: boolean;
+  feature: readonly string[] | undefined;
+  keep: boolean;
+  condition: Condition | undefined;
+  scheme: Scheme;
+  axe: boolean;
+  picture: boolean;
+};
+type Captured = { screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number };
+
+/** The page at the state's address, its steps done. It is marked, calmed and ready to measure. */
+async function settled(
+  page: Page,
   url: string,
   steps: readonly Step[],
-  width: number,
-  height: number,
-  open: () => Promise<Browser>,
-  scope: string | undefined,
-  band: boolean,
-  feature: readonly string[] | undefined,
-  keep: boolean,
-  condition: Condition | undefined,
-  scheme: Scheme,
-  axe: boolean,
-  picture: boolean,
-): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
+  { width, height, keep, condition, scheme }: CaptureOptions,
+) {
+  const quiet = answered(page);
+  await page.goto(url);
+  await runSteps(page, steps);
+  await quiet();
+  // the coverage gate's reading of this state, taken as its own visit would (inventory.ts)
+  if (keep)
+    taken.set(
+      inventoryKey(url, steps, width, height, { lenient: false, scheme }),
+      await page.evaluate<Entry[]>(INVENTORY),
+    );
+  if (condition && STRESS[condition]) await page.evaluate(STRESS[condition]);
+  // self-moving things (an endless reel, confetti) have no place to measure: mark them before
+  // calming, so measuring skips them
+  await page.evaluate(`${LOADED}.then(() => { ${MARK_MOVING};\n${MARK_GONE};\n${SAMPLE_MOTION}; return true; })`);
+  await Promise.all([
+    page.addStyleTag({ content: CALM }),
+    // glyphs are measured, so the page's fonts are in first (the page says when, no timer)
+    page.evaluate('document.fonts.ready.then(() => true)'),
+    // The pointer is parked off the page, so nothing hovers.
+    page.mouse.move(0, 0),
+  ]);
+}
+
+/**
+ * Where the scope sits in the page, or null without one. A scope is a component: picture and item
+ * coordinates start at its corner. So a component mock sits beside the build's component, not the page.
+ */
+async function cropOf(page: Page, scope: string | undefined) {
+  if (!scope) return null;
+  const raw = await page.evaluate<CropBox | null>(`(() => { /* lint-crop */
+          const e = document.querySelector(${JSON.stringify(scope)});
+          if (!e) return null;
+          const r = e.getBoundingClientRect();
+          return { x: Math.floor(r.left), y: Math.floor(r.top), w: Math.ceil(r.width), h: Math.ceil(r.height), sx: window.scrollX, sy: window.scrollY };
+        })()`);
+  if (!raw) throw new Error(`nothing matches --scope ${scope}: is the page up?`);
+  return seenPart(raw);
+}
+
+/** The screen as measured, in the coordinates the picture has, with the accessibility hits. */
+async function measured(page: Page, { scope, feature, axe, height }: CaptureOptions) {
+  const pageHeight = await page.evaluate<number>('document.documentElement.scrollHeight');
+  const found = await page.evaluate<Screen>(
+    `(window.__lintScope = ${JSON.stringify(scope ?? '')}, window.__lintFeature = ${JSON.stringify(feature ?? [])}, ${MEASURE})`,
+  );
+  // not scanned: the screen carries no `axe`, so no check of it is counted
+  const hits = axe ? await page.evaluate<AxeHit[]>(`${await axeScript()};\n${AXE_RUN}`) : undefined;
+  const crop = await cropOf(page, scope);
+  // the picture is the viewport: a page scrolled down has its items' coordinates start at the viewport's top
+  const scrolled = crop ? 0 : await page.evaluate<number>('window.scrollY');
+  if (scrolled) fromViewportTop(found, scrolled);
+  const axeHits = !hits || crop ? hits : shiftHits(hits, 0, scrolled);
+  const motion = crop ? (found.motion ?? []) : shiftHits<MotionHit>(found.motion ?? [], 0, scrolled);
+  const all = { ...found, ...(axeHits ? { axe: axeHits } : {}), motion };
+  return { screen: crop ? cropScreen(all, crop, height) : all, crop, pageHeight, scrolled };
+}
+
+type Crop = Awaited<ReturnType<typeof cropOf>>;
+type Rows = ReturnType<typeof inkRows> | null;
+
+/** The picture of the screen measured: the viewport, or the scope's or the ink's rows of it. */
+async function pictured(page: Page, screen: Screen, { crop, rows, scope }: { crop: Crop; rows: Rows; scope?: string }) {
+  // one screen is reviewed: visual review fails shots over 2.4 times their width (ci#247)
+  //
+  // not fullPage: it re-lays out taller, moving viewport-sized sheets (85svh) off the measured
+  // drawing
+  const png = await page.screenshot({
+    fullPage: false,
+    clip: {
+      x: rows ? rows.x : (crop?.x ?? 0),
+      y: rows ? rows.y : (crop?.y ?? 0),
+      width: rows ? rows.w : screen.width,
+      height: rows ? rows.h : screen.height,
+    },
+  });
+  // picture and measuring are one screen: a different height puts items on rows the picture
+  // lacks, skewing every number
+  const want = (rows ? rows.h : screen.height) * SCALE;
+  const got = pngHeight(png);
+  if (Math.abs(got - want) > 1)
+    throw new Error(
+      `the picture is ${(want - got) / SCALE}px shorter than the screen it was measured on (${scope ?? 'page'})`,
+    );
+  return png;
+}
+
+/**
+ * What a person sees: the component alone, corners on clear, no surrounding page. Only for looking;
+ * measuring used the opaque picture.
+ */
+async function alone(page: Page, screen: Screen, { crop, scope }: { crop: Crop; scope: string }) {
+  await page.addStyleTag({
+    content: `html,body{background:transparent!important}*{visibility:hidden!important}${scope},${scope} *{visibility:visible!important}`,
+  });
+  return page.screenshot({
+    fullPage: false,
+    omitBackground: true,
+    clip: { x: crop?.x ?? 0, y: crop?.y ?? 0, width: screen.width, height: screen.height },
+  });
+}
+
+async function captureOne(url: string, steps: readonly Step[], options: CaptureOptions): Promise<Captured> {
+  const { width, height, open, scope, band, scheme, picture } = options;
   const browser = await open();
   // closed as soon as the picture is taken, so its memory is free while the ink is read
   let closed: Promise<void> | undefined;
@@ -399,87 +530,13 @@ async function captureOne(
       deviceScaleFactor: SCALE,
       colorScheme: scheme,
     });
-    const quiet = answered(page);
-    await page.goto(url);
-    await runSteps(page, steps);
-    await quiet();
-    // the coverage gate's reading of this state, taken as its own visit would (inventory.ts)
-    if (keep)
-      taken.set(inventoryKey(url, steps, width, height, false, scheme), await page.evaluate<Entry[]>(INVENTORY));
-    if (condition && STRESS[condition]) await page.evaluate(STRESS[condition]);
-    // self-moving things (an endless reel, confetti) have no place to measure: mark them before
-    // calming, so measuring skips them
-    await page.evaluate(`${LOADED}.then(() => { ${MARK_MOVING};\n${MARK_GONE};\n${SAMPLE_MOTION}; return true; })`);
-    await Promise.all([
-      page.addStyleTag({ content: CALM }),
-      // glyphs are measured, so the page's fonts are in first (the page says when, no timer)
-      page.evaluate('document.fonts.ready.then(() => true)'),
-      // The pointer is parked off the page, so nothing hovers.
-      page.mouse.move(0, 0),
-    ]);
-    const pageHeight = await page.evaluate<number>('document.documentElement.scrollHeight');
-    const measured = await page.evaluate<Screen>(
-      `(window.__lintScope = ${JSON.stringify(scope ?? '')}, window.__lintFeature = ${JSON.stringify(feature ?? [])}, ${MEASURE})`,
-    );
-    // not scanned: the screen carries no `axe`, so no check of it is counted
-    const hits = axe ? await page.evaluate<AxeHit[]>(`${await axeScript()};\n${AXE_RUN}`) : undefined;
-    // a scope is a component: picture and item coordinates start at its corner. So a component mock
-    // sits beside the build's component, not the page.
-    const rawCrop = scope
-      ? await page.evaluate<CropBox | null>(`(() => { /* lint-crop */
-          const e = document.querySelector(${JSON.stringify(scope)});
-          if (!e) return null;
-          const r = e.getBoundingClientRect();
-          return { x: Math.floor(r.left), y: Math.floor(r.top), w: Math.ceil(r.width), h: Math.ceil(r.height), sx: window.scrollX, sy: window.scrollY };
-        })()`)
-      : null;
-    if (scope && !rawCrop) throw new Error(`nothing matches --scope ${scope}: is the page up?`);
-    const crop = rawCrop ? seenPart(rawCrop) : null;
-    // the picture is the viewport: a page scrolled down has its items' coordinates start at the viewport's top
-    const scrolled = crop ? 0 : await page.evaluate<number>('window.scrollY');
-    if (scrolled) fromViewportTop(measured, scrolled);
-    const found = !hits || crop ? hits : shiftHits(hits, 0, scrolled);
-    const motion = crop ? (measured.motion ?? []) : shiftHits<MotionHit>(measured.motion ?? [], 0, scrolled);
-    const all = { ...measured, ...(found ? { axe: found } : {}), motion };
-    const screen = crop ? cropScreen(all, crop, height) : all;
+    await settled(page, url, steps, options);
+    const { screen, crop, pageHeight, scrolled } = await measured(page, options);
     if (!picture) return { screen, png: Buffer.alloc(0), pageHeight, scrollY: scrolled };
-    // one screen is reviewed: visual review fails shots over 2.4 times their width (ci#247)
-    //
-    // not fullPage: it re-lays out taller, moving viewport-sized sheets (85svh) off the measured
-    // drawing
-    //
     // `band`: only rows where ink is read
     const rows = band && !crop ? inkRows(screen) : null;
-    const png = await page.screenshot({
-      fullPage: false,
-      clip: {
-        x: rows ? rows.x : (crop?.x ?? 0),
-        y: rows ? rows.y : (crop?.y ?? 0),
-        width: rows ? rows.w : screen.width,
-        height: rows ? rows.h : screen.height,
-      },
-    });
-    // picture and measuring are one screen: a different height puts items on rows the picture
-    // lacks, skewing every number
-    const want = (rows ? rows.h : screen.height) * SCALE;
-    const got = pngHeight(png);
-    if (Math.abs(got - want) > 1)
-      throw new Error(
-        `the picture is ${(want - got) / SCALE}px shorter than the screen it was measured on (${scope ?? 'page'})`,
-      );
-    // what a person sees: the component alone, corners on clear, no surrounding page. Only for looking;
-    // measuring used the opaque picture.
-    let shown: Buffer | undefined;
-    if (scope) {
-      await page.addStyleTag({
-        content: `html,body{background:transparent!important}*{visibility:hidden!important}${scope},${scope} *{visibility:visible!important}`,
-      });
-      shown = await page.screenshot({
-        fullPage: false,
-        omitBackground: true,
-        clip: { x: crop?.x ?? 0, y: crop?.y ?? 0, width: screen.width, height: screen.height },
-      });
-    }
+    const png = await pictured(page, screen, { crop, rows, scope });
+    const shown = scope ? await alone(page, screen, { crop, scope }) : undefined;
     await closing();
     const inked = rows ? await inkInRows(screen, png, rows) : await inkOnWorker(screen, png);
     return { screen: inked, png, shown, pageHeight, scrollY: scrolled };

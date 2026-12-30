@@ -96,9 +96,7 @@ export async function pastRuns(
   repo: string,
   run: Run,
   defaultBranch: string,
-  count: number,
-  gh: Gh,
-  only: Only = {},
+  { count, gh, only = {} }: { count: number; gh: Gh; only?: Only },
 ): Promise<Run[]> {
   const named = (b: string | null): b is string => Boolean(b);
   const branches = [...new Set((only.branches ?? [run.head_branch, defaultBranch]).filter(named))];
@@ -180,27 +178,37 @@ export async function downloadRecord(gh: Gh, repo: string, runId: number, name: 
  * @param run
  * @param defaultBranch
  * @param name the job's name
- * @param count
- * @param gh
- * @param record
- * @param until milliseconds
- * @param clock
- * @param only which runs, instead of the default
+ * @param options
+ * @param options.count
+ * @param options.gh
+ * @param options.record
+ * @param options.until milliseconds
+ * @param options.clock
+ * @param options.only which runs, instead of the default
  */
 export async function history(
   repo: string,
   run: Run,
   defaultBranch: string,
   name: string,
-  count: number,
-  gh: Gh,
-  record?: (runId: number, artifact: string) => string | null | Promise<string | null>,
-  until: number = Infinity,
-  clock: () => number = Date.now,
-  only: Only = {},
+  {
+    count,
+    gh,
+    record,
+    until = Infinity,
+    clock = Date.now,
+    only = {},
+  }: {
+    count: number;
+    gh: Gh;
+    record?: (runId: number, artifact: string) => string | null | Promise<string | null>;
+    until?: number;
+    clock?: () => number;
+    only?: Only;
+  },
 ): Promise<PastRun[]> {
   const read = record ?? ((id, artifact) => downloadRecord(gh, repo, id, artifact));
-  const runs = await pastRuns(repo, run, defaultBranch, count, gh, only);
+  const runs = await pastRuns(repo, run, defaultBranch, { count, gh, only });
   // Each run's lookups go alongside others', CONCURRENCY at once, in order. Once time is up no later run
   // starts; what was read is kept.
   let next = 0;

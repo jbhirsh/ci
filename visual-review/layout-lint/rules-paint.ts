@@ -188,67 +188,65 @@ export function wordsNearControls(screen: Screen, reach: number): boolean {
 /** The part of an item's box that is drawn: a box that scrolls sideways hides the rest. */
 const seenBox = ({ box, inView }: Item): Box => (inView ? { ...box, x: box.x + inView.from, w: inView.w } : box);
 
-/** Two controls or texts drawn over each other, neither inside the other; and words running into a control. */
-export function overlapping(screen: Screen): Finding[] {
-  const out: Finding[] = [];
-  const partOf = insideOf(screen);
-  const cs = screen.items.filter((i) => i.kind === 'control' || i.kind === 'text');
-  for (const [i, first] of cs.entries()) {
-    for (const second of cs.slice(i + 1)) {
-      const a = seenBox(first);
-      const b = seenBox(second);
-      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-      const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-      // a control and the words in it are one thing: only like meets like
-      if (first.kind !== second.kind) continue;
-      // a word inside a heading is part of it; a menu is laid over the page by design
-      if (partOf(first, second) || partOf(second, first)) continue;
-      if (laidOver(first, second) || passingUnder(first, second)) continue;
-      // a list that scrolls runs under the bar at its foot (a sheet's Show button) by design
-      if (!!first.scrollsUnder !== !!second.scrollsUnder) continue;
-      if (w <= 2 || h <= 2 || within(a, b) || within(b, a)) continue;
-      out.push(
-        make(
-          second,
-          'overlapping',
-          `${second.label} overlaps ${first.label}`,
-          `they share ${Math.round(w)} by ${Math.round(h)}px`,
-        ),
-      );
-    }
-  }
-  // words running into a neighboring control (an overlong note over its button), judged by ink
-  for (const [t, c] of runInPairs(screen)) {
+type PartOf = ReturnType<typeof insideOf>;
+const isWordOrControl = (i: Item) => i.kind === 'control' || i.kind === 'text';
+const overlaps = (a: Item, b: Item, { w, h }: { w: number; h: number }): Finding =>
+  make(a, 'overlapping', `${a.label} overlaps ${b.label}`, `they share ${Math.round(w)} by ${Math.round(h)}px`);
+
+/** Two of a kind drawn over each other. A control and the words in it are one thing: only like meets like. */
+function likeOverlap(first: Item, second: Item, partOf: PartOf): Finding[] {
+  const a = seenBox(first);
+  const b = seenBox(second);
+  if (first.kind !== second.kind) return [];
+  // a word inside a heading is part of it; a menu is laid over the page by design
+  if (partOf(first, second) || partOf(second, first)) return [];
+  if (laidOver(first, second) || passingUnder(first, second)) return [];
+  // a list that scrolls runs under the bar at its foot (a sheet's Show button) by design
+  if (!!first.scrollsUnder !== !!second.scrollsUnder) return [];
+  const { w, h } = shared(a, b);
+  if (w <= 2 || h <= 2 || within(a, b) || within(b, a)) return [];
+  return [overlaps(second, first, { w, h })];
+}
+
+/** Words running into a neighbouring control (an overlong note over its button), judged by ink. */
+function runIns(screen: Screen): Finding[] {
+  return runInPairs(screen).flatMap(([t, c]) => {
     // A field's words mirrored under it share its box. Cut by a scroll, their ink is read from what covers them.
-    if (t.cutByScroll && within(t.box, c.box) && within(c.box, t.box)) continue;
+    if (t.cutByScroll && within(t.box, c.box) && within(c.box, t.box)) return [];
     const a = t.ink ?? t.box;
     const over = seenBox(c);
     const { w, h } = shared(a, over);
-    if (w <= 2 || h <= 2 || within(a, over) || within(over, a)) continue;
-    out.push(
+    if (w <= 2 || h <= 2 || within(a, over) || within(over, a)) return [];
+    return [
       make(t, 'overlapping', `${t.label} runs into ${c.label}`, `they share ${Math.round(w)} by ${Math.round(h)}px`),
-    );
-  }
+    ];
+  });
+}
+
+/** A control or words partly over a neighbouring picture or icon. */
+function overPicture(t: Item, g: Item, partOf: PartOf): Finding[] {
+  if (t.pinned || t.container === g.id || partOf(t, g) || partOf(g, t)) return [];
+  if (laidOver(t, g)) return [];
+  const { w, h } = shared(t.box, g.box);
+  if (w <= 2 || h <= 2 || within(t.box, g.box) || within(g.box, t.box)) return [];
+  return [overlaps(t, g, { w, h })];
+}
+
+/** Two controls or texts drawn over each other, neither inside the other; and words running into a control. */
+export function overlapping(screen: Screen): Finding[] {
+  const partOf = insideOf(screen);
+  const cs = screen.items.filter(isWordOrControl);
+  const pairs = cs.flatMap((first, i) => cs.slice(i + 1).flatMap((second) => likeOverlap(first, second, partOf)));
   // controls or words partly over a neighboring picture or icon (pill over dial). Clickless layers dodge hit tests,
   // so compare boxes.
   //
   // Screen-wide drawings are backdrops, edge-pinned ones overlaid layers. Photos and map tiles are layers, so only
   // svg counts.
-  for (const t of screen.items.filter((i) => i.kind === 'control' || i.kind === 'text')) {
-    for (const g of screen.items.filter(
-      (i) => (i.kind === 'icon' || (i.kind === 'image' && i.svg)) && !i.pinned && i.box.w < BACKDROP * screen.width,
-    )) {
-      if (t.pinned || t.container === g.id || partOf(t, g) || partOf(g, t)) continue;
-      if (laidOver(t, g)) continue;
-      const w = Math.min(t.box.x + t.box.w, g.box.x + g.box.w) - Math.max(t.box.x, g.box.x);
-      const h = Math.min(t.box.y + t.box.h, g.box.y + g.box.h) - Math.max(t.box.y, g.box.y);
-      if (w <= 2 || h <= 2 || within(t.box, g.box) || within(g.box, t.box)) continue;
-      out.push(
-        make(t, 'overlapping', `${t.label} overlaps ${g.label}`, `they share ${Math.round(w)} by ${Math.round(h)}px`),
-      );
-    }
-  }
-  return out;
+  const drawings = screen.items.filter(
+    (i) => (i.kind === 'icon' || (i.kind === 'image' && i.svg)) && !i.pinned && i.box.w < BACKDROP * screen.width,
+  );
+  const covering = cs.flatMap((t) => drawings.flatMap((g) => overPicture(t, g, partOf)));
+  return [...pairs, ...runIns(screen), ...covering];
 }
 
 /** Whether two colours read differently: a step in a channel past what the eye tells apart, or in alpha. */

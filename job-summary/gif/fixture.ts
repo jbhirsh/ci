@@ -220,26 +220,36 @@ const STARTS: Start[] = ['cold', 'warm'];
 /** ms to a tenth, as the probe writes a Server-Timing offset. */
 const tenth = (ms: number) => Math.round(ms * 10) / 10;
 
+/** One part's row, or nothing when this start didn't time it. */
+function measurementOf(
+  { name, start, server }: { name: string; start: Start; server: PartNumbers },
+  part: Part,
+): Measurement | null {
+  const numbers = part[start];
+  if (!numbers) return null;
+  const [ms, startedAt, , calls, slowestMs] = numbers;
+  const row: Measurement = { name, phase: part.phase, start, ms };
+  if (part.label) Object.assign(row, { label: part.label, calls: calls ?? 1 });
+  if (part.label || part.phase === 'deps' || part.phase === 'db-open') {
+    row.atMs = tenth(startedAt - server[1]);
+  }
+  if (slowestMs !== undefined) row.slowestMs = slowestMs;
+  if (part.phase === 'browser') {
+    Object.assign(row, { requestStartMs: 0, responseStartMs: server[1] + server[0] });
+  }
+  return row;
+}
+
 /** This run's results file, as probe/web writes it: `atMs` from server start, the browser's from request start. */
 function results(): Results {
   const measurements: Measurement[] = [];
   for (const start of STARTS) {
     for (const { name, parts } of REQUESTS) {
       const server = parts.find((p) => p.phase === 'total')?.[start];
+      if (!server) continue;
       for (const part of parts) {
-        const numbers = part[start];
-        if (!numbers || !server) continue;
-        const [ms, startedAt, , calls, slowestMs] = numbers;
-        const row: Measurement = { name, phase: part.phase, start, ms };
-        if (part.label) Object.assign(row, { label: part.label, calls: calls ?? 1 });
-        if (part.label || part.phase === 'deps' || part.phase === 'db-open') {
-          row.atMs = tenth(startedAt - server[1]);
-        }
-        if (slowestMs !== undefined) row.slowestMs = slowestMs;
-        if (part.phase === 'browser') {
-          Object.assign(row, { requestStartMs: 0, responseStartMs: server[1] + server[0] });
-        }
-        measurements.push(row);
+        const row = measurementOf({ name, start, server }, part);
+        if (row) measurements.push(row);
       }
     }
   }

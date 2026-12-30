@@ -95,7 +95,7 @@ describe('capture', () => {
     measured.length = 0;
     const screen: Screen = { width: 40, height: 40, items: [icon()] };
     const crop = scope ? { x: 0, y: 0, w: 40, h: 40, sx: 0, sy: 0 } : undefined;
-    await capture('http://x/', [], 40, 874, fake(screen, crop), scope || undefined);
+    await capture('http://x/', [], { width: 40, height: 874, open: fake(screen, crop), scope: scope || undefined });
     const [m] = measured.filter((x) => x.startsWith('(window'));
     expect(m.startsWith(`(window.__lintScope = "${scope}", `)).toBe(true);
   });
@@ -104,10 +104,17 @@ describe('capture', () => {
     measured.length = 0;
     taken.clear();
     const screen: Screen = { width: 40, height: 40, items: [icon()] };
-    await capture('http://x/', [{ click: 'b' }], 40, 874, fake(screen));
+    await capture('http://x/', [{ click: 'b' }], { width: 40, height: 874, open: fake(screen) });
     expect(taken.size).toBe(0);
     measured.length = 0;
-    await capture('http://x/', [{ click: 'b' }], 40, 874, fake(screen), undefined, false, [], true);
+    await capture('http://x/', [{ click: 'b' }], {
+      width: 40,
+      height: 874,
+      open: fake(screen),
+      band: false,
+      feature: [],
+      keep: true,
+    });
     expect([...taken.keys()]).toEqual([inventoryKey('http://x/', [{ click: 'b' }], 40, 874)]);
     // taken before anything is marked or calmed, as the gate's own visit reads it
     expect(measured.findIndex((m) => m === INVENTORY)).toBeLessThan(
@@ -125,7 +132,11 @@ describe('capture', () => {
       box: { x: 1, y: 350, w: 10, h: 10 },
       textBox: { x: 1, y: 352, w: 10, h: 6 },
     };
-    const out = await capture('http://x/', [{ slice: 300 }], 40, 874, fake({ width: 40, height: 40, items: [it] }));
+    const out = await capture('http://x/', [{ slice: 300 }], {
+      width: 40,
+      height: 874,
+      open: fake({ width: 40, height: 40, items: [it] }),
+    });
     scrollY = 0;
     expect(
       measured.some(
@@ -139,7 +150,11 @@ describe('capture', () => {
 
   it('scrolls a state to a place without taking its sticky bars off', async () => {
     measured.length = 0;
-    await capture('http://x/', [{ scroll: 120 }], 40, 874, fake({ width: 40, height: 40, items: [icon()] }));
+    await capture('http://x/', [{ scroll: 120 }], {
+      width: 40,
+      height: 874,
+      open: fake({ width: 40, height: 40, items: [icon()] }),
+    });
     const c = measured.find((x) => x.includes("window.scrollTo({ top: 120, left: 0, behavior: 'instant' })"));
     expect(c).toBeDefined();
     expect(c).not.toContain("'sticky'");
@@ -147,7 +162,7 @@ describe('capture', () => {
 
   it("waits for the page's fonts before it measures", async () => {
     measured.length = 0;
-    await capture('http://x/', [], 40, 874, fake({ width: 40, height: 40, items: [icon()] }));
+    await capture('http://x/', [], { width: 40, height: 874, open: fake({ width: 40, height: 40, items: [icon()] }) });
     expect(measured.some((c) => c.includes('document.fonts.ready'))).toBe(true);
   });
 
@@ -157,9 +172,7 @@ describe('capture', () => {
     const out = await capture(
       'http://x/',
       [{ click: '#a' }, { fill: ['#b', 'v'] }, { press: 'Enter' }, { wait: '#c' }, { goto: 'http://y/' }],
-      40,
-      874,
-      fake(screen),
+      { width: 40, height: 874, open: fake(screen) },
     );
     expect(calls).toEqual([
       'goto http://x/',
@@ -183,14 +196,12 @@ describe('capture', () => {
       height: 300,
       items: [icon({ box: { x: 30, y: 120, w: 20, h: 20 } })],
     };
-    const out = await capture(
-      'http://x/',
-      [],
-      402,
-      874,
-      fake(screen, { x: 20, y: 100, w: 60, h: 50, sx: 0, sy: 0 }),
-      '#panel',
-    );
+    const out = await capture('http://x/', [], {
+      width: 402,
+      height: 874,
+      open: fake(screen, { x: 20, y: 100, w: 60, h: 50, sx: 0, sy: 0 }),
+      scope: '#panel',
+    });
     expect(calls).toContain('shot 60x50');
     expect(out.screen).toMatchObject({ width: 60, height: 50 });
     expect(out.screen.items[0].box).toMatchObject({ x: 10, y: 20 });
@@ -198,9 +209,9 @@ describe('capture', () => {
 
   it('says so when the scope matches nothing', async () => {
     const screen: Screen = { width: 40, height: 40, items: [icon()] };
-    await expect(capture('http://x/', [], 40, 874, fake(screen, null), '#gone')).rejects.toThrow(
-      'nothing matches --scope #gone',
-    );
+    await expect(
+      capture('http://x/', [], { width: 40, height: 874, open: fake(screen, null), scope: '#gone' }),
+    ).rejects.toThrow('nothing matches --scope #gone');
   });
 
   it('closes the browser even when a step fails', async () => {
@@ -220,7 +231,9 @@ describe('capture', () => {
         },
       }),
     });
-    await expect(capture('u', [{ click: '#nope' }], 40, 40, failing)).rejects.toThrow('no such button');
+    await expect(capture('u', [{ click: '#nope' }], { width: 40, height: 40, open: failing })).rejects.toThrow(
+      'no such button',
+    );
     expect(calls).toContain('close');
   });
 });
@@ -360,8 +373,8 @@ describe('band', () => {
         return quickPng({ width: W, height: o.clip.height * SCALE, data: rows });
       },
     });
-    const full = await capture('http://x/', [], 40, 300, browser(make()));
-    const band = await capture('http://x/', [], 40, 300, browser(make()), undefined, true);
+    const full = await capture('http://x/', [], { width: 40, height: 300, open: browser(make()) });
+    const band = await capture('http://x/', [], { width: 40, height: 300, open: browser(make()), band: true });
     expect(clips).toEqual([
       { x: 0, y: 0, width: 40, height: 300 },
       { x: 1, y: 97, width: 26, height: 56 },

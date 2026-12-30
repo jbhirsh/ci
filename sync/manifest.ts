@@ -189,6 +189,55 @@ function checkRetired(value: unknown, synced: Map<string, unknown[]>, problems: 
   });
 }
 
+/** What the `files` entries have held so far, and the problems found. */
+type Seen = {
+  paths: Map<string, string>;
+  holders: Map<string, unknown[]>;
+  carried: Set<string>;
+  problems: string[];
+};
+
+/** Paths differing only by case are one file on some disks, and a file can't also be a folder. */
+function pathProblems(given: string, apps: unknown, at: string, { paths, holders, problems }: Seen) {
+  const key = given.toLowerCase();
+  holders.set(key, Array.isArray(apps) ? apps : []);
+  const first = paths.get(key);
+  if (first) problems.push(`${at}.path "${given}" is already ${first} (case aside)`);
+  else paths.set(key, `${at}.path`);
+  for (const [other, where] of paths) {
+    if (key.startsWith(`${other}/`)) problems.push(`${at}.path is inside ${where}, a file`);
+    if (other.startsWith(`${key}/`)) problems.push(`${where} is inside ${at}.path, a file`);
+  }
+}
+
+/** Checks one `files` entry, noting its path and the sources it carries. */
+function fileProblems(entry: unknown, at: string, seen: Seen) {
+  checkEntry(entry, at, seen.problems);
+  if (!isObject(entry)) return;
+  if (typeof entry.path === 'string') pathProblems(entry.path, entry.apps, at, seen);
+  const variants = isObject(entry.variants) ? Object.values(entry.variants) : [];
+  for (const source of [entry.source, ...variants.map((v) => (isObject(v) ? v.source : undefined))]) {
+    if (typeof source === 'string') seen.carried.add(source);
+  }
+}
+
+function unsyncedProblems(unsynced: unknown[], { carried, problems }: Seen) {
+  const listed = new Set();
+  unsynced.forEach((entry, i) => {
+    const at = `unsynced[${i}]`;
+    if (!isObject(entry)) return void problems.push(`${at} must be an object`);
+    unknownKeys(entry, ['source', 'why'], at, problems);
+    if (checkPath(entry.source, `${at}.source`, problems)) {
+      if (listed.has(entry.source)) problems.push(`${at}.source is listed twice`);
+      listed.add(entry.source);
+      if (carried.has(String(entry.source))) {
+        problems.push(`${at}.source is synced by a file above: it is not unsynced`);
+      }
+    }
+    if (!isText(entry.why)) problems.push(`${at}.why must say why no app holds a copy`);
+  });
+}
+
 /**
  * Everything wrong with a parsed manifest, for any value at all: an empty
  * list means it is one. Never throws.
@@ -200,51 +249,10 @@ export function manifestProblems(value: unknown): string[] {
   const { files, unsynced } = value;
   if (!Array.isArray(files)) problems.push('files must be an array');
   if (!Array.isArray(unsynced)) problems.push('unsynced must be an array');
-  const paths: Map<string, string> = new Map();
-  const holders: Map<string, unknown[]> = new Map();
-  const carried: Set<string> = new Set();
-  if (Array.isArray(files)) {
-    files.forEach((entry, i) => {
-      const at = `files[${i}]`;
-      checkEntry(entry, at, problems);
-      if (!isObject(entry)) return;
-      if (typeof entry.path === 'string') {
-        // Paths differing only by case are one file on some disks, and a file can't also be a folder.
-        const key = entry.path.toLowerCase();
-        holders.set(key, Array.isArray(entry.apps) ? entry.apps : []);
-        const first = paths.get(key);
-        if (first) problems.push(`${at}.path "${entry.path}" is already ${first} (case aside)`);
-        else paths.set(key, `${at}.path`);
-        for (const [other, where] of paths) {
-          if (key.startsWith(`${other}/`)) problems.push(`${at}.path is inside ${where}, a file`);
-          if (other.startsWith(`${key}/`)) problems.push(`${where} is inside ${at}.path, a file`);
-        }
-      }
-      if (typeof entry.source === 'string') carried.add(entry.source);
-      if (isObject(entry.variants)) {
-        for (const variant of Object.values(entry.variants)) {
-          if (isObject(variant) && typeof variant.source === 'string') carried.add(variant.source);
-        }
-      }
-    });
-  }
-  if (Array.isArray(unsynced)) {
-    const listed = new Set();
-    unsynced.forEach((entry, i) => {
-      const at = `unsynced[${i}]`;
-      if (!isObject(entry)) return void problems.push(`${at} must be an object`);
-      unknownKeys(entry, ['source', 'why'], at, problems);
-      if (checkPath(entry.source, `${at}.source`, problems)) {
-        if (listed.has(entry.source)) problems.push(`${at}.source is listed twice`);
-        listed.add(entry.source);
-        if (carried.has(String(entry.source))) {
-          problems.push(`${at}.source is synced by a file above: it is not unsynced`);
-        }
-      }
-      if (!isText(entry.why)) problems.push(`${at}.why must say why no app holds a copy`);
-    });
-  }
-  if ('retired' in value) checkRetired(value.retired, holders, problems);
+  const seen: Seen = { paths: new Map(), holders: new Map(), carried: new Set(), problems };
+  if (Array.isArray(files)) files.forEach((entry, i) => fileProblems(entry, `files[${i}]`, seen));
+  if (Array.isArray(unsynced)) unsyncedProblems(unsynced, seen);
+  if ('retired' in value) checkRetired(value.retired, seen.holders, problems);
   return problems;
 }
 

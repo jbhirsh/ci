@@ -206,9 +206,7 @@ export async function scopeEntries(
   changed: string[],
   { mutate, testSubjects, formatCheck }: { mutate: string[]; testSubjects: boolean; formatCheck: boolean },
   io: ScopeIo,
-  removed: string[] = [],
-  caught: Caught[] = [],
-  known: Known | null = null,
+  { removed = [], caught = [], known = null }: { removed?: string[]; caught?: Caught[]; known?: Known | null } = {},
 ) {
   // A weakened test can spare any mutant its subject holds (`testSubjects`), or the parts that passes
   // on. Where main's results hold the test, `caught` has those, so only the lines changed since join
@@ -371,7 +369,7 @@ export async function prScope({
     },
   };
   const recheck = tests.length > 0 ? { recheck: { tests, caught } } : {};
-  const entries = await scopeEntries(must(edited), { ...settings, mutate }, io, gone, caught, known);
+  const entries = await scopeEntries(must(edited), { ...settings, mutate }, io, { removed: gone, caught, known });
   const survived = baseline
     ? survivorsIn(baseline, parseScope(entries, root), root, diff, (file) =>
         changed.includes(file) ? io.ranges(file) : [],

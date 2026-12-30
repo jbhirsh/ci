@@ -254,7 +254,7 @@ describe('checkCoverage, reading and comparing', () => {
     taken.set(inventoryKey('http://b/', A, ...size), [e('button', 'Time')]);
     taken.set(inventoryKey('http://m/', B, ...size), [e('button', 'Time')]);
     taken.set(inventoryKey('http://m/', [], ...size), []);
-    taken.set(inventoryKey('http://m/', A, ...size, true), []);
+    taken.set(inventoryKey('http://m/', A, ...size, { lenient: true }), []);
     const opened: string[] = [];
     const r = await checkCoverage(
       manifest([
@@ -424,7 +424,7 @@ describe('checkCoverage: the page it opens', () => {
     const size = [402, 874] as const;
     taken.set(inventoryKey('http://b/', [], ...size), [e('button', 'Time')]);
     taken.set(inventoryKey('http://m/', [], ...size), [e('button', 'Time')]);
-    taken.set(inventoryKey('http://m/', [], ...size, true), []);
+    taken.set(inventoryKey('http://m/', [], ...size, { lenient: true }), []);
     const opened: string[] = [];
     const open = async () => {
       opened.push('opened');

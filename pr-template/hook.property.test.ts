@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { apiCall, pushOf, split, words } from './hook.ts';
+import { pushOf } from './hook.ts';
+import { apiCall, split, words } from './command-line.ts';
 
 // A command line is whatever the agent typed: build it from the pieces the
 // parsers treat specially.

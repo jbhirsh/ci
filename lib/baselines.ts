@@ -117,52 +117,45 @@ export function pairBaselines(
   return { rows, unpaired };
 }
 
+const validLabel = (label: unknown): label is string =>
+  typeof label === 'string' && /^[^|\n\r<>`]+$/.test(label) && label.trim() === label;
+
+/** A basename with `{state}` in it once. */
+const isStateFile = (f: unknown) =>
+  typeof f === 'string' && f.split('{state}').length === 2 && !f.includes('/') && f.toLowerCase().endsWith('.png');
+
+function parseColumn(raw: unknown, before: Column[], fail: (why: string) => never): Column {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    fail('must list { label, file } columns');
+  }
+  const c = raw as Record<string, unknown>;
+  const unknown = Object.keys(c).filter((k) => !['label', 'file', 'width'].includes(k));
+  if (unknown.length > 0) fail(`has an unknown key: ${unknown.join(', ')}`);
+  // A label heads a Markdown table's column.
+  if (!validLabel(c.label)) fail('labels must be text, with no | < > ` or line break');
+  const label = c.label as string;
+  if (before.some((o) => o.label === label)) fail(`repeats the label ${label}`);
+  const files = typeof c.file === 'string' ? [c.file] : c.file;
+  if (!Array.isArray(files) || files.length === 0 || !files.every(isStateFile)) {
+    fail(`${label}'s file must be a .png basename holding {state} once, or a list of them`);
+  }
+  if (c.width !== undefined && !(Number.isInteger(c.width) && Number(c.width) > 0)) {
+    fail(`${label}'s width must be a whole number of pixels`);
+  }
+  return { label, file: files as string[], ...(c.width === undefined ? {} : { width: c.width as number }) };
+}
+
 /**
  * A `columns` setting, checked: undefined when absent. `key` names it in
  * errors (visual-review.columns).
  */
 export function parseColumns(value: unknown, key: string): Column[] | undefined {
   if (value === undefined) return undefined;
-  const fail = (why: string) => {
+  const fail = (why: string): never => {
     throw new Error(`.github/ci.json: ${key} ${why}`);
   };
   if (!Array.isArray(value) || value.length === 0) fail('must list { label, file } columns');
   const out: Column[] = [];
-  for (const raw of value as unknown[]) {
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-      fail('must list { label, file } columns');
-    }
-    const c = raw as Record<string, unknown>;
-    const unknown = Object.keys(c).filter((k) => !['label', 'file', 'width'].includes(k));
-    if (unknown.length > 0) fail(`has an unknown key: ${unknown.join(', ')}`);
-    // A label heads a Markdown table's column.
-    if (typeof c.label !== 'string' || !/^[^|\n\r<>`]+$/.test(c.label) || c.label.trim() !== c.label) {
-      fail('labels must be text, with no | < > ` or line break');
-    }
-    const label = c.label as string;
-    if (out.some((o) => o.label === label)) fail(`repeats the label ${label}`);
-    const files = typeof c.file === 'string' ? [c.file] : c.file;
-    if (
-      !Array.isArray(files) ||
-      files.length === 0 ||
-      !files.every(
-        (f) =>
-          typeof f === 'string' &&
-          f.split('{state}').length === 2 &&
-          !f.includes('/') &&
-          f.toLowerCase().endsWith('.png'),
-      )
-    ) {
-      fail(`${label}'s file must be a .png basename holding {state} once, or a list of them`);
-    }
-    if (c.width !== undefined && !(Number.isInteger(c.width) && Number(c.width) > 0)) {
-      fail(`${label}'s width must be a whole number of pixels`);
-    }
-    out.push({
-      label,
-      file: files as string[],
-      ...(c.width === undefined ? {} : { width: c.width as number }),
-    });
-  }
+  for (const raw of value as unknown[]) out.push(parseColumn(raw, out, fail));
   return out;
 }

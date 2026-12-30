@@ -37,6 +37,65 @@ function ofPull(run: Run, pr: number): boolean {
   return run.event === 'pull_request' || run.event === 'deployment_status';
 }
 
+/** The runs that may be stale: the branch's, CodeQL's, and those of the commit `old`. */
+function candidates(
+  { repo, number, ref, old }: { repo: string; number: string; ref: string; old: string | undefined },
+  api: Api,
+  say: (line: string) => void,
+): Run[] {
+  const list = (query: string) =>
+    (api('GET', `repos/${repo}/actions/runs?${query}&per_page=100`) as { workflow_runs: Run[] }).workflow_runs;
+  const runs = list(`branch=${encodeURIComponent(ref)}`);
+  try {
+    runs.push(...list(`branch=${encodeURIComponent(`refs/pull/${number}/head`)}`));
+  } catch (error) {
+    // The other runs are still cancelled.
+    say(`::notice::cancel-older: CodeQL's runs weren't listed: ${(error as Error).message}`);
+  }
+  // A preview's smoke test names no branch, only its commit.
+  if (old) runs.push(...list(`head_sha=${old}`));
+  return runs;
+}
+
+/** Deletes or cancels one run, if nothing needs it now that the PR is at `now`. */
+function drop(
+  { run, repo, number, ref, now }: { run: Run; repo: string; number: number; ref: string; now: Pull },
+  api: Api,
+  say: (line: string) => void,
+) {
+  // A push's pr-close.yml run did its work as it was queued. It would leave a skipped line on the PR.
+  if (
+    run.conclusion === 'skipped' &&
+    run.event === 'push' &&
+    run.head_branch === ref &&
+    run.path === '.github/workflows/pr-close.yml'
+  ) {
+    try {
+      api('DELETE', `repos/${repo}/actions/runs/${run.id}`);
+    } catch (error) {
+      say(`::notice::cancel-older: run ${run.id} wasn't deleted: ${(error as Error).message}`);
+    }
+    return;
+  }
+  if (run.status === 'completed' || !ofPull(run, number) || stillNeeded(run, now)) return;
+  // A by-hand run's last job would still run and wait for a runner (visual-shots/replaced.ts).
+  // Others keep their `always()` steps.
+  const how = run.event === 'workflow_dispatch' ? 'force-cancel' : 'cancel';
+  try {
+    api('POST', `repos/${repo}/actions/runs/${run.id}/${how}`);
+    say(`Cancelled run ${run.id} (${run.head_sha.slice(0, 7)}).`);
+  } catch (error) {
+    say(`::notice::cancel-older: run ${run.id} wasn't cancelled: ${(error as Error).message}`);
+  }
+}
+
+/** Whether a running run of this PR still has a use: for an open PR, the new commit's. */
+function stillNeeded(run: Run, now: Pull) {
+  if (now.state !== 'open') return !(run.created_at < (now.closed_at ?? ''));
+  // Its pictures may be the new commit's too: visual-shots/start cancels it when they aren't.
+  return Boolean(run.path?.endsWith('/visual-shots.yml')) || run.head_sha === now.head.sha;
+}
+
 /** Cancels what nothing needs. One run that can't be cancelled doesn't stop the rest. */
 export function cancelOlder(env: Record<string, string | undefined>, api: Api, say: (line: string) => void): void {
   const { REPO: repo = '', PR: number, BEFORE: before, GITHUB_RUN_ID: current } = env;
@@ -55,51 +114,15 @@ export function cancelOlder(env: Record<string, string | undefined>, api: Api, s
       return;
     }
   }
-  const list = (query: string) =>
-    (api('GET', `repos/${repo}/actions/runs?${query}&per_page=100`) as { workflow_runs: Run[] }).workflow_runs;
-  // A preview's smoke test names no branch, only its commit.
   const old = open ? before : sha;
-  const runs = list(`branch=${encodeURIComponent(ref)}`);
-  try {
-    runs.push(...list(`branch=${encodeURIComponent(`refs/pull/${number}/head`)}`));
-  } catch (error) {
-    // The other runs are still cancelled.
-    say(`::notice::cancel-older: CodeQL's runs weren't listed: ${(error as Error).message}`);
-  }
-  if (old) runs.push(...list(`head_sha=${old}`));
+  const runs = candidates({ repo, number: number ?? '', ref, old }, api, say);
   // Read again after listing, or a push in between would make the new commit's runs look old.
   const now = read();
   const seen = new Set([Number(current)]);
   for (const run of runs) {
     if (seen.has(run.id)) continue;
     seen.add(run.id);
-    // A push's pr-close.yml run did its work as it was queued. It would leave a skipped line on the PR.
-    if (
-      run.conclusion === 'skipped' &&
-      run.event === 'push' &&
-      run.head_branch === ref &&
-      run.path === '.github/workflows/pr-close.yml'
-    ) {
-      try {
-        api('DELETE', `repos/${repo}/actions/runs/${run.id}`);
-      } catch (error) {
-        say(`::notice::cancel-older: run ${run.id} wasn't deleted: ${(error as Error).message}`);
-      }
-      continue;
-    }
-    if (run.status === 'completed' || !ofPull(run, Number(number))) continue;
-    // Its pictures may be the new commit's too: visual-shots/start cancels it when they aren't.
-    if (now.state === 'open' && run.path?.endsWith('/visual-shots.yml')) continue;
-    if (now.state === 'open' ? run.head_sha === now.head.sha : !(run.created_at < (now.closed_at ?? ''))) continue;
-    // A by-hand run's last job would still run and wait for a runner (visual-shots/replaced.ts).
-    // Others keep their `always()` steps.
-    const how = run.event === 'workflow_dispatch' ? 'force-cancel' : 'cancel';
-    try {
-      api('POST', `repos/${repo}/actions/runs/${run.id}/${how}`);
-      say(`Cancelled run ${run.id} (${run.head_sha.slice(0, 7)}).`);
-    } catch (error) {
-      say(`::notice::cancel-older: run ${run.id} wasn't cancelled: ${(error as Error).message}`);
-    }
+    drop({ run, repo, number: Number(number), ref, now }, api, say);
   }
   // The commits of the runs just listed. The event's `before` alone would miss some: a later
   // event can replace a push's run while it waits.

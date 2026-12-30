@@ -23,7 +23,7 @@ import { settings } from './settings.ts';
 import { approvalsOpened, waitsOnMain } from './status.ts';
 import { posting, verdictOn } from './verdict.ts';
 import type { Api } from '../lib/comment.ts';
-import type { Target } from './review.ts';
+import type { Target } from './review-types.ts';
 import { isMain } from '../lib/entry.ts';
 import { must } from '../lib/must.ts';
 
@@ -134,6 +134,126 @@ export function asPullRequest(name: string, payload: Record<string, unknown>, re
   return { name: 'pull_request', payload: { pull_request: api('GET', `repos/${repo}/pulls/${pr}`) } };
 }
 
+type Seen = {
+  name: string;
+  payload: Record<string, unknown>;
+  repo: string;
+  main: string;
+  workflow: string;
+  api: Api;
+  log: (line: string) => void;
+  mockupIssue: (run: number) => number | null | 'none';
+};
+
+/** The issue a run by hand's shots are a mockup for, or why there's none to review. */
+function issueOf({ mockupIssue, log }: Seen, run: number): number | null | 'none' | 'unread' {
+  try {
+    return mockupIssue(run);
+  } catch (error) {
+    // One mockup's shots that can't be read fail only that mockup, never
+    // the PRs settled by the same push.
+    log(`::warning::run ${run}: its shots' manifest couldn't be read (${(error as Error).message}): no mockup review`);
+    return 'unread';
+  }
+}
+
+/** The target for a run by hand's shots, if they are a mockup. */
+function mockup(seen: Seen, run: number): Target[] {
+  const number = issueOf(seen, run);
+  if (number === 'unread') return [];
+  if (number === null || number === 'none') {
+    seen.log(`run ${run}: a run by hand that is no mockup: nothing to do`);
+    return [];
+  }
+  return [{ kind: 'issue', number, run }];
+}
+
+// Stacked PRs compare with the branch below (review.ts). A mockup target carries its issue
+// number, for the attach concurrency group.
+function forPr({ api, repo, workflow, log }: Seen, number: number, sha: string): Target[] {
+  const run = latestRun(api, repo, workflow, sha);
+  if (run === null) {
+    log(`#${number}: no finished screenshot run on ${sha.slice(0, 7)} yet; its finish starts a review`);
+    return [];
+  }
+  return [{ kind: 'pr', number, run }];
+}
+
+function forPullEvent(seen: Seen): Target[] {
+  const { payload, repo, log } = seen;
+  const pr = payload.pull_request as Pull;
+  if (pr.state !== 'open' || pr.head.repo?.full_name !== repo) return [];
+  if (ownEdit(payload)) {
+    log(`#${pr.number}: only visual review's own block changed: nothing to review`);
+    return [];
+  }
+  return forPr(seen, pr.number, pr.head.sha);
+}
+
+function forWorkflowRun(seen: Seen): Target[] {
+  const { payload, main, workflow } = seen;
+  const run = payload.workflow_run as Run;
+  const ours = (run.path ?? '').endsWith(`/${workflow}`);
+  if (isPrRun(run) && !(run.event === 'workflow_dispatch' && run.head_branch === main)) {
+    return forPrRun(seen, run, ours);
+  }
+  if (!ours || run.head_branch !== main) return [];
+  if (run.event === 'workflow_dispatch') {
+    const settled = forMainDispatch(seen, run);
+    if (settled) return settled;
+  } else if (run.event !== 'push') return [];
+  return settleWaiting(seen, run);
+}
+
+/** A run of a PR's: the screenshot workflow, or one that changes what a PR's review shows. */
+function forPrRun(seen: Seen, run: Run, ours: boolean): Target[] {
+  const { repo, api, log } = seen;
+  const found = pullOfRun(run, repo, api);
+  if ('why' in found) {
+    log(found.why);
+    return [];
+  }
+  // Besides the screenshot workflow, two runs matter. A finished GIF bot run changes a PR's
+  // pictures. A finished description run changes its boxes or base. Other PR-named ones don't.
+  if (!ours && !(run.path ?? '').includes('/pr-gif.yml') && !isDescriptionRun(run)) return [];
+  return ours ? [{ kind: 'pr', number: found.pull.number, run: run.id }] : forPr(seen, found.pull.number, run.head_sha);
+}
+
+/** A run by hand on main: its own mockup, nothing to do, or null when it took main's shots. */
+function forMainDispatch(seen: Seen, run: Run): Target[] | null {
+  const number = issueOf(seen, run.id);
+  if (number === 'unread') return [];
+  if (number === 'none') {
+    seen.log(`run ${run.id}: a run by hand that took no shots: nothing to do`);
+    return [];
+  }
+  if (number !== null) return [{ kind: 'issue', number, run: run.id }];
+  seen.log(`run ${run.id}: a run by hand on ${seen.main} that is no mockup: main's shots`);
+  return null;
+}
+
+/** Main's shots of this commit are in: settle whatever waited on them. */
+function settleWaiting(seen: Seen, run: Run): Target[] {
+  const { repo, main, workflow, api } = seen;
+  const short = run.head_sha.slice(0, 7);
+  const out: Target[] = [];
+  const from = fromSource(posting(api, repo, main).app);
+  const pulls = pages(api, `repos/${repo}/pulls?state=open&base=${encodeURIComponent(main)}`) as Pull[];
+  for (const pr of pulls) {
+    if (pr.head.repo?.full_name !== repo) continue;
+    if (waitsOnMain(verdictOn(api, repo, pr.head.sha, from), short)) out.push(...forPr(seen, pr.number, pr.head.sha));
+  }
+  const mockups = api(
+    'GET',
+    `repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${run.head_sha}&status=completed&per_page=20`,
+  ) as { workflow_runs?: Run[] };
+  for (const m of mockups.workflow_runs ?? []) {
+    // A run by hand that settles is no mockup itself.
+    if (m.id !== run.id) out.push(...mockup(seen, m.id));
+  }
+  return out;
+}
+
 /**
  * The reviews an event calls for.
  *
@@ -159,96 +279,12 @@ export function targets({
   log: (line: string) => void;
   mockupIssue: (run: number) => number | null | 'none';
 }): Target[] {
-  /** The issue a run by hand's shots are a mockup for, or why there's none to review. */
-  const issueOf = (run: number): number | null | 'none' | 'unread' => {
-    try {
-      return mockupIssue(run);
-    } catch (error) {
-      // One mockup's shots that can't be read fail only that mockup, never
-      // the PRs settled by the same push.
-      log(
-        `::warning::run ${run}: its shots' manifest couldn't be read (${(error as Error).message}): no mockup review`,
-      );
-      return 'unread';
-    }
-  };
-  const mockup = (run: number) => {
-    const number = issueOf(run);
-    if (number === 'unread') return [];
-    if (number === null || number === 'none') {
-      log(`run ${run}: a run by hand that is no mockup: nothing to do`);
-      return [];
-    }
-    return [{ kind: 'issue' as const, number, run }];
-  };
-  // Stacked PRs compare with the branch below (review.ts). A mockup target carries its issue
-  // number, for the attach concurrency group.
-  const forPr = (number: number, sha: string) => {
-    const run = latestRun(api, repo, workflow, sha);
-    if (run === null) {
-      log(`#${number}: no finished screenshot run on ${sha.slice(0, 7)} yet; its finish starts a review`);
-      return [];
-    }
-    return [{ kind: 'pr' as const, number, run }];
-  };
-
+  const seen: Seen = { name, payload, repo, main, workflow, api, log, mockupIssue };
   // A finished GIF run, description edit or auto-merge toggle re-reviews from the newest screenshot
   // run. Unmoved apps trigger on pull_request_target.
-  if (name === 'pull_request_target' || name === 'pull_request') {
-    const pr = payload.pull_request as Pull;
-    if (pr.state !== 'open' || pr.head.repo?.full_name !== repo) return [];
-    if (ownEdit(payload)) {
-      log(`#${pr.number}: only visual review's own block changed: nothing to review`);
-      return [];
-    }
-    return forPr(pr.number, pr.head.sha);
-  }
+  if (name === 'pull_request_target' || name === 'pull_request') return forPullEvent(seen);
   if (name !== 'workflow_run') throw new Error(`visual-review doesn't run on ${name}`);
-  const run = payload.workflow_run as Run;
-  const ours = (run.path ?? '').endsWith(`/${workflow}`);
-  if (isPrRun(run) && !(run.event === 'workflow_dispatch' && run.head_branch === main)) {
-    const found = pullOfRun(run, repo, api);
-    if ('why' in found) {
-      log(found.why);
-      return [];
-    }
-    // Besides the screenshot workflow, two runs matter. A finished GIF bot run changes a PR's
-    // pictures. A finished description run changes its boxes or base. Other PR-named ones don't.
-    if (!ours && !(run.path ?? '').includes('/pr-gif.yml') && !isDescriptionRun(run)) return [];
-    return ours ? [{ kind: 'pr', number: found.pull.number, run: run.id }] : forPr(found.pull.number, run.head_sha);
-  }
-  if (!ours || run.head_branch !== main) return [];
-  if (run.event === 'workflow_dispatch') {
-    const number = issueOf(run.id);
-    if (number === 'unread') return [];
-    if (number === 'none') {
-      log(`run ${run.id}: a run by hand that took no shots: nothing to do`);
-      return [];
-    }
-    if (number !== null) return [{ kind: 'issue', number, run: run.id }];
-    log(`run ${run.id}: a run by hand on ${main} that is no mockup: main's shots`);
-  } else if (run.event !== 'push') return [];
-
-  // Main's shots of this commit are in: settle whatever waited on them.
-  const short = run.head_sha.slice(0, 7);
-  const out: Target[] = [];
-  const from = fromSource(posting(api, repo, main).app);
-  const pulls = pages(api, `repos/${repo}/pulls?state=open&base=${encodeURIComponent(main)}`) as Pull[];
-  for (const pr of pulls) {
-    if (pr.head.repo?.full_name !== repo) continue;
-    if (waitsOnMain(verdictOn(api, repo, pr.head.sha, from), short)) {
-      out.push(...forPr(pr.number, pr.head.sha));
-    }
-  }
-  const mockups = api(
-    'GET',
-    `repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${run.head_sha}&status=completed&per_page=20`,
-  ) as { workflow_runs?: Run[] };
-  for (const m of mockups.workflow_runs ?? []) {
-    // A run by hand that settles is no mockup itself.
-    if (m.id !== run.id) out.push(...mockup(m.id));
-  }
-  return out;
+  return forWorkflowRun(seen);
 }
 
 /**

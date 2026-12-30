@@ -39,16 +39,19 @@ export function staysPut(before: string, now: string): (end: number) => boolean 
  * @param report
  * @param scope
  * @param cwd
- * @param read a file's text now, by its scope name
- * @param ignoresStatic whether this run's Stryker config ignores static mutants
+ * @param options
+ * @param options.read a file's text now
+ * @param options.ignoresStatic if static mutants are ignored
  */
 export function narrow(
   report: Report,
   scope: string[],
   cwd: string,
-  read: (file: string) => string | null = (file) => readText(path.resolve(cwd, file)),
-  ignoresStatic = false,
-  retest: ReadonlySet<string> = new Set(),
+  {
+    read = (file) => readText(path.resolve(cwd, file)),
+    ignoresStatic = false,
+    retest = new Set(),
+  }: { read?: (file: string) => string | null; ignoresStatic?: boolean; retest?: ReadonlySet<string> } = {},
 ): Report {
   // A verdict a changed test gave is run again. Stryker sees a test's own body change, not a shared
   // fixture above it.
@@ -100,9 +103,11 @@ export function narrowFile(
   file: string,
   scope: string[],
   cwd: string,
-  log: (line: string) => void = console.log,
-  ignoresStatic = false,
-  retest: ReadonlySet<string> = new Set(),
+  {
+    log = console.log,
+    ignoresStatic = false,
+    retest = new Set(),
+  }: { log?: (line: string) => void; ignoresStatic?: boolean; retest?: ReadonlySet<string> } = {},
 ) {
   if (!existsSync(file)) {
     log(`No incremental file at ${file}: every mutant in scope will run.`);
@@ -114,7 +119,7 @@ export function narrowFile(
     log(`Unreadable incremental file at ${file}, removed: every mutant in scope will run.`);
     return;
   }
-  const narrowed = narrow(report, scope, cwd, undefined, ignoresStatic, retest);
+  const narrowed = narrow(report, scope, cwd, { ignoresStatic, retest });
   writeFileSync(file, JSON.stringify(narrowed));
   const kept = Object.keys(narrowed.files ?? {}).length;
   const total = Object.keys(report.files ?? {}).length;
@@ -131,14 +136,11 @@ export function main(args: string[], cwd: string = appRoot()) {
     return 2;
   }
   const config = readStrykerConfig(readSettings(cwd), cwd);
-  narrowFile(
-    file,
-    scope.split(','),
-    cwd,
-    console.log,
-    config.raw.ignoreStatic === true,
-    new Set(retest.split(',').filter(Boolean)),
-  );
+  narrowFile(file, scope.split(','), cwd, {
+    log: console.log,
+    ignoresStatic: config.raw.ignoreStatic === true,
+    retest: new Set(retest.split(',').filter(Boolean)),
+  });
   return 0;
 }
 

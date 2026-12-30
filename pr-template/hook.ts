@@ -3,7 +3,6 @@
 // is a `PostToolUse` hook. A failed check exits 2 and says how to fix it on stderr.
 //
 // Whatever it can't tell, it allows and leaves to CI, the check for everything else.
-
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -25,327 +24,18 @@ import type { Deps as PreDeps } from './preflight.ts';
 import type { Sh } from './describe.ts';
 import { isMain } from '../lib/entry.ts';
 import { must } from '../lib/must.ts';
+import { words, split, readAfter, apiCall, readyCall } from './command-line.ts';
+import type { Read, Call } from './command-line.ts';
 
 export type Deps = {
   sh: Sh;
   api: Api;
   /** a file's text, or null when it can't be read */
-  read: (file: string) => string | null;
+  read: Read;
 };
-
-/**
- * The words of a command line, with its quotes taken off. A word that the
- * shell would expand (`$`, a backtick) is marked, since its value is unknown.
- *
- * @param text
- */
-export function words(text: string): { text: string; dynamic: boolean }[] {
-  const out: { text: string; dynamic: boolean }[] = [];
-  let word = '';
-  let live = false;
-  let dynamic = false;
-  let quote: '"' | "'" | null = null;
-  const end = () => {
-    if (live) out.push({ text: word, dynamic });
-    word = '';
-    live = false;
-    dynamic = false;
-  };
-  for (let i = 0; i < text.length; i++) {
-    const c = must(text[i]);
-    if (quote === "'") {
-      if (c === "'") quote = null;
-      else word += c;
-    } else if (quote === '"') {
-      if (c === '"') quote = null;
-      else if (c === '\\' && /["\\$`]/.test(text[i + 1] ?? '')) word += text[++i];
-      else {
-        if (c === '$' || c === '`') dynamic = true;
-        word += c;
-      }
-    } else if (c === "'" || c === '"') {
-      quote = c;
-      live = true;
-    } else if (c === '\\' && text[i + 1] === '\n') {
-      // A line continuation is no character at all.
-      i++;
-    } else if (c === '\\' && i + 1 < text.length) {
-      word += text[++i];
-      live = true;
-    } else if (/\s/.test(c)) {
-      end();
-    } else {
-      if (c === '$' || c === '`') dynamic = true;
-      word += c;
-      live = true;
-    }
-  }
-  end();
-  return out;
-}
-
-/** What a command line holds. */
-export type Line = {
-  /** its simple commands, without their heredocs */
-  commands: string[];
-  /** the text of its first heredoc */
-  heredoc: string | null;
-  /** the text of each file it writes from heredocs (`cat > body.md <<'EOF'`, then any `>>`), by its path */
-  files: Map<string, string>;
-  /** other commands that may write files, with heredocs; for `READS` ones, only redirect targets */
-  others: string;
-};
-
-/** Marks a `cat` whose file's text is known. No command holds this character. */
-const KNOWN = '\0';
-
-/** Commands that change no file they name, but one they redirect to. */
-const READS = /^(?:gh|git add|cat|wc|grep|head|tail|ls|diff|test|echo) /;
-
-/** The files a command redirects its output to. A `>` inside quotes is no redirect. */
-const redirects = (command: string) =>
-  [...command.matchAll(/(>[ \t]*)?(?:"((?:\\.|[^"\\])*)"|'([^']*)')|>[ \t]*([^\s"'<>&|]+)/g)]
-    .map(([, to, double, single, bare]) => bare ?? (to === undefined ? '' : (double ?? single)))
-    .join('\n');
-
-/**
- * `command` with each heredoc swapped for what `swap` returns. It gets the rest of the opening
- * line, the text and where it starts.
- */
-function withoutHeredocs(command: string, swap: (after: string, text: string, at: number) => string): string {
-  const open = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)/g;
-  let out = '';
-  let from = 0;
-  for (let mark = open.exec(command); mark; mark = open.exec(command)) {
-    // The delimiter is a word, so it goes into the pattern as it is.
-    const close = new RegExp(`\\n[ \\t]*${must(mark[2])}[ \\t]*(?=\\n|$)`, 'g');
-    // The body starts on the next line.
-    const body = open.lastIndex + 1;
-    close.lastIndex = body;
-    const ends = command.charAt(open.lastIndex) === '\n' ? close.exec(command) : null;
-    if (!ends) {
-      open.lastIndex = mark.index + 1;
-      continue;
-    }
-    out += command.slice(from, mark.index) + swap(must(mark[3]), command.slice(body, ends.index), mark.index);
-    from = close.lastIndex;
-    open.lastIndex = from;
-  }
-  return out + command.slice(from);
-}
-
-/** Splits a command line into what it holds. */
-export function split(command: string): Line {
-  let heredoc: string | null = null;
-  const files = new Map<string, string>();
-  const others: string[] = [];
-  const rest = withoutHeredocs(command, (after, text, at) => {
-    heredoc ??= text;
-    const before =
-      command
-        .slice(0, at)
-        .split(/[\n;&|]/)
-        .at(-1) ?? '';
-    const [same] = /^[^;&|]*/.exec(after) as RegExpExecArray;
-    const whole = `${before} ${same}`;
-    const to = /(?<![\d>])(>>?)[ \t]*(['"]?)([^\s'"<>]+)\2/.exec(whole);
-    if (to && whole.replace(to[0], '').trim() === 'cat') {
-      const file = path.normalize(must(to[3]));
-      // What `>>` adds is known only when the command wrote the start of the file too.
-      const start = to[1] === '>>' ? files.get(file) : '';
-      if (start !== undefined) {
-        files.set(file, `${start}${text}\n`);
-        return KNOWN + after;
-      }
-    }
-    others.push(text);
-    return after;
-  });
-  // Outside quotes, `&&`, `||`, `;`, `|` and a newline end a command.
-  const commands: string[] = [];
-  let quote: string | null = null;
-  let current = '';
-  for (let i = 0; i < rest.length; i++) {
-    const c = rest[i];
-    if (quote !== null) {
-      if (c === '\\' && quote === '"') {
-        current += c + (rest[++i] ?? '');
-        continue;
-      }
-      if (c === quote) quote = null;
-      current += c;
-      continue;
-    }
-    if (c === "'" || c === '"') quote = c;
-    if (c === '\\') {
-      current += c + (rest[++i] ?? '');
-      continue;
-    }
-    if (c === ';' || c === '\n' || c === '|' || (c === '&' && rest[i + 1] === '&')) {
-      // The second `&` of `&&`; the second `|` of `||` ends an empty command, which is dropped below.
-      if (c === '&') i++;
-      commands.push(current);
-      current = '';
-      continue;
-    }
-    current += c;
-  }
-  commands.push(current);
-  const all = commands.map((c) => c.trim()).filter((c) => c !== '');
-  others.push(...all.filter((c) => !c.includes(KNOWN)).map((c) => (READS.test(c) ? redirects(c) : c)));
-  return {
-    commands: all.map((c) => c.replace(KNOWN, '')),
-    heredoc,
-    files,
-    others: others.join('\n'),
-  };
-}
-
-/** Reads a file as it is when the command sends it. Null when another part of the command names it, as it may change it. */
-export const readAfter =
-  ({ files, others }: Line, read: Deps['read']): Deps['read'] =>
-  (file) =>
-    others.includes(path.basename(file)) ? null : (files.get(path.normalize(file)) ?? read(file));
 
 /** The hook reads a file before the command runs, so a fix in the same command isn't seen. */
 export const FIX_FIRST = 'Fix it in a command of its own first, then send it again.';
-
-/** What a `gh api` call does to a PR. */
-export type Call = {
-  kind: 'create' | 'edit';
-  repo: string;
-  /** the PR's number, for an edit */
-  number: number | null;
-  /** the `head` of a create */
-  head: string | null;
-  /** the description, or null when it can't be read */
-  body: string | null;
-};
-
-/** A parsed `gh api` command. */
-export type GhApi = {
-  verb: string;
-  route: string;
-  fields: Map<string, { value: string; dynamic: boolean; raw: boolean }>;
-  input: { text: string; dynamic: boolean } | null;
-};
-
-/**
- * A `gh api` command's method, route (no leading slash or query) and fields.
- *
- * @param command one simple command
- */
-export function parseGh(command: string): GhApi | null {
-  const w = words(command);
-  if (w[0]?.text !== 'gh' || w[1]?.text !== 'api') return null;
-  let method: string | null = null;
-  let route: string | null = null;
-  let input: { text: string; dynamic: boolean } | null = null;
-  const fields = new Map<string, { value: string; dynamic: boolean; raw: boolean }>();
-  for (let i = 2; i < w.length; i++) {
-    const t = must(w[i]).text;
-    const value = w[i + 1];
-    if (/^(-X|--method)$/.test(t) && value) {
-      method = value.text.toUpperCase();
-      i++;
-    } else if (/^-X./.test(t)) {
-      method = t.slice(2).toUpperCase();
-    } else if (/^--method=./.test(t)) {
-      method = t.slice(9).toUpperCase();
-    } else if (/^(-f|--raw-field|-F|--field)$/.test(t) && value) {
-      const eq = value.text.indexOf('=');
-      if (eq > 0) {
-        fields.set(value.text.slice(0, eq), {
-          value: value.text.slice(eq + 1),
-          dynamic: value.dynamic,
-          raw: t === '-f' || t === '--raw-field',
-        });
-      }
-      i++;
-    } else if (t === '--input' && value) {
-      input = value;
-      i++;
-    } else if (/^(-H|--header|--jq|-q|--template|-t|--cache|--hostname)$/.test(t)) {
-      i++;
-    } else if (!t.startsWith('-') && route === null) {
-      route = t;
-    }
-  }
-  if (route === null) return null;
-  route = route.replace(/^\/+/, '').replace(/\?.*/, '');
-  const verb = method ?? (fields.size > 0 || input !== null ? 'POST' : 'GET');
-  return { verb, route, fields, input };
-}
-
-/**
- * A `gh api` command's body (literal, `@file`, `$(cat file)`, `--input`, heredoc). Null if variable
- * or unreadable.
- *
- * @param call
- * @param heredoc the text a heredoc gave the command
- * @param read
- */
-export function bodyOf(call: GhApi, heredoc: string | null, read: Deps['read']): string | null {
-  const { fields, input } = call;
-  let body: string | null = null;
-  const field = fields.get('body');
-  const cat = field && /^\$\(cat\s+([^\s$`;&|()<>]+)\)$/.exec(field.value);
-  if (field && cat) {
-    // `body="$(cat file)"`, the usual way to send a file through -f.
-    body = read(must(cat[1]));
-  } else if (field && !field.dynamic) {
-    const file = !field.raw && field.value.startsWith('@') ? field.value.slice(1) : null;
-    body = file === null ? field.value : file === '-' ? heredoc : read(file);
-  } else if (input !== null && !input.dynamic) {
-    const text = input.text === '-' ? heredoc : read(input.text);
-    try {
-      // `null` parses to null, which has no `body` to read: the throw is the same as for bad JSON.
-      const parsed = JSON.parse(text as string) as { body?: unknown };
-      if (typeof parsed.body === 'string') body = parsed.body;
-    } catch {
-      // not JSON, or no text: no body to read
-    }
-  }
-  return body;
-}
-
-/**
- * The PR a `gh api` command creates or edits, if it does.
- *
- * @param command one simple command
- * @param heredoc the text a heredoc gave it
- * @param read
- */
-export function apiCall(command: string, heredoc: string | null, read: Deps['read']): Call | null {
-  const parsed = parseGh(command);
-  if (parsed === null) return null;
-  const { verb, route, fields } = parsed;
-  const m = /^repos\/([^/]+\/[^/]+)\/(pulls|issues)(?:\/(\d+))?$/.exec(route);
-  if (!m) return null;
-  const [, repo, collection, n] = m;
-  const kind =
-    verb === 'POST' && collection === 'pulls' && n === undefined
-      ? 'create'
-      : verb === 'PATCH' && n !== undefined
-        ? 'edit'
-        : null;
-  if (kind === null) return null;
-  const number = n === undefined ? null : Number(n);
-  const head = fields.get('head');
-  const body = bodyOf(parsed, heredoc, read);
-  return { kind, repo: must(repo), number, head: head && !head.dynamic ? head.value : null, body };
-}
-
-/** The PR a `gh api …/ccr/ready_for_review` command marks ready, if it does. */
-export function readyCall(command: string): { repo: string; number: number } | null {
-  const w = words(command);
-  if (w[0]?.text !== 'gh' || w[1]?.text !== 'api') return null;
-  for (const word of w) {
-    const m = /^\/?repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/ccr\/ready_for_review\/?(?:\?.*)?$/.exec(word.text);
-    if (m) return { repo: must(m[1]), number: Number(m[2]) };
-  }
-  return null;
-}
 
 /** Why a PR can't be marked ready (it has unresolved review threads), or null. */
 function checkReady(call: { repo: string; number: number }, deps: Deps): string | null {
@@ -561,7 +251,9 @@ function reaches(deps: Deps, sha: string): boolean {
 }
 
 const head = (deps: Deps) => deps.sh('git', ['rev-parse', 'HEAD']).trim();
+
 const branchOf = (deps: Deps) => deps.sh('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+
 const repoHere = (deps: Deps) => repoOf(deps.sh('git', ['config', '--get', 'remote.origin.url']));
 
 /**

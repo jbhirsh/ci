@@ -149,8 +149,8 @@ describe('mockEdits', () => {
   it("is part of a state's findings only when main was captured", () => {
     const main = { ...screen(), features: undefined };
     const mock = screen({ font: { size: 16, weight: 400, family: 'SF' } });
-    const without = findingsOf(screen(), mock, undefined, true);
-    const withMain = findingsOf(screen(), mock, undefined, true, main);
+    const without = findingsOf(screen(), { mock, drift: true });
+    const withMain = findingsOf(screen(), { mock, drift: true, main });
     expect(withMain.filter((f) => f.rule === 'mock-edit')).toHaveLength(1);
     expect(without.filter((f) => f.rule === 'mock-edit')).toHaveLength(0);
   });

@@ -130,6 +130,16 @@ function remove(lines: string[], label: OwnerLabel) {
   sayNothing(lines);
 }
 
+/** The lines with `label`'s box added. */
+function withBox(lines: string[], { label, note, fold }: Omit<WantedBox, 'wanted'>): string[] {
+  const next = [...lines];
+  add(next, `- [ ] **You:** ${label}${note ? `: ${note}` : ''}`);
+  // one that nobody could see would be added again on every review
+  if (!seen(next).some((l) => isBoxLine(l, label))) return lines;
+  if (fold) refold(next, label, fold);
+  return next;
+}
+
 /**
  * The description with each box there when it is wanted and gone when it isn't. A box already
  * there keeps its tick and text, unless its `fold` changed. Returns `body` itself when nothing
@@ -143,20 +153,11 @@ export function syncBoxes(body: string, boxes: WantedBox[]): string {
   const written = body.split(/\r?\n/);
   let lines = [...written];
   for (const { label, wanted, note, fold } of boxes) {
-    const has = (l: string) => isBoxLine(l, label);
-    const there = seen(lines).some(has);
+    const there = seen(lines).some((l) => isBoxLine(l, label));
     if (wanted && there && fold) refold(lines, label, fold);
     if (wanted === there) continue;
-    if (wanted) {
-      const next = [...lines];
-      add(next, `- [ ] **You:** ${label}${note ? `: ${note}` : ''}`);
-      // one that nobody could see would be added again on every review
-      if (!seen(next).some(has)) continue;
-      if (fold) refold(next, label, fold);
-      lines = next;
-    } else {
-      remove(lines, label);
-    }
+    if (wanted) lines = withBox(lines, { label, note, fold });
+    else remove(lines, label);
   }
   // a body nothing changed keeps its own line ends, mixed ones included
   return lines.join('\n') === written.join('\n') ? body : lines.join(eol);

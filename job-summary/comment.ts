@@ -305,6 +305,61 @@ export function explain(error: unknown, what: string) {
 const unreadWarning = (id: string | number, error: unknown) =>
   `::warning::job-reports: run ${id}'s reports weren't read: ${reason(error)}`;
 
+type Gather = {
+  api: Api;
+  /** A run's artifacts, downloaded: false when it uploaded none. */
+  fetch: (id: string) => boolean;
+  repo: string;
+  runId: string;
+  run: RunInfo;
+  alongside: boolean;
+  found: boolean;
+  /** Why the run's own reports weren't read. */
+  failed: string | undefined;
+};
+
+/** The run and, alongside it, the commit's other runs, with each one that couldn't be read. */
+function gather(g: Gather) {
+  const runs: [string, RunInfo][] = g.found ? [[g.runId, g.run]] : [];
+  const warnings: string[] = g.failed ? [g.failed] : [];
+  // Each workflow's newest run that couldn't be read.
+  const unread = new Map<string, number>();
+  const cannotRead = (name: string, id: number) => {
+    const workflow = workflowOf(name);
+    unread.set(workflow, Math.max(id, unread.get(workflow) ?? 0));
+  };
+  if (g.failed) cannotRead(g.run.name, Number(g.runId));
+  if (!g.alongside) return { runs, warnings, unread };
+  let listed: unknown = null;
+  try {
+    listed = g.api('GET', runsPath(g.repo, g.run.head_sha));
+  } catch (error) {
+    warnings.push(`::warning::job-reports: the commit's other runs weren't listed: ${reason(error)}`);
+  }
+  for (const other of siblingsOf(listed, g.repo, Number(g.runId))) {
+    try {
+      if (g.fetch(String(other.id))) runs.push([String(other.id), other]);
+    } catch (error) {
+      warnings.push(unreadWarning(other.id, error));
+      cannotRead(other.name, other.id);
+    }
+  }
+  return { runs, warnings, unread };
+}
+
+/** One run a workflow, its newest: an older one's sections are out of date. */
+function newestRuns(runs: [string, RunInfo][], unread: Map<string, number>) {
+  const newest = new Map<string, [string, RunInfo]>();
+  for (const entry of [...runs].sort(([a], [b]) => Number(a) - Number(b))) {
+    newest.set(workflowOf(entry[1].name), entry);
+  }
+  // An older run must not stand in for an unread newer one: the comment keeps what it has.
+  for (const [workflow, id] of unread) {
+    if (Number(newest.get(workflow)?.[0]) < id) newest.delete(workflow);
+  }
+  return newest;
+}
+
 /**
  * Keeps the comment on each of the run's pull requests.
  *
@@ -345,39 +400,10 @@ export function keepComments(env: Record<string, string | undefined>, api: Api, 
     }
     if (!found && !alongside) return [`Run ${runId} has no job reports, so no comment.`];
     const run = api('GET', `repos/${repo}/actions/runs/${runId}`) as RunInfo;
-    const runs: [string, RunInfo][] = found ? [[runId, run]] : [];
-    const warnings: string[] = failed ? [failed] : [];
-    // Each workflow's newest run that couldn't be read.
-    const unread = new Map<string, number>();
-    const cannotRead = (name: string, id: number) => {
-      const workflow = workflowOf(name);
-      unread.set(workflow, Math.max(id, unread.get(workflow) ?? 0));
-    };
-    if (failed) cannotRead(run.name, Number(runId));
-    if (alongside) {
-      let listed: unknown = null;
-      try {
-        listed = api('GET', runsPath(repo, run.head_sha));
-      } catch (error) {
-        warnings.push(`::warning::job-reports: the commit's other runs weren't listed: ${reason(error)}`);
-      }
-      for (const other of siblingsOf(listed, repo, Number(runId))) {
-        try {
-          if (fetch(String(other.id))) runs.push([String(other.id), other]);
-        } catch (error) {
-          warnings.push(unreadWarning(other.id, error));
-          cannotRead(other.name, other.id);
-        }
-      }
-    }
+    const read = gather({ api, fetch, repo, runId, run, alongside, found, failed });
+    const { runs, warnings } = read;
     if (!runs.length) return failed ? warnings : [`Run ${runId} has no job reports, so no comment.`, ...warnings];
-    // One run a workflow, its newest: an older one's sections are out of date.
-    const newest = new Map<string, [string, RunInfo]>();
-    for (const entry of runs.sort(([a], [b]) => Number(a) - Number(b))) newest.set(workflowOf(entry[1].name), entry);
-    // An older run must not stand in for an unread newer one: the comment keeps what it has.
-    for (const [workflow, id] of unread) {
-      if (Number(newest.get(workflow)?.[0]) < id) newest.delete(workflow);
-    }
+    const newest = newestRuns(runs, read.unread);
     const own = [...newest.values()].flatMap(([id, info]) =>
       readSections(dirs.get(id) ?? work, jobOrder(api, repo, id), info.name, info.head_sha),
     );

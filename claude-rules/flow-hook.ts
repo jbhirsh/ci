@@ -11,7 +11,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bodyOf, FIX_FIRST, parseGh, readAfter, split, words } from '../pr-template/hook.ts';
+import { FIX_FIRST } from '../pr-template/hook.ts';
+import { bodyOf, parseGh, readAfter, split, words } from '../pr-template/command-line.ts';
 import { ghApi } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 import { proseProblems } from '../prose/check.ts';
@@ -64,38 +65,50 @@ export function bashVerdict(command: string, deps: Deps): string | null {
     const call = parseGh(one);
     if (call === null || !/^(?:POST|PATCH)$/.test(call.verb)) continue;
     const body = bodyOf(call, heredoc, read);
-    if (call.verb === 'PATCH') {
-      const held = body === null ? null : editVerdict(call.route, body, deps);
-      if (held !== null) return held;
-      continue;
-    }
-    const [root, owner, name, kind, ...rest] = call.route.split('/');
-    if (body === null || root !== 'repos') continue;
-    const repo = `${owner}/${name}`;
-    if (kind === 'issues' && rest.length === 0) {
-      const shape = body.includes('<!-- no-template:') ? [] : issueProblems(body);
-      const found = [...shape, ...proseProblems(body)];
-      if (found.length) return refuse('This new issue is not ready', found);
-    } else if (kind === 'issues' && rest.length === 2 && rest[1] === 'comments') {
-      if (!body.startsWith(PLAN)) continue;
-      const found = [...planProblems(body), ...proseProblems(body)];
-      if (found.length) return refuse('This Plan comment is not ready', found);
-    } else if (kind === 'pulls' && rest.length === 0) {
-      const closes = /\b(?:Closes|Fixes|Resolves) #(\d+)/i.exec(body);
-      if (closes === null || /^(fix|chore)\b/i.test(call.fields.get('title')?.value ?? '')) continue;
-      const n = Number(closes[1]);
-      const issue = deps.issue(repo, n);
-      const comments = deps.comments(repo, n);
-      if (issue === null || comments === null) continue;
-      if (!issue.split('\n').some((l) => l.trimEnd() === '## Goal')) continue;
-      if (!comments.some((c) => c.startsWith(PLAN))) {
-        return refuse(`This PR closes Goal issue #${n}, which has no Plan comment`, [
-          'Step 7 · Plan comment: post the approved plan on the issue first, or use "Part of" for a bug fix or chore.',
-        ]);
-      }
-    }
+    if (body === null) continue;
+    const title = call.fields.get('title')?.value ?? '';
+    const held =
+      call.verb === 'PATCH' ? editVerdict(call.route, body, deps) : postVerdict(call.route, { body, title }, deps);
+    if (held !== null) return held;
   }
   return null;
+}
+
+/** Why a new issue, Plan comment or PR is held, or null. */
+function postVerdict(route: string, { body, title }: { body: string; title: string }, deps: Deps): string | null {
+  const [root, owner, name, kind, ...rest] = route.split('/');
+  if (root !== 'repos') return null;
+  if (kind === 'issues' && rest.length === 0) return issueVerdict(body);
+  if (kind === 'issues' && rest.length === 2 && rest[1] === 'comments') return planVerdict(body);
+  if (kind === 'pulls' && rest.length === 0) return pullVerdict(`${owner}/${name}`, { body, title }, deps);
+  return null;
+}
+
+function issueVerdict(body: string): string | null {
+  const shape = body.includes('<!-- no-template:') ? [] : issueProblems(body);
+  const found = [...shape, ...proseProblems(body)];
+  return found.length ? refuse('This new issue is not ready', found) : null;
+}
+
+function planVerdict(body: string): string | null {
+  if (!body.startsWith(PLAN)) return null;
+  const found = [...planProblems(body), ...proseProblems(body)];
+  return found.length ? refuse('This Plan comment is not ready', found) : null;
+}
+
+/** A PR that closes a Goal issue waits for that issue's Plan comment. */
+function pullVerdict(repo: string, { body, title }: { body: string; title: string }, deps: Deps): string | null {
+  const closes = /\b(?:Closes|Fixes|Resolves) #(\d+)/i.exec(body);
+  if (closes === null || /^(fix|chore)\b/i.test(title)) return null;
+  const n = Number(closes[1]);
+  const issue = deps.issue(repo, n);
+  const comments = deps.comments(repo, n);
+  if (issue === null || comments === null) return null;
+  if (!issue.split('\n').some((l) => l.trimEnd() === '## Goal')) return null;
+  if (comments.some((c) => c.startsWith(PLAN))) return null;
+  return refuse(`This PR closes Goal issue #${n}, which has no Plan comment`, [
+    'Step 7 · Plan comment: post the approved plan on the issue first, or use "Part of" for a bug fix or chore.',
+  ]);
 }
 
 export type StopDeps = {

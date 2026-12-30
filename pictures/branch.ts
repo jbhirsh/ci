@@ -134,6 +134,32 @@ function treeOf(api: Api, repo: string, branch: string): Map<string, TreeEntry> 
   return new Map(tree.tree.map((e) => [e.path, e]));
 }
 
+/** The branch's entry for a picture, refused unless it's a plain file GitHub can attach. */
+function plainFile(entries: ReturnType<typeof treeOf>, file: string, branch: string): TreeEntry {
+  const entry = entries.get(file);
+  if (!entry) throw new Error(`pictures: ${branch} has no ${file}`);
+  if (entry.type !== 'blob' || entry.mode !== '100644') {
+    const what = entry.mode === '120000' ? 'a link' : entry.type === 'commit' ? 'a submodule' : entry.type;
+    throw new Error(`pictures: ${file} on ${branch} isn't a plain file (mode ${entry.mode}: ${what})`);
+  }
+  if ((entry.size ?? Infinity) > ATTACH_MAX_BYTES) {
+    throw new Error(`pictures: ${file} on ${branch} is over the 10 MB GitHub attaches`);
+  }
+  return entry;
+}
+
+/** Writes one file's blob into `dir`, refusing one that didn't come back whole. */
+function writeBlob({ api, repo, dir }: { api: Api; repo: string; dir: string }, file: string, entry: TreeEntry) {
+  const blob = api('GET', `repos/${repo}/git/blobs/${entry.sha}`) as { content: string; encoding: string };
+  const bytes = Buffer.from(blob.content, 'base64');
+  if (blob.encoding !== 'base64' || bytes.length !== entry.size) {
+    throw new Error(`pictures: ${file}'s blob didn't come back whole`);
+  }
+  const local = path.join(dir, file);
+  mkdirSync(path.dirname(local), { recursive: true });
+  writeFileSync(local, bytes, { flag: 'wx' });
+}
+
 /**
  * Writes the named files from the branch into `dir`, which must not exist yet, then checks them as
  * pictures.
@@ -154,33 +180,9 @@ export function readBranch({
   // Read as blobs, never checked out: ci is public and upload-artifact follows links to runner
   // files. Only plain files (mode 100644), so no link, submodule or executable.
   const entries = treeOf(api, repo, branch);
-  const named: Array<{ file: string; entry: TreeEntry }> = [];
-  for (const { path: file } of files) {
-    const entry = entries.get(file);
-    if (!entry) throw new Error(`pictures: ${branch} has no ${file}`);
-    if (entry.type !== 'blob' || entry.mode !== '100644') {
-      const what = entry.mode === '120000' ? 'a link' : entry.type === 'commit' ? 'a submodule' : entry.type;
-      throw new Error(`pictures: ${file} on ${branch} isn't a plain file (mode ${entry.mode}: ${what})`);
-    }
-    if ((entry.size ?? Infinity) > ATTACH_MAX_BYTES) {
-      throw new Error(`pictures: ${file} on ${branch} is over the 10 MB GitHub attaches`);
-    }
-    named.push({ file, entry });
-  }
+  const named = files.map(({ path: file }) => ({ file, entry: plainFile(entries, file, branch) }));
   mkdirSync(dir);
-  for (const { file, entry } of named) {
-    const blob = api('GET', `repos/${repo}/git/blobs/${entry.sha}`) as {
-      content: string;
-      encoding: string;
-    };
-    const bytes = Buffer.from(blob.content, 'base64');
-    if (blob.encoding !== 'base64' || bytes.length !== entry.size) {
-      throw new Error(`pictures: ${file}'s blob didn't come back whole`);
-    }
-    const local = path.join(dir, file);
-    mkdirSync(path.dirname(local), { recursive: true });
-    writeFileSync(local, bytes, { flag: 'wx' });
-  }
+  for (const { file, entry } of named) writeBlob({ api, repo, dir }, file, entry);
   checkFiles(dir, files);
 }
 

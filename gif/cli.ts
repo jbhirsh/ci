@@ -174,6 +174,156 @@ export async function recordSide({
   }
 }
 
+type Step = { side: Side; dist: string; tree: string };
+
+/** What a run has started, so it can be put away however it ends. */
+type Started = {
+  servers: ChildProcess[];
+  trees: string[];
+  browser?: Browser;
+  /** an interruption is putting things away */
+  stopping: boolean;
+};
+
+/** What the steps of one recording share. */
+type Recording = {
+  root: string;
+  work: string;
+  options: Options;
+  settings: GifSettings;
+  started: Started;
+  sides: Step[];
+};
+
+/** Puts away what `started` holds. Each step alone, so one failure can't stop the rest or hide the original error. */
+async function cleanUp({ root, work, options, started }: Recording) {
+  await stopServers(started.servers);
+  await started.browser?.close().catch(() => {});
+  for (const tree of started.trees) {
+    try {
+      git(root, 'worktree', 'remove', '--force', tree);
+    } catch {
+      // Gone already.
+    }
+  }
+  if (options.keep) console.log(`pr-gif: kept ${work}`);
+  else rmSync(work, { recursive: true, force: true });
+}
+
+/** The sides to record: "before" from a worktree of --base, unless --after-only, then "after". */
+function chooseSides({ root, work, options, started, sides }: Recording) {
+  if (!options.afterOnly) {
+    const tree = path.join(work, 'base');
+    addBaseTree(root, options.base, tree);
+    started.trees.push(tree);
+    sides.push({ side: 'before', dist: path.join(work, 'dist-before'), tree });
+  }
+  sides.push({ side: 'after', dist: path.join(work, 'dist-after'), tree: root });
+}
+
+/** Passes on a side's failure, unless it's "before" and --before-may-fail says to go on with "after" alone. */
+function failed({ options, started, sides }: Recording, side: Side, error: unknown) {
+  if (started.stopping || side !== 'before' || !options.beforeMayFail) throw error;
+  console.warn(
+    `pr-gif: "before" failed (${error instanceof Error ? error.message : String(error)}); "after" alone, as for a screen main doesn't have`,
+  );
+  sides.splice(
+    sides.findIndex((s) => s.side === 'before'),
+    1,
+  );
+}
+
+function buildSides(job: Recording) {
+  const { root, options, settings, sides } = job;
+  for (const { side, dist, tree } of [...sides]) {
+    try {
+      build({ root, cwd: tree, outDir: dist, mode: options.mode, settings: settings.build, page: settings.page });
+    } catch (error) {
+      failed(job, side, error);
+    }
+  }
+}
+
+async function launch(root: string) {
+  const { webkit } = await appPlaywright(root);
+  // Ctrl-C is this script's to handle: Playwright's own would close the
+  // browser under the cleanup above. Playwright's own WebKit, always: a
+  // machine's PLAYWRIGHT_CHROMIUM_EXECUTABLE is no use to it.
+  return webkit.launch({ handleSIGINT: false, handleSIGTERM: false }).catch((error: unknown) => {
+    throw new Error("pr-gif: WebKit didn't start. Install it with: npx playwright install --with-deps webkit", {
+      cause: error,
+    });
+  });
+}
+
+/** Records each side that built, in `work`/frames-<side>. */
+async function recordSides(job: Recording, scenario: Scenario, setup: Setup) {
+  const { root, work, options, settings, started, sides } = job;
+  const browser = await launch(root);
+  started.browser = browser;
+  for (const { side, dist } of [...sides]) {
+    try {
+      const { host } = settings;
+      const origin = settings.page ? PAGE_ORIGIN : await serve({ root, outDir: dist, host, servers: started.servers });
+      console.log(`pr-gif: recording ${side} at ${origin}`);
+      const frames = path.join(work, `frames-${side}`);
+      const dir = settings.page ? dist : undefined;
+      await recordSide({ browser, scenario, setup, side, origin, frames, options, settings, root, dir });
+    } catch (error) {
+      failed(job, side, error);
+    } finally {
+      await stopServers(started.servers);
+    }
+  }
+}
+
+/** Makes the GIFs in `out`, returning their names. */
+function makeGifs(job: Recording, scenario: Scenario, files: ReturnType<typeof gifNames>, out: string): string[] {
+  const { work, options, settings, sides } = job;
+  const viewportWidth = (scenario.viewport ?? settings.viewport).width;
+  if (options.sideBySide) {
+    const width = options.width ?? defaultWidth(viewportWidth, true);
+    sideBySide(path.join(work, 'frames-before'), path.join(work, 'frames-after'), path.join(out, files.side), {
+      width,
+    });
+    return [files.side];
+  }
+  const width = options.width ?? scenario.width ?? defaultWidth(viewportWidth, false);
+  return sides.map(({ side }) => {
+    framesToGif(path.join(work, `frames-${side}`), path.join(out, files[side]), { width });
+    return files[side];
+  });
+}
+
+/** Pushes the GIFs to --dir, and prints the table for the PR's description. */
+function publish(
+  job: Recording,
+  { name, repo, out, made }: { name: string; repo: string; out: string; made: string[] },
+  dir: string,
+) {
+  const { root, options, settings, sides } = job;
+  const files = gifNames(name);
+  const head = git(root, 'rev-parse', '--short', 'HEAD');
+  const from = sides.some((s) => s.side === 'before') ? `${options.base} and ${head}` : head;
+  const sha = publishFiles(
+    gitIn(root),
+    made.map((file) => [`${dir}/${file}`, path.join(out, file)] as const),
+    {
+      message: `Add the ${name} GIFs for ${dir}\n\nRecorded from local builds of ${from} (with any uncommitted changes) by jbhirsh/ci's gif/cli.ts.`,
+      branch: options.branch,
+      push: options.push,
+    },
+  );
+  const at = (file: string) => (made.includes(file) ? `${dir}/${file}` : null);
+  const table = markdownTable(
+    repo,
+    sha,
+    [{ name, before: at(files.before), after: at(files.after), sideBySide: at(files.side) }],
+    { width: settings.cellWidth, base: options.base.replace(/^(origin|upstream)\//, '') },
+  );
+  console.log(`\nFor the PR description:\n\n${table}\n`);
+}
+
 // Builds "before" (--base) and "after", plays in the app's Playwright WebKit, and writes
 // pr-gif/<name>/. `gif.page` repos route http://gif.test, so nothing listens. Look through the GIFs
 // before publishing.
@@ -200,154 +350,35 @@ export async function main(argv: readonly string[]) {
   mkdirSync(out, { recursive: true });
 
   const work = mkdtempSync(path.join(tmpdir(), 'pr-gif-'));
-  const servers: ChildProcess[] = [];
-  const trees: string[] = [];
-  let browser: Browser | undefined;
-  const progress = { stopping: false };
-  // Each step alone, so one failure can't stop the rest or hide the original
-  // error. A second call awaits the first.
+  const started: Started = { servers: [], trees: [], stopping: false };
+  const job: Recording = { root, work, options, settings, started, sides: [] };
+  // A second call awaits the first.
   let cleaning: Promise<void> | undefined;
-  const cleanUp = () =>
-    (cleaning ??= (async () => {
-      await stopServers(servers);
-      await browser?.close().catch(() => {});
-      for (const tree of trees) {
-        try {
-          git(root, 'worktree', 'remove', '--force', tree);
-        } catch {
-          // Gone already.
-        }
-      }
-      if (options.keep) console.log(`pr-gif: kept ${work}`);
-      else rmSync(work, { recursive: true, force: true });
-    })());
+  const tidy = () => (cleaning ??= cleanUp(job));
   const interrupted = (signal: string) => {
-    progress.stopping = true;
-    void cleanUp().finally(() => process.exit(signal === 'SIGINT' ? 130 : 143));
+    started.stopping = true;
+    void tidy().finally(() => process.exit(signal === 'SIGINT' ? 130 : 143));
   };
   process.once('SIGINT', interrupted);
   process.once('SIGTERM', interrupted);
   try {
-    const sides: { side: Side; dist: string; tree: string }[] = [];
-    if (!options.afterOnly) {
-      const tree = path.join(work, 'base');
-      addBaseTree(root, options.base, tree);
-      trees.push(tree);
-      sides.push({ side: 'before', dist: path.join(work, 'dist-before'), tree });
-    }
-    sides.push({ side: 'after', dist: path.join(work, 'dist-after'), tree: root });
-    /**
-     * Passes on a side's failure, unless it's "before" and --before-may-fail
-     * says to go on with "after" alone.
-     */
-    const failed = (side: Side, error: unknown) => {
-      if (progress.stopping || side !== 'before' || !options.beforeMayFail) throw error;
-      console.warn(
-        `pr-gif: "before" failed (${error instanceof Error ? error.message : String(error)}); "after" alone, as for a screen main doesn't have`,
-      );
-      sides.splice(
-        sides.findIndex((s) => s.side === 'before'),
-        1,
-      );
-    };
-    for (const { side, dist, tree } of [...sides]) {
-      try {
-        build({
-          root,
-          cwd: tree,
-          outDir: dist,
-          mode: options.mode,
-          settings: settings.build,
-          page: settings.page,
-        });
-      } catch (error) {
-        failed(side, error);
-      }
-    }
-
-    const { webkit } = await appPlaywright(root);
-    // Ctrl-C is this script's to handle: Playwright's own would close the
-    // browser under the cleanup above. Playwright's own WebKit, always: a
-    // machine's PLAYWRIGHT_CHROMIUM_EXECUTABLE is no use to it.
-    browser = await webkit.launch({ handleSIGINT: false, handleSIGTERM: false }).catch((error: unknown) => {
-      throw new Error("pr-gif: WebKit didn't start. Install it with: npx playwright install --with-deps webkit", {
-        cause: error,
-      });
-    });
-    for (const { side, dist } of [...sides]) {
-      try {
-        const origin = settings.page ? PAGE_ORIGIN : await serve({ root, outDir: dist, host: settings.host, servers });
-        console.log(`pr-gif: recording ${side} at ${origin}`);
-        const frames = path.join(work, `frames-${side}`);
-        await recordSide({
-          browser,
-          scenario,
-          setup,
-          side,
-          origin,
-          frames,
-          options,
-          settings,
-          root,
-          dir: settings.page ? dist : undefined,
-        });
-      } catch (error) {
-        failed(side, error);
-      } finally {
-        await stopServers(servers);
-      }
-    }
-
-    const viewportWidth = (scenario.viewport ?? settings.viewport).width;
-    const made: string[] = [];
-    if (options.sideBySide) {
-      const width = options.width ?? defaultWidth(viewportWidth, true);
-      sideBySide(path.join(work, 'frames-before'), path.join(work, 'frames-after'), path.join(out, files.side), {
-        width,
-      });
-      made.push(files.side);
-    } else {
-      const width = options.width ?? scenario.width ?? defaultWidth(viewportWidth, false);
-      for (const { side } of sides) {
-        framesToGif(path.join(work, `frames-${side}`), path.join(out, files[side]), { width });
-        made.push(files[side]);
-      }
-    }
+    chooseSides(job);
+    buildSides(job);
+    await recordSides(job, scenario, setup);
+    const made = makeGifs(job, scenario, files, out);
     for (const file of made) {
       const note = sizeNote(path.join(out, file), statSync(path.join(out, file)).size);
       if (note.includes('over 5 MB')) console.warn(note);
       else console.log(note);
     }
     console.log('pr-gif: look through them before publishing.');
-
-    if (options.dir) {
-      const dir = options.dir;
-      const head = git(root, 'rev-parse', '--short', 'HEAD');
-      const from = sides.some((s) => s.side === 'before') ? `${options.base} and ${head}` : head;
-      const sha = publishFiles(
-        gitIn(root),
-        made.map((file) => [`${dir}/${file}`, path.join(out, file)] as const),
-        {
-          message: `Add the ${name} GIFs for ${dir}\n\nRecorded from local builds of ${from} (with any uncommitted changes) by jbhirsh/ci's gif/cli.ts.`,
-          branch: options.branch,
-          push: options.push,
-        },
-      );
-      const at = (file: string) => (made.includes(file) ? `${dir}/${file}` : null);
-      const table = markdownTable(
-        must(repo),
-        sha,
-        [{ name, before: at(files.before), after: at(files.after), sideBySide: at(files.side) }],
-        { width: settings.cellWidth, base: options.base.replace(/^(origin|upstream)\//, '') },
-      );
-      console.log(`\nFor the PR description:\n\n${table}\n`);
-    }
+    if (options.dir) publish(job, { name, repo: must(repo), out, made }, options.dir);
   } catch (error) {
     // What an interruption breaks on its way out (a page closed under a
     // step) is no news.
-    if (!progress.stopping) throw error;
+    if (!started.stopping) throw error;
   } finally {
-    await cleanUp();
+    await tidy();
     process.off('SIGINT', interrupted);
     process.off('SIGTERM', interrupted);
   }

@@ -22,7 +22,7 @@ type Slice = { screen: { width: number; height: number; items: Item[] }; pageHei
 const slices = (list: Slice[], calls: unknown[][] = []) => {
   let n = 0;
   return (async (...args: unknown[]) => {
-    if (args[2] !== 402)
+    if ((args[2] as { width?: number }).width !== 402)
       return {
         screen: { width: 1470, height: 100, items: [item('ok', 0, 0)] },
         png: Buffer.from('x'),
@@ -43,7 +43,8 @@ describe('how the page is captured', () => {
       [402],
     );
     expect(calls).toHaveLength(1);
-    const [url, steps, width, height, open, scope, band] = calls[0];
+    const [url, steps, options] = calls[0];
+    const { width, height, open, scope, band } = options as Record<string, unknown>;
     expect(String(url)).toMatch(/^file:\/\/.*index\.html#lint$/);
     expect(steps).toEqual([]);
     expect([width, height, open, scope, band]).toEqual([402, 8000, undefined, undefined, true]);

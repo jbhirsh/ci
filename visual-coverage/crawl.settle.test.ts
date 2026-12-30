@@ -13,7 +13,7 @@ describe('a load with saved data', () => {
       goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
       evaluate: async () => changed,
     } as unknown as Page;
-    await replay(page, 'http://app.test', '/', [], { saved: { key: 'value' } }, true);
+    await replay(page, 'http://app.test', '/', { steps: [], seams: { saved: { key: 'value' } }, saved: true });
     expect(settle).toHaveBeenCalledOnce();
   });
 });

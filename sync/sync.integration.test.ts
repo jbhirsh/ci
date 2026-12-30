@@ -11,10 +11,12 @@ import { importOnly } from '../lib/test-script.ts';
 import { writeFiles } from '../review/testApp.ts';
 import { CI_ROOT } from './manifest.ts';
 import { BRANCH } from './plan.ts';
-import { check, dryRun, ghGraphql, gitIn, main } from './sync.ts';
+import { check, dryRun, main } from './sync.ts';
+import { ghGraphql } from './merge.ts';
+import { gitIn } from './git.ts';
 import { PERSON } from './test-git.ts';
 import type { Api } from '../lib/comment.ts';
-import type { Git } from './sync.ts';
+import type { Git } from './git.ts';
 import {
   CI_SHA,
   HELLO,

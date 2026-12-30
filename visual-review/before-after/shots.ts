@@ -59,28 +59,31 @@ function openOf(v: unknown): Pick<ShotFacts, 'popups' | 'opened'> {
   return out;
 }
 
+/** One sidecar line's facts, kept for each picture it names. A line that is no object adds nothing. */
+function addLine(out: Map<string, ShotFacts>, text: string) {
+  let line: Record<string, unknown>;
+  try {
+    line = (JSON.parse(text) ?? {}) as Record<string, unknown>;
+  } catch {
+    return;
+  }
+  if (!Array.isArray(line.pngs)) return;
+  const facts: ShotFacts = {
+    path: typeof line.path === 'string' ? line.path.slice(0, 200) : undefined,
+    ...openOf(line.open),
+    width: size(line.width) || undefined,
+    parts: partsOf(line.parts),
+  };
+  for (const png of line.pngs) if (typeof png === 'string') out.set(png, facts);
+}
+
 /** Each shot's facts by its path in the tree. */
 export function shotFacts(dir: string): Map<string, ShotFacts> {
   const out = new Map<string, ShotFacts>();
   for (const file of globSync('**/coverage/shots-*.jsonl', { cwd: dir }).sort()) {
     const full = path.join(dir, file);
     if (!statSync(full).isFile() || statSync(full).size > MAX_SIDECAR) continue;
-    for (const text of readFileSync(full, 'utf8').split('\n')) {
-      let line: Record<string, unknown>;
-      try {
-        line = (JSON.parse(text) ?? {}) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-      if (!Array.isArray(line.pngs)) continue;
-      const facts: ShotFacts = {
-        path: typeof line.path === 'string' ? line.path.slice(0, 200) : undefined,
-        ...openOf(line.open),
-        width: size(line.width) || undefined,
-        parts: partsOf(line.parts),
-      };
-      for (const png of line.pngs) if (typeof png === 'string') out.set(png, facts);
-    }
+    for (const text of readFileSync(full, 'utf8').split('\n')) addLine(out, text);
   }
   return out;
 }

@@ -129,11 +129,7 @@ async function measureState(
     const { screen, pageHeight, scrollY } = await grab(
       `${pathToFileURL(file).href}#lint`,
       from ? [...steps, { slice: from }] : steps,
-      width,
-      PAGE_HEIGHT,
-      undefined,
-      undefined,
-      true,
+      { width, height: PAGE_HEIGHT, band: true },
     );
     return { screen, pageHeight, scrollY };
   };

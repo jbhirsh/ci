@@ -61,6 +61,30 @@ function knipItems(value: unknown): unknown[] {
   return [];
 }
 
+/** Records one finding of `type`: how the report shows it, and what tells it from the others. */
+type Add = (type: string, entry: string, key: string) => void;
+
+/** One entry of knip's `issues`: the findings it holds for its file. */
+function addIssue(issue: unknown, add: Add) {
+  const fields = record(issue);
+  const file = typeof fields.file === 'string' ? fields.file : '?';
+  for (const [type, value] of Object.entries(fields)) {
+    if (KNIP_NOT_FINDINGS.has(type)) continue;
+    // An unused file is the finding itself, with no name beside it.
+    if (type === 'files' && (value === true || namedItems(knipItems(value)).length > 0)) {
+      add('files', `\`${file}\``, file);
+      continue;
+    }
+    for (const item of knipItems(value)) {
+      const named = namedItems(item);
+      if (named.length === 0) continue;
+      const where = must(named[0]).line ? `${file}:${must(named[0]).line}` : file;
+      const names = named.map((n) => n.name);
+      add(type, `${names.map((n) => `\`${n}\``).join(', ')} in \`${where}\``, `${file} ${names.join(',')}`);
+    }
+  }
+}
+
 /**
  * knip's `--reporter json` output as findings, grouped by type, each named
  * with its file and line. `config` is the knip config file, for the advice.
@@ -68,7 +92,7 @@ function knipItems(value: unknown): unknown[] {
 export function knipFindings(report: unknown, config: string): Findings {
   const byType: Map<string, string[]> = new Map();
   const keys: string[] = [];
-  const add = (type: string, entry: string, key: string) => {
+  const add: Add = (type, entry, key) => {
     byType.set(type, [...(byType.get(type) ?? []), entry]);
     keys.push(`${type} ${key}`);
   };
@@ -76,25 +100,7 @@ export function knipFindings(report: unknown, config: string): Findings {
   for (const file of list(record(report).files)) {
     if (typeof file === 'string') add('files', `\`${file}\``, file);
   }
-  for (const issue of list(record(report).issues)) {
-    const fields = record(issue);
-    const file = typeof fields.file === 'string' ? fields.file : '?';
-    for (const [type, value] of Object.entries(fields)) {
-      if (KNIP_NOT_FINDINGS.has(type)) continue;
-      // An unused file is the finding itself, with no name beside it.
-      if (type === 'files' && (value === true || namedItems(knipItems(value)).length > 0)) {
-        add('files', `\`${file}\``, file);
-        continue;
-      }
-      for (const item of knipItems(value)) {
-        const named = namedItems(item);
-        if (named.length === 0) continue;
-        const where = must(named[0]).line ? `${file}:${must(named[0]).line}` : file;
-        const names = named.map((n) => n.name);
-        add(type, `${names.map((n) => `\`${n}\``).join(', ')} in \`${where}\``, `${file} ${names.join(',')}`);
-      }
-    }
-  }
+  for (const issue of list(record(report).issues)) addIssue(issue, add);
   const count = [...byType.values()].reduce((sum, entries) => sum + entries.length, 0);
   if (count === 0) return { count, markdown: '', keys };
   const sections = [...byType].map(

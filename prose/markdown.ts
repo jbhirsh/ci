@@ -86,43 +86,55 @@ function plain(text: string): string {
 /** What ends a paragraph inside a line: a line break, as on the page, or a block's own tag. */
 const BREAK = /<br\s*\/?>|<\/?(?:li|p|td|th|tr|div|h[1-6]|ul|ol|table|details)\b[^>]*>/i;
 
+/** The paragraphs being gathered, and where in the Markdown the reader is. */
+type Gathering = { out: string[]; current: string; blank: boolean; inList: boolean };
+
+function end(at: Gathering) {
+  for (const part of at.current.split(BREAK)) at.out.push(plain(part));
+  at.current = '';
+}
+
+/** Whether this line is indented code, which also moves `at` past it. */
+function isCode(at: Gathering, raw: string, line: string): boolean {
+  // Four spaces after a blank line are code, unless they indent a list item's next paragraph.
+  const code = at.blank && !at.inList && /^(?: {4}|\t)/.test(raw);
+  if (at.blank && line !== '' && !/^\s/.test(raw)) at.inList = false;
+  at.blank = line === '' || code;
+  return code;
+}
+
+/** A table row: each cell is a paragraph of its own. */
+function takeRow(at: Gathering, line: string) {
+  end(at);
+  for (const cell of line.split(/(?<!\\)\|/)) {
+    at.current = cell;
+    end(at);
+  }
+}
+
+/** A line of a paragraph, or the first of a list item. */
+function takeText(at: Gathering, line: string) {
+  const item = /^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s)?(.*)/.exec(line);
+  if (item) {
+    end(at);
+    at.inList = true;
+  }
+  // An item can hold a quote and nothing else.
+  if (!item?.[1]?.startsWith('>')) at.current += ` ${item ? item[1] : line}`;
+}
+
 /** The Markdown's paragraphs, list items and table cells, as plain text. */
 export function paragraphsOf(markdown: string): string[] {
-  const out: string[] = [];
-  let current = '';
-  // Four spaces after a blank line are code, unless they indent a list item's next paragraph.
-  let blank = true;
-  let inList = false;
-  const end = () => {
-    for (const part of current.split(BREAK)) out.push(plain(part));
-    current = '';
-  };
+  const at: Gathering = { out: [], current: '', blank: true, inList: false };
   for (const raw of withoutBlocks(markdown).split('\n')) {
     const line = raw.trim();
-    const code: boolean = blank && !inList && /^(?: {4}|\t)/.test(raw);
-    if (blank && line !== '' && !/^\s/.test(raw)) inList = false;
-    blank = line === '' || code;
-    if (code) continue;
-    if (line === '' || /^(?:#{1,6}(?:\s|$)|[-*_=\s]{3,}$|>)/.test(line)) {
-      end();
-    } else if (line.startsWith('|')) {
-      end();
-      for (const cell of line.split(/(?<!\\)\|/)) {
-        current = cell;
-        end();
-      }
-    } else {
-      const item = /^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s)?(.*)/.exec(line);
-      if (item) {
-        end();
-        inList = true;
-      }
-      // An item can hold a quote and nothing else.
-      if (!item?.[1]?.startsWith('>')) current += ` ${item ? item[1] : line}`;
-    }
+    if (isCode(at, raw, line)) continue;
+    if (line === '' || /^(?:#{1,6}(?:\s|$)|[-*_=\s]{3,}$|>)/.test(line)) end(at);
+    else if (line.startsWith('|')) takeRow(at, line);
+    else takeText(at, line);
   }
-  end();
-  return out.filter((p) => /[\p{L}\p{N}]/u.test(p));
+  end(at);
+  return at.out.filter((p) => /[\p{L}\p{N}]/u.test(p));
 }
 
 /**

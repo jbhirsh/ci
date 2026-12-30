@@ -24,6 +24,85 @@ export function sideOf(dir: string): string {
   return existsSync(path.join(dir, 'visual-shots/coverage')) ? 'visual-shots/coverage' : 'coverage';
 }
 
+type Pictures = { pngs: Set<string>; hash: (rel: string) => string };
+
+/** A shot line's shots, one a picture. A line that is no object is kept, to be reported. */
+function shotsOfLine(line: string, { pngs, hash }: Pictures): unknown[] {
+  if (!line.trim()) return [];
+  let l: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(line);
+    if (!parsed || typeof parsed !== 'object') throw new Error('not an object');
+    l = parsed as Record<string, unknown>;
+  } catch {
+    return [line];
+  }
+  const list = Array.isArray(l.pngs) ? l.pngs : [];
+  return list.map((png) => {
+    const rel = typeof png === 'string' ? png : '';
+    return {
+      name: l.name,
+      path: l.path,
+      open: l.open,
+      png: rel,
+      generated: l.generated,
+      why: l.why,
+      hash: pngs.has(rel) ? hash(rel) : undefined,
+    };
+  });
+}
+
+function shotsIn(dir: string, side: string, pictures: Pictures): unknown[] {
+  return globSync(`${side}/shots-*.jsonl`, { cwd: dir })
+    .sort()
+    .flatMap((file) => readFileSync(path.join(dir, file), 'utf8').split('\n'))
+    .flatMap((line) => shotsOfLine(line, pictures));
+}
+
+type Offer = { via: string; on: Set<string>; at: Record<string, string> };
+
+/** One offered item of a project's crawl, added to what is already offered under its key. */
+function takeOffer(item: Record<string, unknown> | null, project: unknown, offered: Map<string, Offer>) {
+  if (!item || typeof item.key !== 'string') return;
+  const steps = Array.isArray(item.steps)
+    ? (item.steps as ({ name?: unknown } | null)[]).map((s) => String(s?.name))
+    : [];
+  const via = steps.length > 0 ? `clicking ${steps.join(' then ')}` : 'a link';
+  // A key only saved data reaches: on a blank device the clicks open nothing.
+  const on = offered.get(item.key)?.on ?? new Set<string>();
+  const at = offered.get(item.key)?.at ?? {};
+  if (typeof project === 'string') on.add(project);
+  if (typeof project === 'string' && typeof item.path === 'string') at[project] = item.path;
+  offered.set(item.key, { via: item.saved === true ? `${via}, with saved data` : via, on, at });
+}
+
+/** Adds the keys one project's crawl looked for to what it had already. */
+function addLooked(looked: Record<string, string[]>, { project, looked: keys }: Record<string, unknown>) {
+  if (typeof project !== 'string' || !Array.isArray(keys)) return;
+  looked[project] = [...(looked[project] ?? []), ...keys.map(String)];
+}
+
+/** What each project's crawl offered, passed over, skipped, capped and failed to shoot. */
+function offersIn(dir: string, side: string) {
+  const offered = new Map<string, { via: string; on: Set<string>; at: Record<string, string> }>();
+  const looked: Record<string, string[]> = {};
+  const attempts = new Map<string, string>();
+  const skipped = new Set<string>();
+  const capped = new Set<string>();
+  for (const file of globSync(`${side}/offered-*.json`, { cwd: dir }).sort()) {
+    const o = (jsonOf(path.join(dir, file)) ?? {}) as Record<string, unknown>;
+    addLooked(looked, o);
+    for (const item of Array.isArray(o.offered) ? (o.offered as (Record<string, unknown> | null)[]) : []) {
+      takeOffer(item, o.project, offered);
+    }
+    for (const [key, error] of Object.entries((o.failed ?? {}) as Record<string, unknown>))
+      attempts.set(key, String(error));
+    for (const s of Array.isArray(o.skipped) ? o.skipped : []) skipped.add(String(s));
+    for (const s of Array.isArray(o.capped) ? o.capped : []) capped.add(String(s));
+  }
+  return { offered, looked, attempts, skipped, capped };
+}
+
 /**
  * The facts of one folder.
  *
@@ -42,62 +121,9 @@ export function readFacts(
       .update(readFileSync(path.join(dir, rel)))
       .digest('hex');
 
-  const shots: unknown[] = [];
-  for (const file of globSync(`${side}/shots-*.jsonl`, { cwd: dir }).sort()) {
-    for (const line of readFileSync(path.join(dir, file), 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      let l: Record<string, unknown>;
-      try {
-        const parsed: unknown = JSON.parse(line);
-        if (!parsed || typeof parsed !== 'object') throw new Error('not an object');
-        l = parsed as Record<string, unknown>;
-      } catch {
-        shots.push(line);
-        continue;
-      }
-      const list = Array.isArray(l.pngs) ? l.pngs : [];
-      for (const png of list) {
-        const rel = typeof png === 'string' ? png : '';
-        shots.push({
-          name: l.name,
-          path: l.path,
-          open: l.open,
-          png: rel,
-          generated: l.generated,
-          why: l.why,
-          hash: pngs.has(rel) ? hash(rel) : undefined,
-        });
-      }
-    }
-  }
+  const shots = shotsIn(dir, side, { pngs, hash });
 
-  const offered = new Map<string, { via: string; on: Set<string>; at: Record<string, string> }>();
-  const looked: Record<string, string[]> = {};
-  const attempts = new Map<string, string>();
-  const skipped = new Set<string>();
-  const capped = new Set<string>();
-  for (const file of globSync(`${side}/offered-*.json`, { cwd: dir }).sort()) {
-    const o = (jsonOf(path.join(dir, file)) ?? {}) as Record<string, unknown>;
-    if (typeof o.project === 'string' && Array.isArray(o.looked))
-      looked[o.project] = [...(looked[o.project] ?? []), ...o.looked.map(String)];
-    for (const item of Array.isArray(o.offered) ? (o.offered as (Record<string, unknown> | null)[]) : []) {
-      if (!item || typeof item.key !== 'string') continue;
-      const steps = Array.isArray(item.steps)
-        ? (item.steps as ({ name?: unknown } | null)[]).map((s) => String(s?.name))
-        : [];
-      const via = steps.length > 0 ? `clicking ${steps.join(' then ')}` : 'a link';
-      // A key only saved data reaches: on a blank device the clicks open nothing.
-      const on = offered.get(item.key)?.on ?? new Set<string>();
-      const at = offered.get(item.key)?.at ?? {};
-      if (typeof o.project === 'string') on.add(o.project);
-      if (typeof o.project === 'string' && typeof item.path === 'string') at[o.project] = item.path;
-      offered.set(item.key, { via: item.saved === true ? `${via}, with saved data` : via, on, at });
-    }
-    for (const [key, error] of Object.entries((o.failed ?? {}) as Record<string, unknown>))
-      attempts.set(key, String(error));
-    for (const s of Array.isArray(o.skipped) ? o.skipped : []) skipped.add(String(s));
-    for (const s of Array.isArray(o.capped) ? o.capped : []) capped.add(String(s));
-  }
+  const { offered, looked, attempts, skipped, capped } = offersIn(dir, side);
 
   return {
     offered: [...offered].map(([key, { via, on, at }]) => ({

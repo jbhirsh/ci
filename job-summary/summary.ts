@@ -174,6 +174,118 @@ export type Built = {
   report: string | null;
 };
 
+type Histories = {
+  env: Record<string, string | undefined>;
+  gh: Gh;
+  io: Io;
+  repo: string;
+  job: string;
+  run: Run;
+  until: number;
+  clock: () => number;
+  /** the repository's default branch */
+  branch: string;
+  /** whether this job measured anything to compare */
+  measure: boolean;
+};
+
+/** The job's earlier runs, and for measurements main's runs of the named event, else this one. */
+async function histories({ env, gh, io, repo, job, run, until, clock, branch, measure }: Histories) {
+  const options = { count: HISTORY, gh, record: io.download, clock };
+  const past = await history(repo, run, branch, job, { ...options, until });
+  // Own time limit, as the steps' may be spent and a probe's job is short.
+  const measured = measure
+    ? await history(repo, run, branch, job, {
+        ...options,
+        until: clock() + HISTORY_MS,
+        only: { event: env.MEASUREMENTS_HISTORY_EVENT || env.GITHUB_EVENT_NAME, branches: [branch] },
+      })
+    : [];
+  return { past, measured };
+}
+
+type Gathered = {
+  /** why this job's run couldn't be read, or '' */
+  problem: string;
+  run: Run | null;
+  thisJob: Job | null;
+  past: PastRun[];
+  measured: PastRun[];
+};
+
+/** This job in the current run, and its earlier runs; a problem instead when it can't be found. */
+async function gather(asked: Omit<Histories, 'run' | 'branch'>): Promise<Gathered> {
+  const { env, gh, job } = asked;
+  const none = { run: null, thisJob: null, past: [], measured: [] };
+  const found = await current(env, gh);
+  if ('problem' in found) return { ...none, problem: found.problem };
+  const thisJob = found.jobs.find((j) => j.name === job) ?? null;
+  if (!thisJob) {
+    const names = found.jobs.map((j) => `"${j.name}"`).join(', ');
+    return { ...none, problem: `no job named "${job}" in this attempt; it has ${names || 'none'}.` };
+  }
+  const { run, defaultBranch: branch } = found;
+  return { problem: '', run, thisJob, ...(await histories({ ...asked, run, branch })) };
+}
+
+/** Puts each test worth reading's snippet into the model. */
+function addSnippets(
+  model: ReturnType<typeof buildModel>,
+  titled: Parameters<typeof locate>[0],
+  { files, read }: { files: Parameters<typeof locate>[2]; read: Parameters<typeof locate>[3] },
+) {
+  const wanted = noteworthy(model);
+  if (!wanted.size || !model.tests) return;
+  const snippets = locate(
+    titled.filter((t) => wanted.has(t.name)),
+    wanted,
+    files,
+    read,
+  );
+  for (const t of model.tests) t.code = snippets.get(t.name)?.code ?? t.code;
+}
+
+/** Reads a file there may be none of: null when unnamed or unreadable. */
+const optionalRead = (read: (file: string) => string) => (file: string | undefined) => {
+  if (!file) return null;
+  try {
+    return read(file);
+  } catch {
+    return null;
+  }
+};
+
+/** The notes read, or one saying a named file couldn't be. */
+function notesOf(named: string | undefined, text: string | null): [string, string][] {
+  if (text !== null) return parseNotes(text);
+  return named ? [['Notes', `${named} couldn't be read`]] : [];
+}
+
+/** The commits of this run and the earlier ones, newest first. */
+const commitsOf = (past: PastRun[], run: Run) =>
+  [...past]
+    .reverse()
+    .map((p) => p.run)
+    .concat(run)
+    .map((r) => ({ sha: r.head_sha, branch: r.head_branch ?? '' }));
+
+/** The load samples read against this job's start, or none. */
+function loadOf(text: string | null, job: Job | null, now: number) {
+  const started = Date.parse(job?.started_at ?? '');
+  if (!text || !job || !Number.isFinite(started)) return [];
+  return parseLoad(text, started, jobSeconds(job, now));
+}
+
+/** The settle setting as a number, null when unset or not one. */
+const settleOf = (given: string | undefined) => (given && Number.isFinite(Number(given)) ? Number(given) : null);
+
+/** The run's report link. A fork's run isn't published (job-reports.yml), so it has none. */
+function linkOf(run: Run | null, { base, repo, artifact }: { base: string; repo: string; artifact: string }) {
+  if (!run || !base) return '';
+  if (run.head_repository && run.head_repository.full_name !== repo) return '';
+  return reportUrl(base, run.id, artifact);
+}
+
 export async function build(env: Record<string, string | undefined>, gh: Gh, io: Io = {}): Promise<Built> {
   const read = io.read ?? ((f) => readFileSync(f, 'utf8'));
   const clock = io.clock ?? Date.now;
@@ -183,76 +295,25 @@ export async function build(env: Record<string, string | undefined>, gh: Gh, io:
   if (!job) throw new Error('JOB is not set');
   const repo = env.GITHUB_REPOSITORY ?? '';
   const tests = readTests(env.JUNIT ?? '', read, io.glob);
-  const optional = (file: string | undefined) => {
-    if (!file) return null;
-    try {
-      return read(file);
-    } catch {
-      return null;
-    }
-  };
+  const optional = optionalRead(read);
   // Without a notes or load input, what job-summary/note and
   // job-summary/sample-load left in RUNNER_TEMP, if they ran.
   const left = telemetryFiles(env);
   const notesText = optional(env.NOTES || left?.notes);
-  const notes: [string, string][] =
-    notesText !== null ? parseNotes(notesText) : env.NOTES ? [['Notes', `${env.NOTES} couldn't be read`]] : [];
-  const settle = Number(env.SETTLE);
-
-  let problem = '';
-  let run: Run | null = null;
-  let thisJob: Job | null = null;
-  let past: PastRun[] = [];
+  const notes = notesOf(env.NOTES, notesText);
   const results = env.MEASUREMENTS ? readMeasurements(env.MEASUREMENTS, read) : null;
-  let measured: PastRun[] = [];
   // One time limit for reading the history and asking git about it.
   const until = clock() + HISTORY_MS;
-  const found = await current(env, gh);
-  if ('problem' in found) {
-    problem = found.problem;
-  } else {
-    thisJob = found.jobs.find((j) => j.name === job) ?? null;
-    if (!thisJob) {
-      const names = found.jobs.map((j) => `"${j.name}"`).join(', ');
-      problem = `no job named "${job}" in this attempt; it has ${names || 'none'}.`;
-    } else {
-      run = found.run;
-      past = await history(repo, run, found.defaultBranch, job, HISTORY, gh, io.download, until, clock);
-      // Measurements against main's runs of the named event, else this one. Own time limit, as the steps' may be
-      // spent and a probe's job is short.
-      if (results)
-        measured = await history(
-          repo,
-          run,
-          found.defaultBranch,
-          job,
-          HISTORY,
-          gh,
-          io.download,
-          clock() + HISTORY_MS,
-          clock,
-          {
-            event: env.MEASUREMENTS_HISTORY_EVENT || env.GITHUB_EVENT_NAME,
-            branches: [found.defaultBranch],
-          },
-        );
-    }
-  }
+  const asked = { env, gh, io, repo, job, until, clock, measure: Boolean(results) };
+  const { problem, run, thisJob, past, measured } = await gather(asked);
 
   const base = env.REPORT_BASE || pagesBase(repo);
   const artifact = artifactName(job);
   const files = tests ? trackedFiles(git) : [];
   const titled = (tests ?? []).map((t) => ({ ...t, title: parts(t).title }));
   const located = locate(titled, new Set(), files, read);
-  const commits = run
-    ? [...past]
-        .reverse()
-        .map((p) => p.run)
-        .concat(run)
-        .map((r) => ({ sha: r.head_sha, branch: r.head_branch ?? '' }))
-    : [];
+  const commits = run ? commitsOf(past, run) : [];
   const changed = tests && run ? changedFiles(commits, git, until, clock) : [];
-  const started = Date.parse(thisJob?.started_at ?? '');
   const loadText = optional(env.LOAD || left?.load);
   const model = buildModel({
     repo,
@@ -270,27 +331,15 @@ export async function build(env: Record<string, string | undefined>, gh: Gh, io:
     changed,
     reportOf: (id) => reportUrl(base, id, artifact),
     notes,
-    load: loadText && thisJob && Number.isFinite(started) ? parseLoad(loadText, started, jobSeconds(thisJob, now)) : [],
-    settle: Number.isFinite(settle) && env.SETTLE ? settle : null,
+    load: loadOf(loadText, thisJob, now),
+    settle: settleOf(env.SETTLE),
     measurements: results && { results, past: measured },
   });
-  // Snippets only for the tests worth reading, now that the model says which.
-  const wanted = noteworthy(model);
-  if (wanted.size && model.tests) {
-    const snippets = locate(
-      titled.filter((t) => wanted.has(t.name)),
-      wanted,
-      files,
-      read,
-    );
-    for (const t of model.tests) t.code = snippets.get(t.name)?.code ?? t.code;
-  }
+  addSnippets(model, titled, { files, read });
   // Measurements only when the file held some: an unreadable one must not
   // put an empty run in their history.
   const kept = results?.measurements.length ? recorded(results) : undefined;
-  // A fork's run isn't published (job-reports.yml), so it has no report to link.
-  const fork = Boolean(run?.head_repository && run.head_repository.full_name !== repo);
-  const link = run && base && !fork ? reportUrl(base, run.id, artifact) : '';
+  const link = linkOf(run, { base, repo, artifact });
   return {
     markdown: render(model, link),
     section: section(model, link),

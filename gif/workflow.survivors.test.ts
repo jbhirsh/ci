@@ -2,7 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { main, parseApiFiles, parseInputs, readManifest, recordedBy, writeManifest } from './workflow.ts';
+import { main, parseInputs, readManifest, writeManifest } from './workflow.ts';
+import { recordedBy } from './run-check.ts';
+import { parseApiFiles } from './changes.ts';
 
 const SHA = 'a'.repeat(40);
 

@@ -44,17 +44,13 @@ export type Look = {
   height: number;
 };
 
-/**
- * The places where the mask is set, largest first, at most MAX_PLACES.
- *
- * @param mask one byte a pixel, 1 where it differs
- * @param width
- * @param height
- */
-export function places(mask: Uint8Array, width: number, height: number): Box[] {
-  type Cell = { cx: number; cy: number; x0: number; y0: number; x1: number; y1: number; n: number };
+type Extent = { x0: number; y0: number; x1: number; y1: number; n: number };
+type Cell = Extent & { cx: number; cy: number };
+const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
+
+/** Each cell of the grid holding a set pixel, with the span of those in it. */
+function cellsOf(mask: Uint8Array, width: number, height: number): Map<string, Cell> {
   const cells = new Map<string, Cell>();
-  const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
   mask.subarray(0, width * height).forEach((set, i) => {
     if (!set) return;
     const x = i % width;
@@ -62,16 +58,34 @@ export function places(mask: Uint8Array, width: number, height: number): Box[] {
     const cx = Math.floor(x / GAP);
     const cy = Math.floor(y / GAP);
     const c = cells.get(keyOf(cx, cy));
-    if (c) {
-      c.x0 = Math.min(c.x0, x);
-      c.y0 = Math.min(c.y0, y);
-      c.x1 = Math.max(c.x1, x);
-      c.y1 = Math.max(c.y1, y);
-      c.n++;
-    } else cells.set(keyOf(cx, cy), { cx, cy, x0: x, y0: y, x1: x, y1: y, n: 1 });
+    if (c) take(c, { x0: x, y0: y, x1: x, y1: y, n: 1 });
+    else cells.set(keyOf(cx, cy), { cx, cy, x0: x, y0: y, x1: x, y1: y, n: 1 });
   });
-  // Join cells that touch, by flood fill.
-  const groups: { x0: number; y0: number; x1: number; y1: number; n: number }[] = [];
+  return cells;
+}
+
+/** Widens an extent to take in another. */
+function take(into: Extent, c: Extent) {
+  into.x0 = Math.min(into.x0, c.x0);
+  into.y0 = Math.min(into.y0, c.y0);
+  into.x1 = Math.max(into.x1, c.x1);
+  into.y1 = Math.max(into.y1, c.y1);
+  into.n += c.n;
+}
+
+/** The cells touching one, itself among them. */
+const around = (cells: Map<string, Cell>, c: Cell): [string, Cell][] =>
+  [-1, 0, 1].flatMap((dy) =>
+    [-1, 0, 1].flatMap((dx): [string, Cell][] => {
+      const key = keyOf(c.cx + dx, c.cy + dy);
+      const next = cells.get(key);
+      return next ? [[key, next]] : [];
+    }),
+  );
+
+/** Join cells that touch, by flood fill. */
+function joined(cells: Map<string, Cell>): Extent[] {
+  const groups: Extent[] = [];
   const seen = new Set<string>();
   for (const [start, first] of cells) {
     if (seen.has(start)) continue;
@@ -80,24 +94,27 @@ export function places(mask: Uint8Array, width: number, height: number): Box[] {
     seen.add(start);
     while (todo.length > 0) {
       const c = todo.pop() as Cell;
-      group.x0 = Math.min(group.x0, c.x0);
-      group.y0 = Math.min(group.y0, c.y0);
-      group.x1 = Math.max(group.x1, c.x1);
-      group.y1 = Math.max(group.y1, c.y1);
-      group.n += c.n;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const key = keyOf(c.cx + dx, c.cy + dy);
-          const next = cells.get(key);
-          if (next && !seen.has(key)) {
-            seen.add(key);
-            todo.push(next);
-          }
-        }
+      take(group, c);
+      for (const [key, next] of around(cells, c)) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+        todo.push(next);
       }
     }
     groups.push(group);
   }
+  return groups;
+}
+
+/**
+ * The places where the mask is set, largest first, at most MAX_PLACES.
+ *
+ * @param mask one byte a pixel, 1 where it differs
+ * @param width
+ * @param height
+ */
+export function places(mask: Uint8Array, width: number, height: number): Box[] {
+  const groups = joined(cellsOf(mask, width, height));
   return groups
     .sort((a, b) => b.n - a.n || a.y0 - b.y0 || a.x0 - b.x0)
     .slice(0, MAX_PLACES)

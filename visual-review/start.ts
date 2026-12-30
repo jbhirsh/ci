@@ -36,6 +36,29 @@ function screenshots(api: Api, repo: string, main: string): string | null {
   return settings((config['visual-review'] ?? {}) as Record<string, unknown>)?.workflow ?? null;
 }
 
+/** Starts the review, retrying GitHub's own failure once. Why the app takes no start, if it doesn't. */
+function dispatched(dispatch: () => void): string | undefined {
+  try {
+    try {
+      dispatch();
+    } catch (error) {
+      // GitHub's own failure gets one more try. A lost start would leave a tick unread.
+      if ((statusOf(error) ?? 500) < 500) throw error;
+      dispatch();
+    }
+    return undefined;
+  } catch (error) {
+    // Until the app's sync, its caller takes no dispatch and still starts on this run's finish.
+    if (statusOf(error) === 422 && /workflow_dispatch/.test(String((error as { stderr?: unknown }).stderr ?? error))) {
+      return "The app's visual review isn't started by hand yet.";
+    }
+    if (statusOf(error) === 404) return 'This repository has no visual review caller.';
+    // A caller without `actions: write` is one not synced yet, as above.
+    if (statusOf(error) === 403) return "This job's token can't start visual review yet.";
+    throw error;
+  }
+}
+
 /** Starts it, or says why not. */
 export function start(env: Record<string, string | undefined>, api: Api = ghApi): string {
   const { GITHUB_REPOSITORY: repo = '', PR_NUMBER: number = '', DEFAULT_BRANCH: main = 'main' } = env;
@@ -51,26 +74,10 @@ export function start(env: Record<string, string | undefined>, api: Api = ghApi)
   if (!stale && latestRun(api, repo, workflow, sha) === null) {
     return `Nothing to review yet: the screenshots of ${sha.slice(0, 7)} start it when they finish.`;
   }
-  const dispatch = () =>
-    api('POST', `repos/${repo}/actions/workflows/${CALLER}/dispatches`, { ref: main, inputs: { pr: number, sha } });
-  try {
-    try {
-      dispatch();
-    } catch (error) {
-      // GitHub's own failure gets one more try. A lost start would leave a tick unread.
-      if ((statusOf(error) ?? 500) < 500) throw error;
-      dispatch();
-    }
-  } catch (error) {
-    // Until the app's sync, its caller takes no dispatch and still starts on this run's finish.
-    if (statusOf(error) === 422 && /workflow_dispatch/.test(String((error as { stderr?: unknown }).stderr ?? error))) {
-      return "The app's visual review isn't started by hand yet.";
-    }
-    if (statusOf(error) === 404) return 'This repository has no visual review caller.';
-    // A caller without `actions: write` is one not synced yet, as above.
-    if (statusOf(error) === 403) return "This job's token can't start visual review yet.";
-    throw error;
-  }
+  const refused = dispatched(() =>
+    api('POST', `repos/${repo}/actions/workflows/${CALLER}/dispatches`, { ref: main, inputs: { pr: number, sha } }),
+  );
+  if (refused) return refused;
   return `Started visual review of #${number} at ${sha.slice(0, 7)}.`;
 }
 

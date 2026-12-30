@@ -113,6 +113,32 @@ export async function oidcToken(env: Record<string, string | undefined>, fetchIm
 /** A spent subscription window's `api_error`. Its text ("your 5-hour limit") names no usage limit (BoardGames #320). */
 const USAGE_LIMIT = 'usage_limit_reached';
 
+/** What a failed result itself says went wrong. */
+function resultErrors(result: ReturnType<typeof lastResult>): string[] {
+  if (result?.is_error !== true) return [];
+  const said = typeof result.result === 'string' ? [result.result] : [];
+  return Array.isArray(result.errors) ? [...said, ...result.errors.map(String)] : said;
+}
+
+/** The API errors the assistant's messages carry, and whether one is billing or a usage limit. */
+function apiErrors(messages: unknown[]) {
+  const errors: string[] = [];
+  let billing = false;
+  let usage = false;
+  for (const m of messages) {
+    const message = (m && typeof m === 'object' ? m : {}) as {
+      type?: unknown;
+      error?: unknown;
+      api_error?: unknown;
+    };
+    if (message.type !== 'assistant' || typeof message.error !== 'string') continue;
+    if (message.error === 'billing_error') billing = true;
+    if (message.api_error === USAGE_LIMIT) usage = true;
+    errors.push(JSON.stringify(m));
+  }
+  return { errors, billing, usage };
+}
+
 /**
  * Why a failed pass stopped, not the PR's fault: credit, spend or usage limit, else null. Read from
  * API errors, never reviewer text. Transient limits and overloads aren't stops.
@@ -124,25 +150,10 @@ export function stoppedBy(messages: unknown[], failure: string): 'credit' | 'lim
   const result = lastResult(messages);
   const failed = failure !== '' || result?.is_error === true;
   if (!failed) return null;
-  const errors: string[] = [failure];
-  if (result?.is_error === true) {
-    if (typeof result.result === 'string') errors.push(result.result);
-    if (Array.isArray(result.errors)) errors.push(...result.errors.map(String));
-  }
-  let billing = false;
-  let usage = result?.is_error === true && result.api_error === USAGE_LIMIT;
-  for (const m of messages) {
-    const message = (m && typeof m === 'object' ? m : {}) as {
-      type?: unknown;
-      error?: unknown;
-      api_error?: unknown;
-    };
-    if (message.type === 'assistant' && typeof message.error === 'string') {
-      if (message.error === 'billing_error') billing = true;
-      if (message.api_error === USAGE_LIMIT) usage = true;
-      errors.push(JSON.stringify(m));
-    }
-  }
+  const seen = apiErrors(messages);
+  const errors = [failure, ...resultErrors(result), ...seen.errors];
+  const billing = seen.billing;
+  const usage = seen.usage || (result?.is_error === true && result.api_error === USAGE_LIMIT);
   const text = errors.join('\n');
   if (billing || /credit balance is too low/i.test(text)) return 'credit';
   if (usage || /(spend|spending|usage) limit/i.test(text)) return 'limit';
@@ -413,6 +424,69 @@ async function attempt({
   };
 }
 
+/** The API attempt's sign-in: the key, or else a fresh OIDC token for federation. */
+async function apiSignIn({
+  env,
+  temp,
+  fetchImpl,
+}: {
+  env: Record<string, string | undefined>;
+  temp: string;
+  fetchImpl: Awaited<ReturnType<typeof sdkRun>>['fetchImpl'];
+}) {
+  let tokenFile: string | null = null;
+  let refresh: (() => Promise<void>) | undefined;
+  // Fetched only when the API attempt runs.
+  if (!env.ANTHROPIC_API_KEY) {
+    // Fresh per attempt, as reuse gives `jti_reused`. It lasts 5 minutes, so identity.ts
+    // rewrites the file (ci#360).
+    tokenFile = path.join(temp, 'oidc-token');
+    refresh = await signedIn(tokenFile, () => oidcToken(env, fetchImpl));
+  }
+  return { auth: 'api' as const, tokenFile, refresh };
+}
+
+type AttemptInput = Parameters<typeof attempt>[0];
+type Outcome = Attempt;
+
+/** The stopped or refused pass once more, on the API: the pass to report, and why the sign-in failed. */
+async function retryOnApi({
+  apiAs,
+  sdk,
+  ctx,
+  env,
+  run,
+  temp,
+  first,
+}: {
+  apiAs: () => ReturnType<typeof apiSignIn>;
+  sdk: AttemptInput['sdk'];
+  ctx: AttemptInput['ctx'];
+  env: AttemptInput['env'];
+  run: AttemptInput['run'];
+  temp: string;
+  first: Outcome;
+}): Promise<{ last: Outcome; retryFailure: string }> {
+  // A retry sign-in can fail after the first attempt posted: report
+  // the stop, not a crash.
+  let as: Awaited<ReturnType<typeof apiSignIn>>;
+  try {
+    as = await apiAs();
+  } catch (error) {
+    return { last: first, retryFailure: error instanceof Error ? error.message : String(error) };
+  }
+  // A fresh config folder and guard, so it can't read the stopped attempt's files. The note
+  // says not to repeat comments.
+  const last = await attempt({
+    sdk,
+    ctx,
+    env,
+    as: { ...as, configDir: path.join(temp, 'config-retry') },
+    run: { ...run, prompt: `${run.prompt}\n${RETRY_NOTE}` },
+  });
+  return { last, retryFailure: '' };
+}
+
 /**
  * Runs one pass, on the subscription when its token is given, and retries
  * one the subscription stopped on the API. Returns the
@@ -440,19 +514,7 @@ export async function main(
   const temp = path.join(need('RUNNER_TEMP'), 'claude-review-sdk');
   mkdirSync(temp, { recursive: true });
 
-  // The API attempt's sign-in: the key, or else a fresh OIDC token for
-  // federation, fetched only when that attempt runs.
-  const apiAs = async () => {
-    let tokenFile: string | null = null;
-    let refresh: (() => Promise<void>) | undefined;
-    if (!env.ANTHROPIC_API_KEY) {
-      // Fresh per attempt, as reuse gives `jti_reused`. It lasts 5 minutes, so identity.ts
-      // rewrites the file (ci#360).
-      tokenFile = path.join(temp, 'oidc-token');
-      refresh = await signedIn(tokenFile, () => oidcToken(env, fetchImpl));
-    }
-    return { auth: 'api' as const, tokenFile, refresh };
-  };
+  const apiAs = () => apiSignIn({ env, temp, fetchImpl });
 
   const ctx = {
     repoDir: root,
@@ -484,29 +546,9 @@ export async function main(
   // A stop or refused token runs once more on the API (#57). A refused token sends passes there
   // until renewed (`claude setup-token`). Still stopped: warning, `stopped`, stopped.ts fails.
   const fallback = subscription && (first.stopped !== null || first.refused);
-  let last = first;
-  let retryFailure = '';
-  if (fallback) {
-    // A retry sign-in can fail after the first attempt posted: report
-    // the stop, not a crash.
-    let as: Awaited<ReturnType<typeof apiAs>> | null = null;
-    try {
-      as = await apiAs();
-    } catch (error) {
-      retryFailure = error instanceof Error ? error.message : String(error);
-    }
-    if (as) {
-      // A fresh config folder and guard, so it can't read the stopped attempt's files. The note
-      // says not to repeat comments.
-      last = await attempt({
-        sdk,
-        ctx,
-        env,
-        as: { ...as, configDir: path.join(temp, 'config-retry') },
-        run: { ...run, prompt: `${run.prompt}\n${RETRY_NOTE}` },
-      });
-    }
-  }
+  const { last, retryFailure } = fallback
+    ? await retryOnApi({ apiAs, sdk, ctx, env, run, temp, first })
+    : { last: first, retryFailure: '' };
   const executionFile = env.OUT_FILE || path.join(temp, 'execution.json');
   writeFileSync(executionFile, JSON.stringify(last.messages));
   // The execution file holds only the last attempt. The stop's window and reset (when a re-run

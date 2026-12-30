@@ -20,35 +20,53 @@ import { must } from '../../lib/must.ts';
 const isSteps = (v: unknown): v is Step[] | undefined => v === undefined || Array.isArray(v);
 const text = (v: unknown) => typeof v === 'string' && v.length > 0;
 
+type State = Manifest['states'][number];
+
+/** Throws unless a state has a name, a url and well formed steps. */
+function requireAddress(file: string, s: State | null): asserts s is State {
+  if (!s || !text(s.name) || !text(s.url) || !isSteps(s.steps) || !isSteps(s.mockSteps) || !isSteps(s.mainSteps))
+    throw new Error(`${file}: every state needs a "name" and a "url"`);
+}
+
+const isTexts = (v: unknown) => Array.isArray(v) && v.every(text);
+
+/** Throws on a selector, scheme or main address of the wrong shape. */
+function requireShapes(file: string, s: State) {
+  if ((s.scope !== undefined && !text(s.scope)) || (s.mockScope !== undefined && !text(s.mockScope)))
+    throw new Error(`${file}: "scope" and "mockScope" are css selectors, in state "${s.name}"`);
+  for (const key of ['feature', 'mainFeature'] as const)
+    if (s[key] !== undefined && !isTexts(s[key]))
+      throw new Error(`${file}: "${key}" is a list of css selectors, in state "${s.name}"`);
+  const scheme: unknown = s.scheme;
+  if (scheme !== undefined && scheme !== 'dark' && scheme !== 'light')
+    throw new Error(`${file}: "scheme" is "dark" or "light", in state "${s.name}"`);
+}
+
+/** Throws on a mock with nothing to hold it to, or a state with neither a mock nor a reason. */
+function requireMock(file: string, s: State) {
+  if (s.main !== undefined && !text(s.main))
+    throw new Error(`${file}: "main" is the address of the app as main has it, in state "${s.name}"`);
+  if (s.mock && !text(s.main))
+    throw new Error(
+      `${file}: "${s.name}" has a mock and no "main": the mock is held to main outside the feature, so set "main" to the running main app's address`,
+    );
+  // A mockless state says why in `"notChecked"`, after searching threads' files and branches; the
+  // page shows it.
+  if (!s.mock && !text(s.notChecked)) throw new Error(`${file}: "${s.name}" has no "mock" and no "notChecked" reason`);
+}
+
 /** A manifest from its file; `out` is relative to the file. */
 export function readManifest(file: string): Manifest {
   const m = JSON.parse(readFileSync(file, 'utf8')) as Partial<Manifest> | null;
   if (!m || !text(m.out) || !Array.isArray(m.states) || m.states.length === 0)
     throw new Error(`${file} is not a states file: it needs "out" and a list of "states"`);
   const seen = new Set<string>();
-  for (const s of m.states as (Manifest['states'][number] | null)[]) {
-    if (!s || !text(s.name) || !text(s.url) || !isSteps(s.steps) || !isSteps(s.mockSteps) || !isSteps(s.mainSteps))
-      throw new Error(`${file}: every state needs a "name" and a "url"`);
-    if ((s.scope !== undefined && !text(s.scope)) || (s.mockScope !== undefined && !text(s.mockScope)))
-      throw new Error(`${file}: "scope" and "mockScope" are css selectors, in state "${s.name}"`);
-    for (const key of ['feature', 'mainFeature'] as const)
-      if (s[key] !== undefined && !(Array.isArray(s[key]) && s[key].every(text)))
-        throw new Error(`${file}: "${key}" is a list of css selectors, in state "${s.name}"`);
-    const scheme: unknown = s.scheme;
-    if (scheme !== undefined && scheme !== 'dark' && scheme !== 'light')
-      throw new Error(`${file}: "scheme" is "dark" or "light", in state "${s.name}"`);
+  for (const s of m.states as (State | null)[]) {
+    requireAddress(file, s);
+    requireShapes(file, s);
     if (seen.has(s.name)) throw new Error(`${file}: the state "${s.name}" is there twice`);
     seen.add(s.name);
-    if (s.main !== undefined && !text(s.main))
-      throw new Error(`${file}: "main" is the address of the app as main has it, in state "${s.name}"`);
-    if (s.mock && !text(s.main))
-      throw new Error(
-        `${file}: "${s.name}" has a mock and no "main": the mock is held to main outside the feature, so set "main" to the running main app's address`,
-      );
-    // A mockless state says why in `"notChecked"`, after searching threads' files and branches; the
-    // page shows it.
-    if (!s.mock && !text(s.notChecked))
-      throw new Error(`${file}: "${s.name}" has no "mock" and no "notChecked" reason`);
+    requireMock(file, s);
   }
   return {
     out: path.resolve(path.dirname(file), m.out as string),

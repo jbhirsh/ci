@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { gitIn } from '../sync/sync.ts';
+import { gitIn } from '../sync/git.ts';
 
 describe('git under test', () => {
   // vitest.config.ts sets GIT_ALLOW_PROTOCOL: a broken test or mutant can't push to GitHub.

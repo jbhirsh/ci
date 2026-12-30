@@ -31,107 +31,107 @@ function amount(value: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** A header being read: its text, and how far in. */
+type Cursor = { text: string; i: number };
+
+function skipSpace(at: Cursor) {
+  while (at.i < at.text.length && (at.text[at.i] === ' ' || at.text[at.i] === '\t')) at.i += 1;
+}
+
+function token(at: Cursor) {
+  const from = at.i;
+  while (at.i < at.text.length && TOKEN_CHAR.test(must(at.text[at.i]))) at.i += 1;
+  return at.text.slice(from, at.i);
+}
+
+/** At the opening quote. Returns the unescaped text, or null when it never closes. */
+function quoted(at: Cursor): string | null {
+  const { text } = at;
+  at.i += 1;
+  let out = '';
+  while (at.i < text.length) {
+    const c = text[at.i];
+    if (c === '"') {
+      at.i += 1;
+      return out;
+    }
+    if (c === '\\' && at.i + 1 < text.length) {
+      out += text[at.i + 1];
+      at.i += 2;
+    } else {
+      out += c;
+      at.i += 1;
+    }
+  }
+  return null;
+}
+
+/** Past whatever is left of a broken entry: to the next comma outside quotes. */
+function skipEntry(at: Cursor) {
+  while (at.i < at.text.length && at.text[at.i] !== ',') {
+    if (at.text[at.i] === '"') quoted(at);
+    else at.i += 1;
+  }
+}
+
+/** One `; name=value`, from its `;`: null when broken. */
+function param(at: Cursor): { name: string; value: string } | null {
+  if (at.text[at.i] !== ';') return null;
+  at.i += 1;
+  skipSpace(at);
+  const name = token(at).toLowerCase();
+  if (name === '') return null;
+  skipSpace(at);
+  if (at.text[at.i] !== '=') return { name, value: '' };
+  at.i += 1;
+  skipSpace(at);
+  const value = at.text[at.i] === '"' ? quoted(at) : token(at);
+  return value === null ? null : { name, value };
+}
+
+function setParam(entry: TimingEntry, name: string, value: string) {
+  if (name === 'desc') entry.desc = value;
+  else if ((NUMERIC as readonly string[]).includes(name)) {
+    const n = amount(value);
+    if (n !== undefined) entry[name as Numeric] = n;
+  }
+}
+
+/** Reads the entry's parameters into it, up to the next comma; false when one is broken. */
+function params(at: Cursor, entry: TimingEntry): boolean {
+  const seen = new Set<string>();
+  for (;;) {
+    skipSpace(at);
+    if (at.i >= at.text.length || at.text[at.i] === ',') return true;
+    const read = param(at);
+    if (!read) return false;
+    if (seen.has(read.name)) continue;
+    seen.add(read.name);
+    setParam(entry, read.name, read.value);
+  }
+}
+
 /**
  * Parses a `Server-Timing` value, or several (repeated headers), into its
  * entries in header order.
  */
 export function parseServerTiming(header: string | string[]): TimingEntry[] {
-  const text = Array.isArray(header) ? header.join(',') : header;
+  const at: Cursor = { text: Array.isArray(header) ? header.join(',') : header, i: 0 };
   const entries: TimingEntry[] = [];
-  let i = 0;
-  const skipSpace = () => {
-    while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1;
-  };
-  const token = () => {
-    const from = i;
-    while (i < text.length && TOKEN_CHAR.test(must(text[i]))) i += 1;
-    return text.slice(from, i);
-  };
-  const quoted = (): string | null => {
-    // At the opening quote. Returns the unescaped text, or null when it never closes.
-    i += 1;
-    let out = '';
-    while (i < text.length) {
-      const c = text[i];
-      if (c === '"') {
-        i += 1;
-        return out;
-      }
-      if (c === '\\' && i + 1 < text.length) {
-        out += text[i + 1];
-        i += 2;
-      } else {
-        out += c;
-        i += 1;
-      }
-    }
-    return null;
-  };
-  // Past whatever is left of a broken entry: to the next comma outside quotes.
-  const skipEntry = () => {
-    while (i < text.length && text[i] !== ',') {
-      if (text[i] === '"') quoted();
-      else i += 1;
-    }
-  };
-
-  while (i < text.length) {
-    skipSpace();
-    if (text[i] === ',') {
-      i += 1;
+  while (at.i < at.text.length) {
+    skipSpace(at);
+    if (at.text[at.i] === ',') {
+      at.i += 1;
       continue;
     }
-    const name = token();
+    const name = token(at);
     if (name === '') {
-      skipEntry();
+      skipEntry(at);
       continue;
     }
     const entry: TimingEntry = { name };
-    const seen = new Set<string>();
-    let broken = false;
-    for (;;) {
-      skipSpace();
-      if (i >= text.length || text[i] === ',') break;
-      if (text[i] !== ';') {
-        broken = true;
-        break;
-      }
-      i += 1;
-      skipSpace();
-      const param = token().toLowerCase();
-      if (param === '') {
-        broken = true;
-        break;
-      }
-      skipSpace();
-      let value = '';
-      if (text[i] === '=') {
-        i += 1;
-        skipSpace();
-        if (text[i] === '"') {
-          const q = quoted();
-          if (q === null) {
-            broken = true;
-            break;
-          }
-          value = q;
-        } else {
-          value = token();
-        }
-      }
-      if (seen.has(param)) continue;
-      seen.add(param);
-      if (param === 'desc') entry.desc = value;
-      else if ((NUMERIC as readonly string[]).includes(param)) {
-        const n = amount(value);
-        if (n !== undefined) entry[param as Numeric] = n;
-      }
-    }
-    if (broken) {
-      skipEntry();
-      continue;
-    }
-    entries.push(entry);
+    if (params(at, entry)) entries.push(entry);
+    else skipEntry(at);
   }
   return entries;
 }

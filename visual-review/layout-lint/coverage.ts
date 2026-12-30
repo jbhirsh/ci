@@ -48,6 +48,115 @@ export function newLiterals(build: string, main: string): string[] {
   return [...stringsOf(build)].filter((t) => !old.has(t));
 }
 
+/** Where one read of the code is: the next character, the last one that counted, and the open template holes. */
+type Cursor = {
+  code: string;
+  i: number;
+  prev: string;
+  /** the braces open in this hole, and the counts of those outside it */
+  depth: number;
+  holes: number[];
+  add: (text: string) => void;
+};
+
+/** A template read to its closing backtick, or to a hole, which is read as code in turn. */
+function readTemplate(at: Cursor) {
+  const { code, add } = at;
+  let piece = '';
+  while (at.i < code.length) {
+    const c = code[at.i];
+    if (c === '\\') {
+      piece += code[at.i + 1] ?? '';
+      at.i += 2;
+    } else if (c === '`') {
+      add(piece);
+      at.i++;
+      return;
+    } else if (c === '$' && code[at.i + 1] === '{') {
+      add(piece);
+      at.i += 2;
+      at.holes.push(at.depth);
+      at.depth = 0;
+      return;
+    } else {
+      piece += c;
+      at.i++;
+    }
+  }
+}
+
+/** A quoted string, to its quote or the line's end. */
+function readQuoted(at: Cursor, quote: string) {
+  const { code } = at;
+  let s = '';
+  at.i++;
+  while (at.i < code.length && code[at.i] !== quote && code[at.i] !== '\n') {
+    if (code[at.i] === '\\') at.i++;
+    s += code[at.i] ?? '';
+    at.i++;
+  }
+  at.i++;
+  at.add(s);
+  at.prev = quote;
+}
+
+/** A regular expression: to its closing slash, outside a class. */
+function skipRegex(at: Cursor) {
+  const { code } = at;
+  let inClass = false;
+  at.i++;
+  while (at.i < code.length && (code[at.i] !== '/' || inClass) && code[at.i] !== '\n') {
+    if (code[at.i] === '\\') at.i++;
+    else if (code[at.i] === '[') inClass = true;
+    else if (code[at.i] === ']') inClass = false;
+    at.i++;
+  }
+  at.i++;
+  at.prev = '/';
+}
+
+/** A comment from here, skipped whole; false when this is not one. */
+function skipComment(at: Cursor): boolean {
+  const { code, i } = at;
+  if (code[i] !== '/') return false;
+  if (code[i + 1] === '/') {
+    while (at.i < code.length && code[at.i] !== '\n') at.i++;
+    return true;
+  }
+  if (code[i + 1] !== '*') return false;
+  const end = code.indexOf('*/', i + 2);
+  at.i = end < 0 ? code.length : end + 2;
+  return true;
+}
+
+/** Any other character, counting braces so a hole's closing one returns to its template. */
+function readPlain(at: Cursor, c: string) {
+  if (c === '}' && at.depth === 0 && at.holes.length) {
+    at.depth = at.holes.pop() as number;
+    at.i++;
+    readTemplate(at);
+    at.prev = '`';
+    return;
+  }
+  if (c === '{') at.depth++;
+  if (c === '}') at.depth--;
+  if (!/\s/.test(c)) at.prev = c;
+  at.i++;
+}
+
+/** Reads the next string, comment, regular expression or character. */
+function step(at: Cursor) {
+  const c = must(at.code[at.i]);
+  if (c === '"' || c === "'") readQuoted(at, c);
+  else if (c === '`') {
+    at.i++;
+    readTemplate(at);
+    at.prev = '`';
+  } else if (skipComment(at)) return;
+  else if (c === '/' && /[(,=:[!&|?{};+\-*%<>~^]|^$/.test(at.prev)) skipRegex(at);
+  else readPlain(at, c);
+}
+
 /**
  * A script's string literals and template pieces, via a small scanner knowing comments, escapes,
  * nested templates and regexes. Minified bundles nest quotes, so a raw-text pattern pairs them
@@ -61,84 +170,8 @@ export function stringsOf(code: string): Set<string> {
     const x = t.trim();
     if (x.length >= 4 && /\p{L}{3}/u.test(x)) out.add(x);
   };
-  // a template is read to its closing backtick, its holes read as code in turn (the stack of open holes)
-  const holes: number[] = [];
-  let depth = 0;
-  let i = 0;
-  let prev = '';
-  const readTemplate = () => {
-    let piece = '';
-    while (i < code.length) {
-      const c = code[i];
-      if (c === '\\') {
-        piece += code[i + 1] ?? '';
-        i += 2;
-      } else if (c === '`') {
-        add(piece);
-        i++;
-        return;
-      } else if (c === '$' && code[i + 1] === '{') {
-        add(piece);
-        i += 2;
-        holes.push(depth);
-        depth = 0;
-        return;
-      } else {
-        piece += c;
-        i++;
-      }
-    }
-  };
-  while (i < code.length) {
-    const c = must(code[i]);
-    if (c === '"' || c === "'") {
-      let s = '';
-      i++;
-      while (i < code.length && code[i] !== c && code[i] !== '\n') {
-        if (code[i] === '\\') i++;
-        s += code[i] ?? '';
-        i++;
-      }
-      i++;
-      add(s);
-      prev = c;
-    } else if (c === '`') {
-      i++;
-      readTemplate();
-      prev = '`';
-    } else if (c === '/' && code[i + 1] === '/') {
-      while (i < code.length && code[i] !== '\n') i++;
-    } else if (c === '/' && code[i + 1] === '*') {
-      const end = code.indexOf('*/', i + 2);
-      i = end < 0 ? code.length : end + 2;
-    } else if (c === '/' && /[(,=:[!&|?{};+\-*%<>~^]|^$/.test(prev)) {
-      // a regular expression: to its closing slash, outside a class
-      let inClass = false;
-      i++;
-      while (i < code.length && (code[i] !== '/' || inClass) && code[i] !== '\n') {
-        if (code[i] === '\\') i++;
-        else if (code[i] === '[') inClass = true;
-        else if (code[i] === ']') inClass = false;
-        i++;
-      }
-      i++;
-      prev = '/';
-    } else {
-      if (c === '{') depth++;
-      if (c === '}') {
-        if (depth === 0 && holes.length) {
-          depth = holes.pop() as number;
-          i++;
-          readTemplate();
-          prev = '`';
-          continue;
-        }
-        depth--;
-      }
-      if (!/\s/.test(c)) prev = c;
-      i++;
-    }
-  }
+  const at: Cursor = { code, i: 0, prev: '', depth: 0, holes: [], add };
+  while (at.i < code.length) step(at);
   return out;
 }
 
@@ -231,10 +264,12 @@ export function checkAcknowledged(file: string, v: unknown): Record<string, stri
 async function inventory(
   open: () => Promise<Browser>,
   url: string,
-  steps: Parameters<typeof runSteps>[1],
-  width: number,
-  height: number,
-  lenient: boolean,
+  {
+    steps,
+    width,
+    height,
+    lenient,
+  }: { steps: Parameters<typeof runSteps>[1]; width: number; height: number; lenient: boolean },
 ): Promise<Entry[]> {
   return limited(async () => {
     const browser = await open();
@@ -293,12 +328,12 @@ export async function checkCoverage(
   const main: Entry[] = [];
   const seen = new Set<string>();
   const read = async (into: Entry[], url: string, steps: Parameters<typeof runSteps>[1], s: Size, lenient = false) => {
-    const key = inventoryKey(addressOf(url), steps, s.width, s.height, lenient);
+    const key = inventoryKey(addressOf(url), steps, s.width, s.height, { lenient });
     if (seen.has(key)) return;
     seen.add(key);
     // read while `run` captured the state, when it did (inventory.ts)
     const got = taken.get(key);
-    into.push(...(got ?? (await inventory(open, url, steps, s.width, s.height, lenient))));
+    into.push(...(got ?? (await inventory(open, url, { steps, width: s.width, height: s.height, lenient }))));
   };
   await Promise.all(
     withMain.flatMap((s) => {

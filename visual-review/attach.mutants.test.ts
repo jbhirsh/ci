@@ -17,7 +17,7 @@ vi.mock('../lib/gh.ts', async (importActual) => ({
 
 import { attach, main, readHandoff, withoutAppended } from './attach.ts';
 import type { Io } from './attach.ts';
-import type { Handoff } from './review.ts';
+import type { Handoff } from './review-types.ts';
 
 const FILE = fileURLToPath(new URL('./attach.ts', import.meta.url));
 const REPO = 'jbhirsh/app';

@@ -81,6 +81,36 @@ function later(current: Record<string, unknown> | undefined, next: Record<string
   return current && time(current.resetsAt) > time(next.resetsAt) ? current : next;
 }
 
+/** The last `rate_limit_info` an assistant message's API error carries. */
+function fromAssistant(list: unknown[]) {
+  let source: Record<string, unknown> | undefined;
+  for (const m of list) {
+    if (!isObject(m) || m.type !== 'assistant' || !isObject(m.api_error_params)) continue;
+    const info = m.api_error_params.rate_limit_info;
+    if (isObject(info)) source = info;
+  }
+  return source;
+}
+
+/** The rejection that resets latest, among the rate limit events. */
+function fromEvents(list: unknown[]) {
+  let source: Record<string, unknown> | undefined;
+  for (const m of list) {
+    if (!isObject(m) || m.type !== 'rate_limit_event' || !isObject(m.rate_limit_info)) continue;
+    const info = m.rate_limit_info;
+    if (info.status === 'rejected') source = later(source, info);
+    for (const window of rejectedWindows(info.unifiedWindows)) source = later(source, window);
+  }
+  return source;
+}
+
+function rejectedWindows(windows: unknown): Record<string, unknown>[] {
+  if (!isObject(windows)) return [];
+  return Object.entries(windows).flatMap(([type, window]) =>
+    isObject(window) && window.status === 'rejected' ? [{ rateLimitType: type, resetsAt: window.resetsAt }] : [],
+  );
+}
+
 /**
  * The limit an attempt stopped on and its reset: the message's `rate_limit_info`, else the
  * latest-resetting rejection. Re-running after the later reset works.
@@ -93,25 +123,7 @@ export function limitOf(messages: unknown, now: number): Limit {
   // attempt, since a re-run starts there, else the execution file. File data is untrusted: only
   // known limit names and in-range resets are shown.
   const list = Array.isArray(messages) ? messages : [];
-  let source: Record<string, unknown> | undefined;
-  for (const m of list) {
-    if (!isObject(m) || m.type !== 'assistant' || !isObject(m.api_error_params)) continue;
-    const info = m.api_error_params.rate_limit_info;
-    if (isObject(info)) source = info;
-  }
-  if (!source) {
-    for (const m of list) {
-      if (!isObject(m) || m.type !== 'rate_limit_event' || !isObject(m.rate_limit_info)) continue;
-      const info = m.rate_limit_info;
-      if (info.status === 'rejected') source = later(source, info);
-      if (!isObject(info.unifiedWindows)) continue;
-      for (const [type, window] of Object.entries(info.unifiedWindows)) {
-        if (isObject(window) && window.status === 'rejected') {
-          source = later(source, { rateLimitType: type, resetsAt: window.resetsAt });
-        }
-      }
-    }
-  }
+  const source = fromAssistant(list) ?? fromEvents(list);
   return { name: limitName(source?.rateLimitType), resets: resetTime(source?.resetsAt, now) };
 }
 

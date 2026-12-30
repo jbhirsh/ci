@@ -3,6 +3,7 @@
 // unit tests: they start no program, and each has 100 ms. A slow-test comment gives a unit test up
 // to 500 ms. On a slow runner the 100 ms stretches, never past 500 ms. A comment covers the test call under it and each of its cases, never a `describe`.
 
+import { must } from '../lib/must.ts';
 import { isIntegrationFile, type Mark } from './exceptions.ts';
 import type { Timed, Times } from './reporter.ts';
 
@@ -28,10 +29,11 @@ const FILLED = /\$\{[^}]*\}|%[sdifjoc#$%]|\$[\w.#]+/;
 
 /** Whether `text` is the fixed `parts` of a title in order, with anything between them. */
 function fits(text: string, parts: readonly string[]): boolean {
-  const last = parts[parts.length - 1];
+  const last = must(parts.at(-1));
+  const first = must(parts[0]);
   if (parts.length === 1) return text === last;
-  if (!text.startsWith(parts[0])) return false;
-  let from = parts[0].length;
+  if (!text.startsWith(first)) return false;
+  let from = first.length;
   for (const part of parts.slice(1, -1)) {
     const at = text.indexOf(part, from);
     if (at < 0) return false;

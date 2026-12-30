@@ -104,6 +104,51 @@ function indentAt(text: string, offset: number) {
 const serialize = (value: unknown, indent: string, step: string) =>
   JSON.stringify(value, null, step).replace(/\n/g, `\n${indent}`);
 
+/** The deepest object on the key's path that the text holds, and how far down it is. */
+function deepestOn(text: string, key: string[]) {
+  let object = readValue(text, { i: 0 }) as ObjectAt;
+  let depth = 0;
+  while (depth < key.length - 1) {
+    const found = object.members.get(must(key[depth]));
+    if (found === undefined) break;
+    if (found === null) {
+      // Never written over: a key on the way holds something else.
+      throw new Error(
+        `${SETTINGS_FILE}: "${key.slice(0, depth + 1).join('.')}" is not an object, so "${key.join('.')}" can't be set`,
+      );
+    }
+    object = found;
+    depth++;
+  }
+  return { object, depth };
+}
+
+/** `text` with `key` added at the deepest object it holds. */
+function addKey(text: string, key: string[], value: unknown): string {
+  const { object, depth } = deepestOn(text, key);
+  let member: unknown = value;
+  for (const segment of key.slice(depth + 1).reverse()) member = { [segment]: member };
+  const name = JSON.stringify(key[depth]);
+  const closeIndent = indentAt(text, object.close);
+  if (object.lastEnd === null) {
+    // An empty object: its members go one level in from its closing brace.
+    const step = '  ';
+    const inner = `${closeIndent}${step}`;
+    const at = text.lastIndexOf('{', object.close);
+    return (
+      `${text.slice(0, at + 1)}\n${inner}${name}: ${serialize(member, inner, step)}\n` +
+      `${closeIndent}${text.slice(object.close)}`
+    );
+  }
+  const inner = indentAt(text, object.lastEnd);
+  const step = inner.startsWith(closeIndent) && inner !== closeIndent ? inner.slice(closeIndent.length) : '  ';
+  const oneLine = !text.slice(object.lastEnd, object.close).includes('\n');
+  const insert = oneLine
+    ? `, ${name}: ${JSON.stringify(member)}`
+    : `,\n${inner}${name}: ${serialize(member, inner, step)}`;
+  return `${text.slice(0, object.lastEnd)}${insert}${text.slice(object.lastEnd)}`;
+}
+
 /**
  * The app's settings text with the companions' keys added that it lacks; the
  * rest of its text is unchanged. An app with no ci.json is given '' and gets
@@ -123,42 +168,7 @@ export function addCompanions(text: string, companions: Companion[]): string {
       throw new Error(`${SETTINGS_FILE} must hold an object`);
     }
     if (holds(parsed as Record<string, unknown>, key)) continue;
-    // The deepest object on the key's path that the text holds.
-    let object = readValue(out, { i: 0 }) as ObjectAt;
-    let depth = 0;
-    while (depth < key.length - 1) {
-      const found = object.members.get(must(key[depth]));
-      if (found === undefined) break;
-      if (found === null) {
-        // Never written over: a key on the way holds something else.
-        throw new Error(
-          `${SETTINGS_FILE}: "${key.slice(0, depth + 1).join('.')}" is not an object, so "${key.join('.')}" can't be set`,
-        );
-      }
-      object = found;
-      depth++;
-    }
-    let member: unknown = value;
-    for (const segment of key.slice(depth + 1).reverse()) member = { [segment]: member };
-    const name = JSON.stringify(key[depth]);
-    const closeIndent = indentAt(out, object.close);
-    if (object.lastEnd === null) {
-      // An empty object: its members go one level in from its closing brace.
-      const step = '  ';
-      const inner = `${closeIndent}${step}`;
-      const at = out.lastIndexOf('{', object.close);
-      out =
-        `${out.slice(0, at + 1)}\n${inner}${name}: ${serialize(member, inner, step)}\n` +
-        `${closeIndent}${out.slice(object.close)}`;
-    } else {
-      const inner = indentAt(out, object.lastEnd);
-      const step = inner.startsWith(closeIndent) && inner !== closeIndent ? inner.slice(closeIndent.length) : '  ';
-      const oneLine = !out.slice(object.lastEnd, object.close).includes('\n');
-      const insert = oneLine
-        ? `, ${name}: ${JSON.stringify(member)}`
-        : `,\n${inner}${name}: ${serialize(member, inner, step)}`;
-      out = `${out.slice(0, object.lastEnd)}${insert}${out.slice(object.lastEnd)}`;
-    }
+    out = addKey(out, key, value);
   }
   return out;
 }
@@ -191,6 +201,35 @@ function objectOf(text: string): Record<string, unknown> | null {
   }
 }
 
+/** `old` with the companions' keys added, or why one can't be. */
+function withCompanions(old: Record<string, unknown>, companions: Companion[]): Record<string, unknown> | string {
+  const expected: Record<string, unknown> = structuredClone(old);
+  for (const { key, value } of companions) {
+    if (holds(expected, key)) continue;
+    let at: Record<string, unknown> = expected;
+    for (const segment of key.slice(0, -1)) {
+      if (!Object.hasOwn(at, segment)) at[segment] = {};
+      const next = at[segment];
+      if (typeof next !== 'object' || next === null || Array.isArray(next)) {
+        return `${SETTINGS_FILE}: "${segment}" is not an object, so "${key.join('.')}" can't be set`;
+      }
+      at = next as Record<string, unknown>;
+    }
+    at[key.at(-1) as string] = value;
+  }
+  return expected;
+}
+
+/** Lines the sync PR removes or rewrites, but for a comma added. */
+function rewrittenLines(before: string, after: string): string[] {
+  const { removed, added } = lineDiff(before, after);
+  const gained = new Set(added);
+  if (before.trim() === '') return [];
+  return removed
+    .filter((line) => !gained.has(`${line},`))
+    .map((line) => `${SETTINGS_FILE} in the sync PR removes or rewrites the line ${JSON.stringify(line)}`);
+}
+
 /**
  * Why `after` isn't `before` plus exactly these keys, or []. Never throws.
  *
@@ -203,33 +242,14 @@ export function settingsProblems(before: string, after: string, companions: Comp
   const now = objectOf(after);
   if (!old) return [`${SETTINGS_FILE} in the app is not a JSON object`];
   if (!now) return [`${SETTINGS_FILE} in the sync PR is not a JSON object`];
-  const expected: Record<string, unknown> = structuredClone(old);
-  for (const { key, value } of companions) {
-    if (holds(expected, key)) continue;
-    let at: Record<string, unknown> = expected;
-    for (const segment of key.slice(0, -1)) {
-      if (!Object.hasOwn(at, segment)) at[segment] = {};
-      const next = at[segment];
-      if (typeof next !== 'object' || next === null || Array.isArray(next)) {
-        return [`${SETTINGS_FILE}: "${segment}" is not an object, so "${key.join('.')}" can't be set`];
-      }
-      at = next as Record<string, unknown>;
-    }
-    at[key.at(-1) as string] = value;
-  }
+  const expected = withCompanions(old, companions);
+  if (typeof expected === 'string') return [expected];
   const problems: string[] = [];
   if (!isDeepStrictEqual(now, expected)) {
     problems.push(
       `${SETTINGS_FILE} in the sync PR changes more than the companion keys (${companions.map(({ key }) => key.join('.')).join(', ')})`,
     );
   }
-  const { removed, added } = lineDiff(before, after);
-  const gained = new Set(added);
-  for (const line of removed) {
-    if (before.trim() === '') continue;
-    if (!gained.has(`${line},`)) {
-      problems.push(`${SETTINGS_FILE} in the sync PR removes or rewrites the line ${JSON.stringify(line)}`);
-    }
-  }
+  problems.push(...rewrittenLines(before, after));
   return problems;
 }

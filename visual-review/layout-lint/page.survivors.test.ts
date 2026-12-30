@@ -1,17 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-  areaDiffers,
-  failedText,
-  failHtml,
-  groupOf,
-  labelOf,
-  listNames,
-  nested,
-  pageHtml,
-  platformOf,
-  unitsOf,
-} from './page.ts';
-import type { PageState, Unit, UnitItem, UnitPart } from './page.ts';
+import { areaDiffers, failHtml, groupOf, labelOf, pageHtml, platformOf } from './page.ts';
+import { listNames, nested, unitsOf } from './page-units.ts';
+import { failedText } from './page-failed.ts';
+import type { PageState } from './page.ts';
+import type { Unit } from './page-units.ts';
+import type { UnitItem, UnitPart } from './page-failed.ts';
 import type { Row } from './report.ts';
 import type { Check } from './rules.ts';
 import type { Namer, Side } from './names.ts';

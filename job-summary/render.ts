@@ -73,6 +73,28 @@ function capped(items: string[]) {
     : items;
 }
 
+type Counted = {
+  tests: NonNullable<Model['tests']>;
+  ran: NonNullable<Model['tests']>;
+  failed: NonNullable<Model['tests']>;
+  failedSteps: Model['steps'];
+  passed: string;
+  unfinished: boolean;
+};
+
+/** The verdict's first parts: what failed, or what passed. */
+function outcome(model: Model, { tests, ran, failed, failedSteps, passed, unfinished }: Counted): string[] {
+  if (failed.length) return [`❌ ${failed.length} of ${count(ran.length, model.noun)} failed`];
+  if (failedSteps.length) {
+    // A step can fail after every test passed (a coverage threshold).
+    const step = `❌ ${cell(must(failedSteps[0]).name)} failed`;
+    return model.tests ? [step, passed] : [step];
+  }
+  if (model.tests && !ran.length && tests.length) return [`⚪ all ${count(tests.length, model.noun)} skipped`];
+  if (model.tests) return [`✅ ${passed}`];
+  return [unfinished ? '✅ no step failed so far' : '✅ no step failed'];
+}
+
 /**
  * The verdict: what failed, or that everything passed, then the job's time
  * and how it compares with its usual time.
@@ -85,16 +107,7 @@ export function verdict(model: Model) {
   const failedSteps = model.steps.filter((s) => s.conclusion === 'failure');
   const unfinished = model.steps.some((s) => s.conclusion === 'running');
   const passed = `${count(ran.length, model.noun)} passed${rerun.length ? `, ${rerun.length} on re-run` : ''}`;
-  const parts: string[] = [];
-  if (failed.length) parts.push(`❌ ${failed.length} of ${count(ran.length, model.noun)} failed`);
-  else if (failedSteps.length) {
-    // A step can fail after every test passed (a coverage threshold).
-    parts.push(`❌ ${cell(must(failedSteps[0]).name)} failed`);
-    if (model.tests) parts.push(passed);
-  } else if (model.tests && !ran.length && tests.length) {
-    parts.push(`⚪ all ${count(tests.length, model.noun)} skipped`);
-  } else if (model.tests) parts.push(`✅ ${passed}`);
-  else parts.push(unfinished ? '✅ no step failed so far' : '✅ no step failed');
+  const parts = outcome(model, { tests, ran, failed, failedSteps, passed, unfinished });
   if (model.run) parts.push(duration(model.seconds));
   if (model.run && model.usual) {
     const pct = Math.round((model.seconds / model.usual - 1) * 100);

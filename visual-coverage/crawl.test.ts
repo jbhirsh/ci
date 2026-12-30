@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { crawl, onPages, openNow, otherPageClicks, replay } from './crawl.ts';
+import { crawl, onPages, otherPageClicks, replay } from './crawl.ts';
+import { openNow } from './triggers.ts';
 
 // crawl.ts's limits, written again here so that changing one is noticed.
 const MAX_PAGES = 120;
@@ -122,6 +123,39 @@ function fake(
       if (t.panel) shown = t.alsoPanel ? [t.panel, t.alsoPanel] : [t.panel];
     },
   });
+  /** The saved entries put in storage, or their keys taken out (crawl.ts's storeExpression). */
+  const stored = (expr: string) => {
+    const on = expr.includes('if (true)');
+    const json = /Object\.entries\((\{.*?\})\)/.exec(expr)![1];
+    const entries = JSON.parse(json) as Record<string, string>;
+    log.stores.push(on);
+    let changed = false;
+    for (const [k, v] of Object.entries(entries)) {
+      if (on ? storage.get(k) === v : !storage.has(k)) continue;
+      if (on) storage.set(k, v);
+      else storage.delete(k);
+      changed = true;
+    }
+    return changed;
+  };
+  const innermost = () => {
+    const inner = open[open.length - 1];
+    return inner.role === 'group' ? { id: inner.name } : { nth: open.length - 1 };
+  };
+  const linked = () => {
+    const inPanels = shown.flatMap((_, at) => [...(panel(at).links ?? []), ...(panel(at).tabLinks?.[tab] ?? [])]);
+    return [...(state().links ?? []), ...inPanels].map((l) => new URL(l, 'http://app.test').href);
+  };
+  const tabsOf = (expr: string) => {
+    const tabs = panel(Number(/filter\(visible\)\[(\d+)\]/.exec(expr)![1])).tabs ?? [];
+    return tabs.map((name) => ({ name, on: name === (tab || tabs[0]) }));
+  };
+  const triggersOf = (expr: string) =>
+    triggersIn(expr.includes('document.body') ? 'body' : 'popup').map((t) => ({
+      name: t.name,
+      inAlert: t.inAlert ?? false,
+      sig: t.sig ?? t.name,
+    }));
   const page: Page = {
     goto: async (url, options) => {
       log.options.push(options);
@@ -135,43 +169,13 @@ function fake(
       return { headers: () => state().headers ?? { 'content-type': 'text/html' } };
     },
     evaluate: async (expr) => {
-      // The saved entries put in storage, or their keys taken out (crawl.ts's storeExpression).
-      if (expr.includes('localStorage.setItem')) {
-        const on = expr.includes('if (true)');
-        const json = /Object\.entries\((\{.*?\})\)/.exec(expr)![1];
-        const entries = JSON.parse(json) as Record<string, string>;
-        log.stores.push(on);
-        let changed = false;
-        for (const [k, v] of Object.entries(entries)) {
-          if (on ? storage.get(k) === v : !storage.has(k)) continue;
-          if (on) storage.set(k, v);
-          else storage.delete(k);
-          changed = true;
-        }
-        return changed;
-      }
+      if (expr.includes('localStorage.setItem')) return stored(expr);
       // Where the innermost pop-up is: a box's list (role group here) by its id, else by its place.
-      if (expr.includes('top.id')) {
-        const inner = open[open.length - 1];
-        return inner.role === 'group' ? { id: inner.name } : { nth: open.length - 1 };
-      }
-      if (expr.includes('a[href]')) {
-        const inPanels = shown.flatMap((_, at) => [...(panel(at).links ?? []), ...(panel(at).tabLinks?.[tab] ?? [])]);
-        return [...(state().links ?? []), ...inPanels].map((l) => new URL(l, 'http://app.test').href);
-      }
+      if (expr.includes('top.id')) return innermost();
+      if (expr.includes('a[href]')) return linked();
       if (expr.includes("el.getAttribute('aria-label').replace")) return [...shown];
-      if (expr.includes("on: ['aria-selected'")) {
-        const tabs = panel(Number(/filter\(visible\)\[(\d+)\]/.exec(expr)![1])).tabs ?? [];
-        return tabs.map((name) => ({ name, on: name === (tab || tabs[0]) }));
-      }
-      if (expr.includes('inAlert')) {
-        const scope = expr.includes('document.body') ? 'body' : 'popup';
-        return triggersIn(scope).map((t) => ({
-          name: t.name,
-          inAlert: t.inAlert ?? false,
-          sig: t.sig ?? t.name,
-        }));
-      }
+      if (expr.includes("on: ['aria-selected'")) return tabsOf(expr);
+      if (expr.includes('inAlert')) return triggersOf(expr);
       return [...open];
     },
     locator: (sel: string) =>
@@ -286,7 +290,7 @@ describe('crawl, pop-ups', () => {
       { scope: 'body' as const, nth: 0, name: 'Add' },
       { scope: 'popup' as const, nth: 0, name: 'Menu' },
     ];
-    await replay(f.page, 'http://app.test', '/', steps, {});
+    await replay(f.page, 'http://app.test', '/', { steps, seams: {} });
     expect(f.log.timeouts).toEqual([HANDLED_LIMIT_MS, HANDLED_LIMIT_MS, HANDLED_LIMIT_MS, HANDLED_LIMIT_MS]);
     expect(f.log.waits).toEqual([HANDLED_LIMIT_MS]);
   });
@@ -295,7 +299,7 @@ describe('crawl, pop-ups', () => {
   const replayedGo = async (names: string[], nth: number): Promise<string | undefined> => {
     const triggers = names.map((name, at) => ({ name, opens: `${name}@${at}` }));
     const f = fake({ '/': { triggers } });
-    await replay(f.page, 'http://app.test', '/', [{ scope: 'body', nth, name: 'Go' }], {});
+    await replay(f.page, 'http://app.test', '/', { steps: [{ scope: 'body', nth, name: 'Go' }], seams: {} });
     return (await openNow(f.page))[0]?.name;
   };
 
@@ -592,23 +596,23 @@ describe('crawl, saved data', () => {
     const seen: [number, boolean][] = [];
     // At each `ready`: how many loads there had been, and whether the entry was stored.
     const ready = async () => void seen.push([f.log.gotos.length, f.storage.has('app:names')]);
-    await replay(f.page, 'http://app.test', '/', [], { saved: SAVED, ready }, true);
+    await replay(f.page, 'http://app.test', '/', { steps: [], seams: { saved: SAVED, ready }, saved: true });
     expect(seen).toEqual([
       [1, false],
       [2, true],
     ]);
     // Nothing to change: one load, one wait.
     seen.length = 0;
-    await replay(f.page, 'http://app.test', '/', [], { saved: SAVED, ready }, true);
+    await replay(f.page, 'http://app.test', '/', { steps: [], seams: { saved: SAVED, ready }, saved: true });
     expect(seen).toEqual([[3, true]]);
   });
 
   it('replays a saved key with the data in, and a blank one with it out', async () => {
     const f = fake(SITE);
-    await replay(f.page, 'http://app.test', '/', [], { saved: SAVED }, true);
+    await replay(f.page, 'http://app.test', '/', { steps: [], seams: { saved: SAVED }, saved: true });
     expect(f.storage.get('app:names')).toBe('["Ana"]');
     expect(f.log.gotos).toEqual(['/', '/']);
-    await replay(f.page, 'http://app.test', '/', [], { saved: SAVED });
+    await replay(f.page, 'http://app.test', '/', { steps: [], seams: { saved: SAVED } });
     expect(f.storage.has('app:names')).toBe(false);
     expect(f.log.gotos).toEqual(['/', '/', '/', '/']);
   });
@@ -658,7 +662,7 @@ describe('crawl, painting', () => {
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.join()).toBe(calls.map((_, i) => (i % 2 ? 'ready' : 'unpaint')).join());
     calls.length = 0;
-    await replay(f.page, 'http://app.test', '/', [], { ready });
+    await replay(f.page, 'http://app.test', '/', { steps: [], seams: { ready } });
     expect(calls).toEqual(['ready']);
   });
 });
@@ -869,16 +873,13 @@ describe('crawl, panels', () => {
 
   it('replays a tab by its panel, after the click that shows it', async () => {
     const f = fake({ '/h': withPanel('Panel', { tabs: ['One', 'Two'] }) });
-    await replay(
-      f.page,
-      'http://app.test',
-      '/h',
-      [
+    await replay(f.page, 'http://app.test', '/h', {
+      steps: [
         { scope: 'body', nth: 0, name: 'Open' },
         { scope: 'body', nth: 1, name: 'Two', kind: 'tab', panelAt: 0 },
       ],
-      {},
-    );
+      seams: {},
+    });
     expect(f.log.clicks).toEqual(['Open', 'Two']);
     // The tab was clicked before too, so its click waits as long as the first.
     expect(new Set(f.log.timeouts)).toEqual(new Set([HANDLED_LIMIT_MS]));

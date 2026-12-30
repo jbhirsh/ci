@@ -210,13 +210,15 @@ export function blockMarkers(key: string) {
   return blocks.markers(key);
 }
 
+type Pair = { from: number; to: number; inner: string };
+
 /**
  * Every complete marker pair, in order, as `findBlock` takes them: unclosed starts don't count, and pairs never
  * overlap.
  */
-function pairsOf(body: string, key: string): { from: number; to: number; inner: string }[] {
+function pairsOf(body: string, key: string): Pair[] {
   const { start, end } = blockMarkers(key);
-  const found: { from: number; to: number; inner: string }[] = [];
+  const found: Pair[] = [];
   let limit = body.length;
   for (let from = body.lastIndexOf(start); from !== -1;) {
     const at = body.indexOf(end, from);
@@ -232,6 +234,23 @@ function pairsOf(body: string, key: string): { from: number; to: number; inner: 
 /** What a pair holds when an author has put it there and nothing has filled it yet. */
 const EMPTY = /^[ \t\r\n]*$/;
 
+/** `body` with the block moved into the empty pair `target`, and the automatic blocks dropped. */
+function movedInto(body: string, pairs: Pair[], target: Pair, block: string) {
+  const autos = pairs.filter((p) => automaticInner(p.inner));
+  // From the last range to the first, so each one's place still holds.
+  let out = body;
+  for (const p of [...autos, target].sort((a, b) => b.from - a.from)) {
+    if (p === target) {
+      out = `${out.slice(0, p.from)}${block}${out.slice(p.to)}`;
+    } else {
+      const head = out.slice(0, p.from).trimEnd();
+      const tail = out.slice(p.to).replace(/^(?:\r?\n)+/, '');
+      out = head && tail ? `${head}\n\n${tail}` : head || tail;
+    }
+  }
+  return out;
+}
+
 /**
  * Fills the author's last empty pair and removes automatic blocks. It replaces the last block or
  * appends if none is empty, a hand-attached block follows, or stray markers would interfere.
@@ -244,24 +263,12 @@ export function withBlock(body: string, key: string, block: string) {
   const { start, end } = blockMarkers(key);
   const pairs = pairsOf(body, key);
   const target = pairs.findLast((p) => EMPTY.test(p.inner));
-  if (target) {
-    const autos = pairs.filter((p) => automaticInner(p.inner));
-    if (pairs.every((p) => p.from <= target.from || automaticInner(p.inner))) {
-      // From the last range to the first, so each one's place still holds.
-      let out = body;
-      for (const p of [...autos, target].sort((a, b) => b.from - a.from)) {
-        if (p === target) {
-          out = `${out.slice(0, p.from)}${start}\n${block}\n${end}${out.slice(p.to)}`;
-        } else {
-          const head = out.slice(0, p.from).trimEnd();
-          const tail = out.slice(p.to).replace(/^(?:\r?\n)+/, '');
-          out = head && tail ? `${head}\n\n${tail}` : head || tail;
-        }
-      }
-      // Removing a block can join stray markers round it into a new pair, which would read as the last.
-      const last = blocks.find(out, key);
-      if (last && out.slice(last.from, last.to) === `${start}\n${block}\n${end}`) return out;
-    }
+  if (target && pairs.every((p) => p.from <= target.from || automaticInner(p.inner))) {
+    const whole = `${start}\n${block}\n${end}`;
+    const out = movedInto(body, pairs, target, whole);
+    // Removing a block can join stray markers round it into a new pair, which would read as the last.
+    const last = blocks.find(out, key);
+    if (last && out.slice(last.from, last.to) === whole) return out;
   }
   return blocks.write(body, key, block);
 }

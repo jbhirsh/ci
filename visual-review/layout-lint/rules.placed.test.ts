@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { placedAlike } from './rules.ts';
 import type { Item, Screen } from './types.ts';
 
-const ctl = (id: string, key: string, stack: string, x: number, y = 100, w = 40, h = 30): Item => ({
+const ctl = (
+  id: string,
+  key: string,
+  stack: string,
+  { x, y = 100, w = 40, h = 30 }: { x: number; y?: number; w?: number; h?: number },
+): Item => ({
   id,
   label: key,
   key,
@@ -21,8 +26,8 @@ const boxAt = (id: string, x: number, y: number, w: number, h: number): Item => 
 });
 /** Two 40px buttons, 10px apart (90px in all), from left edge `at`, in their own stack. */
 const row = (n: number, at: number, y = 100, suffix = '') => [
-  ctl(`r${n}a`, `back${suffix}#1`, `s${n}`, at, y),
-  ctl(`r${n}b`, `next${suffix}#1`, `s${n}`, at + 50, y),
+  ctl(`r${n}a`, `back${suffix}#1`, `s${n}`, { x: at, y }),
+  ctl(`r${n}b`, `next${suffix}#1`, `s${n}`, { x: at + 50, y }),
 ];
 const scr = (...items: Item[]): Screen => ({ width: 402, height: 600, items });
 const titles = (s: Screen) => placedAlike(s).map((f) => f.title);
@@ -131,15 +136,15 @@ describe('placedAlike', () => {
   });
 
   it('keeps rows of different buttons apart, strips a number of any length, and sorts a row by its left edge', () => {
-    const other = [ctl('x1', 'save#1', 'sx', 20, 100), ctl('x2', 'cancel#1', 'sx', 70, 100)];
+    const other = [ctl('x1', 'save#1', 'sx', { x: 20, y: 100 }), ctl('x2', 'cancel#1', 'sx', { x: 70, y: 100 })];
     expect(
       titles(
         scr(panel(1), panel(2, 200), panel(3, 300), ...row(1, 20), ...row(2, 20, 210), ...row(3, 125, 310), ...other),
       ),
     ).toHaveLength(1);
-    const ten = [ctl('a', 'back#12', 's1', 20), ctl('b', 'next#10', 's1', 70)];
-    const ten2 = [ctl('c', 'back#3', 's2', 20, 210), ctl('d', 'next#4', 's2', 70, 210)];
-    const ten3 = [ctl('e', 'next#1', 's3', 175, 310), ctl('f', 'back#1', 's3', 125, 310)];
+    const ten = [ctl('a', 'back#12', 's1', { x: 20 }), ctl('b', 'next#10', 's1', { x: 70 })];
+    const ten2 = [ctl('c', 'back#3', 's2', { x: 20, y: 210 }), ctl('d', 'next#4', 's2', { x: 70, y: 210 })];
+    const ten3 = [ctl('e', 'next#1', 's3', { x: 175, y: 310 }), ctl('f', 'back#1', 's3', { x: 125, y: 310 })];
     const s = scr(panel(1), panel(2, 200), panel(3, 300), ...ten, ...ten2, ...ten3);
     // the third row is listed right-to-left in the data, yet is the same pair: back then next
     expect(titles(s)).toEqual([

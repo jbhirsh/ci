@@ -287,6 +287,44 @@ function turnOn(
 // Actions-token merge gave no E2E for BoardGames' 9cce5d3 (#380). On a bot's PR, this never
 // accepts a screen change (status.ts). Without it, fall back.
 
+/** The PR to act on: the event's, or the open one of its branch. Empty when there's none. */
+function prNumber(env: Record<string, string | undefined>, repo: string, gh: Gh): string {
+  const number = env.PR_NUMBER ?? '';
+  if (number || !env.HEAD_BRANCH) return number;
+  const args = ['pr', 'list', '--repo', repo, '--head', env.HEAD_BRANCH, '--state', 'open'];
+  return gh([...args, '--json', 'number', '--jq', '.[0].number // empty']).trim();
+}
+
+/** Takes an audit fix's draft a step on. What to say when it stays a draft, or null once it is ready. */
+function advanceDraft(
+  { repo, number, head }: { repo: string; number: string; head: string },
+  gh: Gh,
+  merge: Gh | null,
+): string | null {
+  const facts = draftFacts(repo, number, head, gh);
+  const next = draftStep(facts.runs, facts.labelledAt);
+  if (next.step === 'wait') return `#${number}: ${next.reason}`;
+  if (!merge) {
+    // The Actions token's label and ready mark start no workflow, so the review would never run.
+    throw new MergeTokenError(
+      `${repo}#${number}: an audit fix PR needs BOT_PR_TOKEN to ask for its review and to be marked ready (the Actions token starts no workflow)`,
+    );
+  }
+  if (next.step === 'label') {
+    // Off, then on: the label stays on a PR across pushes, and only putting it on starts a review.
+    try {
+      merge(['api', '-X', 'DELETE', `repos/${repo}/issues/${number}/labels/${REVIEW_LABEL}`]);
+    } catch {
+      // it wasn't on
+    }
+    merge(['api', '-X', 'POST', `repos/${repo}/issues/${number}/labels`, '-f', `labels[]=${REVIEW_LABEL}`]);
+    return `#${number}: ${next.reason}`;
+  }
+  // A draft can't auto-merge; the ready mark starts the checks a draft skips.
+  merge(['pr', 'ready', number, '--repo', repo]);
+  return null;
+}
+
 /**
  * @param env
  * @param gh gh with GH_TOKEN, for reading
@@ -304,23 +342,7 @@ export function enable(
 ): string {
   const repo = env.GITHUB_REPOSITORY ?? '';
   if (!repo) throw new Error('GITHUB_REPOSITORY is not set');
-  let number = env.PR_NUMBER ?? '';
-  if (!number && env.HEAD_BRANCH) {
-    number = gh([
-      'pr',
-      'list',
-      '--repo',
-      repo,
-      '--head',
-      env.HEAD_BRANCH,
-      '--state',
-      'open',
-      '--json',
-      'number',
-      '--jq',
-      '.[0].number // empty',
-    ]).trim();
-  }
+  const number = prNumber(env, repo, gh);
   if (!number) return 'no open PR for this run';
   const pr: Pr = JSON.parse(
     gh([
@@ -335,27 +357,8 @@ export function enable(
   ) as Pr;
   const autofix = isAutofix(pr, repo);
   if (autofix && pr.isDraft && pr.headRefOid) {
-    const facts = draftFacts(repo, number, pr.headRefOid, gh);
-    const next = draftStep(facts.runs, facts.labelledAt);
-    if (next.step === 'wait') return `#${number}: ${next.reason}`;
-    if (!merge) {
-      // The Actions token's label and ready mark start no workflow, so the review would never run.
-      throw new MergeTokenError(
-        `${repo}#${number}: an audit fix PR needs BOT_PR_TOKEN to ask for its review and to be marked ready (the Actions token starts no workflow)`,
-      );
-    }
-    if (next.step === 'label') {
-      // Off, then on: the label stays on a PR across pushes, and only putting it on starts a review.
-      try {
-        merge(['api', '-X', 'DELETE', `repos/${repo}/issues/${number}/labels/${REVIEW_LABEL}`]);
-      } catch {
-        // it wasn't on
-      }
-      merge(['api', '-X', 'POST', `repos/${repo}/issues/${number}/labels`, '-f', `labels[]=${REVIEW_LABEL}`]);
-      return `#${number}: ${next.reason}`;
-    }
-    // A draft can't auto-merge; the ready mark starts the checks a draft skips.
-    merge(['pr', 'ready', number, '--repo', repo]);
+    const waiting = advanceDraft({ repo, number, head: pr.headRefOid }, gh, merge);
+    if (waiting !== null) return waiting;
   }
   const events = gh(['api', `repos/${repo}/issues/${number}/timeline`, '--paginate', '--jq', '.[].event']).split('\n');
   const visual = pr.headRefOid ? visualStatus(repo, pr.headRefOid, gh) : undefined;

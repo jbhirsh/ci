@@ -7,10 +7,12 @@ import { expect } from 'vitest';
 import { writeFiles } from '../review/testApp.ts';
 import { CI_ROOT } from './manifest.ts';
 import { BRANCH } from './plan.ts';
-import { prepare, publish } from './sync.ts';
+import { publish } from './publish.ts';
+import { prepare } from './prepare.ts';
 import { fakeGitWorld } from './test-git.ts';
 import type { Api } from '../lib/comment.ts';
-import type { Git, Graphql } from './sync.ts';
+import type { Graphql } from './merge.ts';
+import type { Git } from './git.ts';
 import type { Entry } from './test-git.ts';
 
 export const CI_SHA = 'abcdef0123456789abcdef0123456789abcdef01';
@@ -145,99 +147,109 @@ export function fakeGitHub(repo: string, bare: string, gitOf = git) {
     const p = pulls.get(n) as NonNullable<ReturnType<typeof pulls.get>>;
     return { ...p, mergeable_state: state.mergeable, head: { sha: branchHead() } };
   };
+  const openPulls = (r: string) => {
+    expect(r).toContain('&base=main&');
+    return [...pulls.values()]
+      .filter((p) => p.state === 'open')
+      .map((p) => ({
+        number: p.number,
+        body: p.body ?? null,
+        head: { repo: p.headRepo === null ? null : { full_name: p.headRepo ?? repo } },
+      }));
+  };
+  const createPull = (body: object) => {
+    if (state.refuseCreate) throw new Error('HTTP 403: Resource not accessible by personal access token');
+    const number = pulls.size + 1;
+    pulls.set(number, {
+      number,
+      node_id: `PR_${number}`,
+      draft: false,
+      state: 'open',
+      mergeable_state: null,
+      auto_merge: null,
+      ...body,
+    });
+    return { number };
+  };
+  const compared = (base: string, head: string) => {
+    const mergeBase = g(['merge-base', base, head]).trim();
+    const raw = g(['diff', '--raw', '--no-renames', '--abbrev=40', mergeBase, head]).trim();
+    const files = raw
+      ? raw.split('\n').map((line) => {
+          const [meta, filename] = line.split('\t');
+          const [, , , sha, letter] = meta.split(' ');
+          const status = { A: 'added', M: 'modified', D: 'removed', T: 'changed' }[letter];
+          return { filename, status, sha: letter === 'D' ? null : sha };
+        })
+      : [];
+    return {
+      ahead_by: Number(g(['rev-list', '--count', `${mergeBase}..${head}`]).trim()),
+      behind_by: Number(g(['rev-list', '--count', `${head}..${base}`]).trim()),
+      merge_base_commit: { sha: mergeBase },
+      files,
+    };
+  };
+  const listedTree = (sha: string) => ({
+    tree: g(['ls-tree', sha])
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const [meta, name] = line.split('\t');
+        const [mode, type, object] = meta.split(' ');
+        return { path: name, mode, type, sha: object };
+      }),
+  });
+  const contents = (ref: string) => {
+    try {
+      return { content: Buffer.from(g(['show', `${ref}:.github/ci.json`])).toString('base64') };
+    } catch {
+      throw Object.assign(new Error('HTTP 404'), { status: 404 });
+    }
+  };
+  /** The reads of what is in the repo: compares, commits, trees and the settings file. */
+  const objects = (r: string) => {
+    let m: RegExpExecArray | null;
+    if ((m = /^compare\/(\w+)\.\.\.(\w+)$/.exec(r))) return compared(m[1], m[2]);
+    if ((m = /^git\/commits\/(\w+)$/.exec(r))) return { tree: { sha: g(['rev-parse', `${m[1]}^{tree}`]).trim() } };
+    if ((m = /^git\/trees\/(\w+)$/.exec(r))) return listedTree(m[1]);
+    if ((m = /^contents\/\.github\/ci\.json\?ref=(\w+)$/.exec(r))) return contents(m[1]);
+    throw new Error(`unexpected GET ${r}`);
+  };
+  const patchPull = (n: number, body: object) => {
+    Object.assign(pulls.get(n) as object, body);
+    return {};
+  };
+  const rules = () =>
+    state.ruleTypes.map((type) =>
+      type === 'required_status_checks'
+        ? { type, parameters: { required_status_checks: state.required.map((context) => ({ context })) } }
+        : { type },
+    );
+  const deleteBranch = () => {
+    g(['update-ref', '-d', `refs/heads/${BRANCH}`]);
+    return null;
+  };
+  type Route = [method: string, pattern: RegExp, answer: (match: RegExpExecArray, body: unknown) => unknown];
+  const routes: Route[] = [
+    ['GET', /^pulls\?head=/, (m) => openPulls(m.input)],
+    ['GET', /^pulls\/(\d+)$/, (m) => pull(Number(m[1]))],
+    ['POST', /^pulls$/, (_, body) => createPull(body as object)],
+    ['PATCH', /^pulls\/(\d+)$/, (m, body) => patchPull(Number(m[1]), body as object)],
+    ['PUT', /^pulls\/\d+\/merge$/, () => ({ merged: true })],
+    ['POST', /^issues\/\d+\/comments$/, () => ({})],
+    ['DELETE', new RegExp(`^git/refs/heads/${BRANCH}$`), deleteBranch],
+    ['GET', /^(compare|git|contents)\//, (m) => objects(m.input)],
+    ['GET', /^rules\/branches\/main/, rules],
+    ['GET', /^commits\/\w+\/check-runs/, () => ({ check_runs: state.checkRuns })],
+    ['GET', /^commits\/\w+\/status/, () => ({ statuses: state.statuses })],
+  ];
   const api: Api = (method, route, body) => {
     calls.push([method, route, body]);
     const r = route.replace(`repos/${repo}/`, '');
-    let m: RegExpExecArray | null;
-    if (method === 'GET' && r.startsWith('pulls?head=')) {
-      expect(r).toContain('&base=main&');
-      return [...pulls.values()]
-        .filter((p) => p.state === 'open')
-        .map((p) => ({
-          number: p.number,
-          body: p.body ?? null,
-          head: { repo: p.headRepo === null ? null : { full_name: p.headRepo ?? repo } },
-        }));
+    for (const [verb, pattern, answer] of routes) {
+      const match = verb === method ? pattern.exec(r) : null;
+      if (match) return answer(match, body);
     }
-    if (method === 'GET' && (m = /^pulls\/(\d+)$/.exec(r))) return pull(Number(m[1]));
-    if (method === 'POST' && r === 'pulls') {
-      if (state.refuseCreate) throw new Error('HTTP 403: Resource not accessible by personal access token');
-      const number = pulls.size + 1;
-      pulls.set(number, {
-        number,
-        node_id: `PR_${number}`,
-        draft: false,
-        state: 'open',
-        mergeable_state: null,
-        auto_merge: null,
-        ...(body as object),
-      });
-      return { number };
-    }
-    if (method === 'PATCH' && (m = /^pulls\/(\d+)$/.exec(r))) {
-      Object.assign(pulls.get(Number(m[1])) as object, body);
-      return {};
-    }
-    if (method === 'PUT' && /^pulls\/\d+\/merge$/.test(r)) return { merged: true };
-    if (method === 'POST' && /^issues\/\d+\/comments$/.test(r)) return {};
-    if (method === 'DELETE' && r === `git/refs/heads/${BRANCH}`) {
-      g(['update-ref', '-d', `refs/heads/${BRANCH}`]);
-      return null;
-    }
-    if (method === 'GET' && (m = /^compare\/(\w+)\.\.\.(\w+)$/.exec(r))) {
-      const [, base, head] = m;
-      const mergeBase = g(['merge-base', base, head]).trim();
-      const raw = g(['diff', '--raw', '--no-renames', '--abbrev=40', mergeBase, head]).trim();
-      const files = raw
-        ? raw.split('\n').map((line) => {
-            const [meta, filename] = line.split('\t');
-            const [, , , sha, letter] = meta.split(' ');
-            const status = { A: 'added', M: 'modified', D: 'removed', T: 'changed' }[letter];
-            return { filename, status, sha: letter === 'D' ? null : sha };
-          })
-        : [];
-      return {
-        ahead_by: Number(g(['rev-list', '--count', `${mergeBase}..${head}`]).trim()),
-        behind_by: Number(g(['rev-list', '--count', `${head}..${base}`]).trim()),
-        merge_base_commit: { sha: mergeBase },
-        files,
-      };
-    }
-    if (method === 'GET' && (m = /^git\/commits\/(\w+)$/.exec(r))) {
-      return { tree: { sha: g(['rev-parse', `${m[1]}^{tree}`]).trim() } };
-    }
-    if (method === 'GET' && (m = /^git\/trees\/(\w+)$/.exec(r))) {
-      const tree = g(['ls-tree', m[1]])
-        .trim()
-        .split('\n')
-        .map((line) => {
-          const [meta, name] = line.split('\t');
-          const [mode, type, sha] = meta.split(' ');
-          return { path: name, mode, type, sha };
-        });
-      return { tree };
-    }
-    if (method === 'GET' && (m = /^contents\/\.github\/ci\.json\?ref=(\w+)$/.exec(r))) {
-      try {
-        return { content: Buffer.from(g(['show', `${m[1]}:.github/ci.json`])).toString('base64') };
-      } catch {
-        throw Object.assign(new Error('HTTP 404'), { status: 404 });
-      }
-    }
-    if (method === 'GET' && r.startsWith('rules/branches/main')) {
-      return state.ruleTypes.map((type) =>
-        type === 'required_status_checks'
-          ? {
-              type,
-              parameters: {
-                required_status_checks: state.required.map((context) => ({ context })),
-              },
-            }
-          : { type },
-      );
-    }
-    if (method === 'GET' && /^commits\/\w+\/check-runs/.test(r)) return { check_runs: state.checkRuns };
-    if (method === 'GET' && /^commits\/\w+\/status/.test(r)) return { statuses: state.statuses };
     throw new Error(`unexpected ${method} ${route}`);
   };
   const graphql: Graphql = (query, variables) => {
@@ -334,3 +346,15 @@ export function setup(
   const deps = { api: github.api, graphql: github.graphql, remote: remote.url, ciRoot: ci, gitFor: git };
   return { ci, remote, github, checkout, env, deps };
 }
+
+export type Failure = Error & { done: string[]; cause: Error };
+
+/** An API whose compare also lists a file the sync doesn't write. */
+export const withExtraFile =
+  (inner: Api): Api =>
+  (method, route, body) => {
+    const answer = inner(method, route, body);
+    if (!route.includes('/compare/')) return answer;
+    const c = answer as { files: unknown[] };
+    return { ...c, files: [...c.files, { filename: 'package.json', status: 'modified', sha: 'x' }] };
+  };

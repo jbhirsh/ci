@@ -171,6 +171,26 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
   };
   const anchor = (it: Item, side: Side): string | undefined => anchorItem(it, side)?.name;
 
+  /** Whether words above an item head it: set apart from it, and not a control's own. */
+  const heads = (o: Item, it: Item, side: Side): boolean => {
+    // a heading is set apart from what it heads: bold, capitals or larger; words inside a control are its own
+    const text = unquote(o.label);
+    const up = text === text.toUpperCase() && /\p{L}/u.test(text);
+    const apart = (o.font?.weight ?? 400) >= 600 || up || (o.font?.size ?? 0) >= (it.font?.size ?? 99) * 1.15;
+    if (!apart || sameType(o, it)) return false;
+    // words inside a control are its own, but a full-width section-opening row ("Good for ›") heads what is under
+    // it
+    const held = o.container ? byId[side].get(o.container) : undefined;
+    const s = screens[side] as Screen;
+    return !(held?.kind === 'control' && held.box.w < 0.8 * s.width);
+  };
+  const sameType = (o: Item, it: Item) =>
+    !!it.font &&
+    !!o.font &&
+    o.font.size === it.font.size &&
+    o.font.weight === it.font.weight &&
+    o.font.family === it.font.family;
+
   /** The nearest words above it that are not like it: a column's heading, past the cells of its own kind. */
   const heading = (it: Item, side: Side): string | undefined => {
     const s = screens[side] as Screen;
@@ -180,20 +200,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       const gap = it.box.y - (o.box.y + o.box.h);
       const over = across(o.box, it.box);
       if (gap < -2 || gap > HEADING_GAP || over < 0.3 * Math.min(o.box.w, it.box.w)) continue;
-      // a heading is set apart from what it heads: bold, capitals or larger; words inside a control are its own
-      const text = unquote(o.label);
-      const up = text === text.toUpperCase() && /\p{L}/u.test(text);
-      const apart = (o.font?.weight ?? 400) >= 600 || up || (o.font?.size ?? 0) >= (it.font?.size ?? 99) * 1.15;
-      const held = o.container ? byId[side].get(o.container) : undefined;
-      const alike =
-        it.font &&
-        o.font &&
-        o.font.size === it.font.size &&
-        o.font.weight === it.font.weight &&
-        o.font.family === it.font.family;
-      // words inside a control are its own, but a full-width section-opening row ("Good for ›") heads what is under
-      // it
-      if (!apart || alike || (held?.kind === 'control' && held.box.w < 0.8 * s.width)) continue;
+      if (!heads(o, it, side)) continue;
       if (!best || gap < best.gap - 1 || (Math.abs(gap - best.gap) <= 1 && over > best.over))
         best = { gap, over, text: unquote(o.label) };
     }
@@ -220,6 +227,37 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
   };
 
   const find = (id: string, side: Side): Item | undefined => byId[side].get(id);
+
+  /** Where an unnamed piece is: beside its own button, the words on its line, or its heading. */
+  const home = (it: Item, side: Side) => anchor(it, side) ?? beside(it, side) ?? heading(it, side);
+  const iconName = (it: Item, side: Side): string => {
+    const m = /^the icon in "([\s\S]*)"$/.exec(it.label);
+    const h = anchor(it, side) ?? (m ? finish(must(m[1])) : undefined) ?? beside(it, side);
+    return h ? `icon in ${h}` : 'icon';
+  };
+  const markName = (raw: string): string => {
+    if (/[▲▼▴▾]/.test(raw)) return 'sort arrow';
+    if (/[›‹▸◂⌄⌃]/.test(raw)) return 'chevron';
+    return /[✕✖×]/.test(raw) ? 'close mark' : 'mark';
+  };
+  /** A piece drawn as text: its button's words, else what mark or number it is and where. */
+  const quotedName = (it: Item, side: Side, s: Screen): string => {
+    const labelled = owner(it, s, side);
+    if (labelled) return finish(labelled);
+    const text = words(it, s);
+    const number = /^\d+$/.test(text);
+    if (hasWords(text) && !number) return finish(text);
+    const h = home(it, side);
+    const what = number ? 'number' : markName(unquote(it.label));
+    return h ? `${what} in ${h}` : what;
+  };
+  const pieceName = (it: Item, side: Side, s: Screen): string => {
+    if (it.explicit && !quoted(it.label)) return finish(nameOf(it, s));
+    if (it.kind === 'icon') return iconName(it, side);
+    if (quoted(it.label)) return quotedName(it, side, s);
+    const h = home(it, side);
+    return h ? `box in ${h}` : 'box';
+  };
 
   return {
     place(id, side) {
@@ -263,33 +301,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       const it = find(id, side);
       if (!it) return id;
       const s = screens[side] as Screen;
-      const home = () => anchor(it, side) ?? beside(it, side) ?? heading(it, side);
-      const label = it.label;
-      if (it.explicit && !quoted(label)) return finish(nameOf(it, s));
-      if (it.kind === 'icon') {
-        const m = /^the icon in "([\s\S]*)"$/.exec(label);
-        const h = anchor(it, side) ?? (m ? finish(must(m[1])) : undefined) ?? beside(it, side);
-        return h ? `icon in ${h}` : 'icon';
-      }
-      if (quoted(label)) {
-        const labelled = owner(it, s, side);
-        if (labelled) return finish(labelled);
-        const text = words(it, s);
-        if (hasWords(text) && !/^\d+$/.test(text)) return finish(text);
-        const h = home();
-        const raw = unquote(label);
-        const mark = /[▲▼▴▾]/.test(raw)
-          ? 'sort arrow'
-          : /[›‹▸◂⌄⌃]/.test(raw)
-            ? 'chevron'
-            : /[✕✖×]/.test(raw)
-              ? 'close mark'
-              : 'mark';
-        const what = /^\d+$/.test(text) ? 'number' : mark;
-        return h ? `${what} in ${h}` : what;
-      }
-      const h = home();
-      return h ? `box in ${h}` : 'box';
+      return pieceName(it, side, s);
     },
   };
 }

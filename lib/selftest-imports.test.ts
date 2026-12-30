@@ -4,6 +4,7 @@
 // `import { type X }` still loads. Run-time specifiers, createRequire and
 // importFromApp go unseen.
 
+import { must } from './must.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -61,6 +62,12 @@ function specifiers(text: string, ts: boolean): string[] {
   return found;
 }
 
+/** The package a specifier is in: its scope and name, or its first part. */
+function packageName(specifier: string): string {
+  const parts = specifier.split('/');
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : must(parts[0]);
+}
+
 /**
  * The packages a module and everything it imports import.
  *
@@ -78,8 +85,7 @@ function packagesOf(file: string, seen: Set<string> = new Set()): Map<string, st
         if (!found.has(name)) found.set(name, from);
       }
     } else if (!specifier.startsWith('node:')) {
-      const parts = specifier.split('/');
-      const name = specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+      const name = packageName(specifier);
       if (!found.has(name)) found.set(name, path.relative(CI_ROOT, file));
     }
   }
