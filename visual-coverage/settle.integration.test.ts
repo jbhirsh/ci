@@ -105,6 +105,21 @@ describe.skipIf(!runs)('a click is read once the page is done, in WebKit', () =>
     expect((await found(page, 'h1'))[0].text).toBe('Late');
   });
 
+  // `click` tells a covered control from a slow runner by these words of Playwright's.
+  it('gives up on a covered control, in the words Playwright logs for one', async () => {
+    await page.setContent('<button>Open</button><div style="position:fixed;inset:0"></div>');
+    // A loaded runner may log no cover within the first limit: each retry gets four times as long.
+    let log = '';
+    for (const timeout of [100, 400, 1600, 6400]) {
+      log = await page
+        .getByRole('button')
+        .click({ trial: true, timeout })
+        .then(() => 'clicked', String);
+      if (log.includes('intercepts pointer events')) break;
+    }
+    expect(log).toMatch(/locator resolved to[^]*intercepts pointer events/);
+  });
+
   it('waits for a CSS transition', async () => {
     await click('fade');
     expect((await found(page, '#d'))[0].shown).toBe(true);
