@@ -29,8 +29,8 @@ adapter.test.use({ trace: 'off' });
 
 let retrace: Awaited<ReturnType<typeof generate>>['retrace'] | undefined;
 // After the test, so the failure is reported whatever a replay does. The hook has its own time.
-adapter.test.afterEach(async ({}, info) => {
-  await retrace?.(info);
+adapter.test.afterEach(async () => {
+  await retrace?.(adapter.test.info());
 });
 
 adapter.test(
