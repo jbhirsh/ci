@@ -51,8 +51,11 @@ CI runs the tests through `test-limits/`, which holds each to a time limit:
 - Every other test file holds unit tests. They start neither, and each has 100 ms.
 - A unit test over 100 ms passes only with a `// slow-test: <why>` comment above it. No comment
   excuses a test over 500 ms.
+- GitHub's runners differ in speed. Before timing a test again, `test-limits/speed.ts` times a
+  fixed piece of work. On a slow runner the 100 ms stretches to match, at most to 200 ms. The 500
+  ms never stretches.
 - A slow test's whole file is run again, without coverage, one file at a time, up to three times.
-  Its best time counts, as measured on any runner.
+  Its time closest to the limit counts.
 - A test that fails in such a run keeps its earlier time. That run never fails the step by itself.
 - The owner approves new comments with the PR's "Slow tests approved" box.
 

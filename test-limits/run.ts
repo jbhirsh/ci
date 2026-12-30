@@ -1,6 +1,6 @@
 // Runs an app's Vitest tests and holds them to judge.ts's rules (ci#483). A slow test's file is
-// timed again without coverage, one file at a time, up to TRIES times. Its best time counts, so a
-// passing slow moment fails nothing. A failure in those tries fails no build by itself.
+// timed again without coverage, one file at a time, up to TRIES times. A passing slow moment then
+// fails nothing, nor does a failure in those tries. speed.ts stretches the limit on a slow runner.
 //
 //     node test-limits/run.ts                     # npm run test:coverage --
 //     TEST_COMMAND='npx vitest run' node test-limits/run.ts
@@ -18,6 +18,7 @@ import { isMain } from '../lib/entry.ts';
 import { isTestFile, marksIn } from './exceptions.ts';
 import { confirmed, HARD_LIMIT, judge, type Judged, LIMIT, type Verdict } from './judge.ts';
 import type { Times } from './reporter.ts';
+import { speedFactor } from './speed.ts';
 import type { Start } from './starts.ts';
 
 const REPORTER = fileURLToPath(new URL('reporter.ts', import.meta.url));
@@ -97,17 +98,20 @@ export function report(times: Times, verdict: Verdict, over: readonly Judged[]) 
 
 /** What a failing test prints. */
 export function complaint(t: Judged) {
+  const unit = (t.base ?? t.limit) === LIMIT;
   const fix =
-    t.limit === LIMIT && t.ms <= HARD_LIMIT
+    unit && t.ms <= HARD_LIMIT
       ? 'Make it faster, or add "// slow-test: <why>" above it.'
       : 'Make it faster. No comment excuses a test over 500 ms.';
-  return `${where(t.file)}:${t.line} ${t.name}\ntook ${Math.round(t.ms)} ms; the limit is ${t.limit} ms.\n${fix}`;
+  const why = unit && t.limit > LIMIT ? ` (${LIMIT} ms, stretched for this slow runner)` : '';
+  return `${where(t.file)}:${t.line} ${t.name}\ntook ${Math.round(t.ms)} ms; the limit is ${t.limit} ms${why}.\n${fix}`;
 }
 
 export function main(
   command = process.env.TEST_COMMAND || 'npm run test:coverage --',
   run: Runner = runTimed,
   log: (text: string) => void = console.log,
+  speed: () => number = () => speedFactor(undefined, log),
 ): number {
   const words = command.trim().split(/\s+/);
   const first = run(words);
@@ -122,13 +126,15 @@ export function main(
     // whole files: a test run without the ones before it can fail, as a snapshot of counted ids does
     const files = [...new Set(over.map((t) => where(t.file)))];
     log(`test-limits: timing ${over.length} slow tests again, by file (try ${attempt} of ${TRIES})`);
+    // measured beside the run it judges, as a runner's speed can change
+    const factor = speed();
     const next = run(again(words, files));
     // The first run decided what passes. A failure here fails no build by itself.
     if (next.status !== 0) {
       log(`::warning::test-limits: try ${attempt} failed. A test it did not pass keeps its earlier time.`);
     }
     // with no new times, the earlier ones stand
-    if (next.times) over = confirmed(over, next.times.tests);
+    if (next.times) over = confirmed(over, next.times.tests, factor);
   }
   summary(report(first.times, verdict, over));
   for (const t of over) log(`::error::${complaint(t).replaceAll('\n', '%0A')}`);
