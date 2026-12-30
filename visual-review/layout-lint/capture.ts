@@ -15,6 +15,7 @@ import type { Entry } from './inventory.ts';
 import type { AxeHit, Box, Item, MotionHit, Screen } from './types.ts';
 import { launchKillable } from '../../lib/webkit.ts';
 import type { BrowserKind } from '../../lib/webkit.ts';
+import { must } from '../../lib/must.ts';
 
 /** Device pixels for each CSS pixel: ink is read at 4x so a half pixel is two whole ones. */
 export const SCALE = 4;
@@ -521,7 +522,7 @@ async function inkInRows(screen: Screen, png: Buffer, at: { x: number; y: number
     ...read,
     items: read.items.map((it, n) => ({
       ...it,
-      box: screen.items[n].box,
+      box: must(screen.items[n]).box,
       ...(it.ink ? { ink: up({ box: it.ink }, at.x, at.y).box } : {}),
     })),
   };

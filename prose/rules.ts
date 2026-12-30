@@ -1,3 +1,4 @@
+import { must } from '../lib/must.ts';
 /**
  * The writing rules a script can judge (ci#406): text in, findings out, pure. The guide in
  * `claude-rules/CLAUDE.md` holds the rest. All text gets sentence and aside limits. Docs (`doc`)
@@ -80,8 +81,8 @@ export function sentencesOf(text: string): string[] {
 
 /** The words of each aside the sentence goes on after. */
 function asides(sentence: string): string[] {
-  return [...sentence.matchAll(/\(([^()]*)\)(?=[\s,;:]*[\p{L}\p{N}])|(?:—| – )([^—–]*)(?:—| – )/gu)].map(
-    (m) => m[1] ?? m[2],
+  return [...sentence.matchAll(/\(([^()]*)\)(?=[\s,;:]*[\p{L}\p{N}])|(?:—| – )([^—–]*)(?:—| – )/gu)].map((m) =>
+    must(m[1] ?? m[2]),
   );
 }
 

@@ -6,6 +6,7 @@
 
 import { BAND, share } from './align.ts';
 import type { Aligned } from './align.ts';
+import { must } from '../../lib/must.ts';
 
 /** The biggest height gap, in pixels, between a mock and its build. No deviation waives it. */
 export const MAX_GAP = 8;
@@ -107,7 +108,7 @@ export function failures(aligned: Aligned, entries: readonly Entry[]) {
   for (let top = 0; top < height; top += BAND) {
     const bottom = Math.min(height, top + BAND);
     let loose = 0;
-    for (let r = top; r < bottom; r++) if (!covered.has(r)) loose += rows[r];
+    for (let r = top; r < bottom; r++) if (!covered.has(r)) loose += must(rows[r]);
     if (loose / ((bottom - top) * width) > DIFFERS) {
       out.push(`unexplained difference at y ${top}-${bottom}: no element of the checklist covers it`);
     }

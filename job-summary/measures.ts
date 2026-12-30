@@ -7,6 +7,7 @@ import { formatServerTiming } from '../probe/server-timing.ts';
 import { usual } from './trends.ts';
 import type { Measurement, Results, Start } from '../probe/results.ts';
 import type { Recorded, Value } from './runs.ts';
+import { must } from '../lib/must.ts';
 
 // Slower means MEASURE_RATIO of usual and at least a floor more. trends.ts's
 // numbers suit seconds, not ms. The browser floor is higher, for network
@@ -69,17 +70,17 @@ export function summarize(measurements: Measurement[]): Summary[] {
   }
   return [...groups.values()].map((group) => {
     const [first] = group;
-    const rows = first.start === 'cold' ? [first] : group;
+    const rows = must(first).start === 'cold' ? [first] : group;
     const out: Summary = {
-      name: first.name,
-      phase: first.phase,
-      start: first.start,
-      ms: median(rows.map((m) => m.ms)),
+      name: must(first).name,
+      phase: must(first).phase,
+      start: must(first).start,
+      ms: median(rows.map((m) => must(m).ms)),
     };
     const label = group.find((m) => m.label)?.label;
     if (label) out.label = label;
     for (const key of NUMBERS) {
-      const values = rows.flatMap((m) => (m[key] === undefined ? [] : [m[key]]));
+      const values = rows.flatMap((m) => (must(m)[key] === undefined ? [] : [must(must(m)[key])]));
       if (values.length) out[key] = median(values);
     }
     return out;
@@ -233,7 +234,7 @@ function treeOrder(paths: string[]): string[] {
   };
   return [...paths].sort((a, b) => {
     const [x, y] = [rank(a), rank(b)];
-    for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+    for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return must(x[i]) - must(y[i]);
     return x.length - y.length;
   });
 }
@@ -258,7 +259,7 @@ export function requests(measurements: Measurement[]): { name: string; parts: Pl
     const label = (phase: string) => mine.find((s) => s.phase === phase && s.label)?.label ?? phase.slice(FIELD.length);
     const place = (phase: string, kind: Kind, depth: number): Place => ({
       key: phase,
-      title: kind === 'field' ? label(phase) : Object.hasOwn(TITLES, phase) ? TITLES[phase] : phase,
+      title: must(kind === 'field' ? label(phase) : Object.hasOwn(TITLES, phase) ? TITLES[phase] : phase),
       label: kind === 'field' ? label(phase) : phase,
       path: kind === 'field' ? phase.slice(FIELD.length) : '',
       kind,

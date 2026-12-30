@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { PageGroup, Screen, Shown } from './model.ts';
+import { must } from '../../lib/must.ts';
 
 type Side = 'before' | 'after' | 'before and after';
 
@@ -19,7 +20,7 @@ const MAX_ALL = 60_000_000;
 export function gifRefs(body: string): GifRef[] {
   const found =
     /!\[GIF: ([^\]\n]{1,100}?) (before and after|before|after)\]\(https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f][0-9a-f-]{7,63})\)/g;
-  return [...body.matchAll(found)].map((m) => ({ name: m[1], side: m[2] as Side, id: m[3] }));
+  return [...body.matchAll(found)].map((m) => ({ name: must(m[1]), side: m[2] as Side, id: must(m[3]) }));
 }
 
 /** Which GIFs a page holds, as its record says it; empty for none. */
@@ -55,7 +56,7 @@ function sourceOf(html: string, id: string) {
   // the hosts GitHub serves a description's attachments from
   const hosts = ['private-user-images.githubusercontent.com', 'user-images.githubusercontent.com', 'github.com'];
   for (const [, src] of html.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/g)) {
-    const url = URL.parse(src.replaceAll('&amp;', '&'));
+    const url = URL.parse(must(src).replaceAll('&amp;', '&'));
     if (url?.protocol === 'https:' && hosts.includes(url.host) && url.pathname.includes(id)) return url.href;
   }
   return null;
@@ -126,7 +127,7 @@ export async function gifGroup({
       screens.set(name, screen);
       // a side-by-side GIF holds both, so it is the screen's one picture
       if (side === 'before and after') screen.both = true;
-      screen.views[0][side === 'before' ? 'before' : 'after'] = shown;
+      must(screen.views[0])[side === 'before' ? 'before' : 'after'] = shown;
     } catch (error) {
       broken.add(name);
       missing.push(`${name} ${side}: ${(error as Error).message}`);

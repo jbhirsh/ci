@@ -4,6 +4,8 @@
 // yields no tests.
 
 /** One test (a flow, a spec) from a JUnit report. */
+import { must } from '../lib/must.ts';
+
 export type TestCase = {
   name: string;
   seconds: number;
@@ -60,7 +62,7 @@ export function escapeXml(text: string) {
 function attributes(tag: string): Record<string, string> {
   const found: Record<string, string> = {};
   for (const m of tag.matchAll(/([\w:.-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
-    found[m[1]] = unescapeXml(m[3] ?? m[4] ?? '');
+    found[must(m[1])] = unescapeXml(m[3] ?? m[4] ?? '');
   }
   return found;
 }
@@ -127,7 +129,7 @@ export function parseJunit(xml: string, file = ''): TestCase[] {
   const failure = new RegExp(`<(failure|error)\\b${ATTRS}(\\/>|>([\\s\\S]*?)<\\/\\1\\s*>)`);
   const flaky = new RegExp(`<(flakyFailure|flakyError)\\b${ATTRS}(\\/>|>([\\s\\S]*?)<\\/\\1\\s*>)`);
   for (const m of text.matchAll(testcase)) {
-    const attrs = attributes(m[1]);
+    const attrs = attributes(must(m[1]));
     const inner = m[3] ?? '';
     const status = (attrs.status ?? '').toLowerCase();
     const failed = inner.match(failure);
@@ -139,7 +141,7 @@ export function parseJunit(xml: string, file = ''): TestCase[] {
       result = 'failed';
       if (failed) {
         ({ message, detail } = describeFailure(
-          (attributes(failed[2]).message ?? '').trim(),
+          (attributes(must(failed[2])).message ?? '').trim(),
           unescapeXml(failed[4] ?? ''),
         ));
       }
@@ -150,7 +152,7 @@ export function parseJunit(xml: string, file = ''): TestCase[] {
       // Read only Playwright's <stackTrace>, not captured output, which isn't the failure.
       const trace = (retried[4] ?? '').match(/<stackTrace\b[^>]*>([\s\S]*?)<\/stackTrace\s*>/);
       ({ message, detail } = describeFailure(
-        (attributes(retried[2]).message ?? '').trim(),
+        (attributes(must(retried[2])).message ?? '').trim(),
         unescapeXml(trace?.[1] ?? ''),
       ));
     }

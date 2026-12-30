@@ -25,6 +25,7 @@ import { posting, verdictOn } from './verdict.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Target } from './review.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** The run, as far as this reads it. */
 export type Run = {
@@ -100,7 +101,7 @@ export function tickEdit(payload: Record<string, unknown>) {
   if (typeof from !== 'string' || typeof to !== 'string') return false;
   // The web editor can send CRLF for one side and not the other.
   const [was, is] = [from, to].map((t) => outsideOwnBlocks(t.replace(/\r\n/g, '\n')));
-  return was !== is && approvalsOpened(was) === approvalsOpened(is);
+  return was !== is && approvalsOpened(must(was)) === approvalsOpened(must(is));
 }
 
 /**

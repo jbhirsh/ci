@@ -17,6 +17,7 @@ export type { Entry } from './inventory.ts';
 import { readResult } from './result.ts';
 import { addressOf } from './state.ts';
 import type { Manifest } from './manifest.ts';
+import { must } from '../../lib/must.ts';
 
 type Size = { width: number; height: number };
 export type Coverage = { failures: string[]; checked: number };
@@ -89,7 +90,7 @@ export function stringsOf(code: string): Set<string> {
     }
   };
   while (i < code.length) {
-    const c = code[i];
+    const c = must(code[i]);
     if (c === '"' || c === "'") {
       let s = '';
       i++;
@@ -157,7 +158,7 @@ export function holdsNewLiteral(name: string, fresh: readonly string[]): boolean
 export async function mainSource(url: string): Promise<string> {
   const base = new URL(addressOf(url));
   const html = await (await fetch(base)).text();
-  const todo = [...html.matchAll(/(?:src|href)="([^"]+\.js)"/g)].map((m) => new URL(m[1], base));
+  const todo = [...html.matchAll(/(?:src|href)="([^"]+\.js)"/g)].map((m) => new URL(must(m[1]), base));
   const seen = new Set<string>();
   const texts: string[] = [];
   // a route's code is its own chunk, named in the script that loads it: follow those too
@@ -169,7 +170,7 @@ export async function mainSource(url: string): Promise<string> {
     if (!res.ok) continue;
     const text = await res.text();
     texts.push(text);
-    for (const m of text.matchAll(/["'`](\.{0,2}\/?[\w./-]+\.js)["'`]/g)) todo.push(new URL(m[1], u));
+    for (const m of text.matchAll(/["'`](\.{0,2}\/?[\w./-]+\.js)["'`]/g)) todo.push(new URL(must(m[1]), u));
   }
   return texts.join('\n');
 }

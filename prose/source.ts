@@ -4,6 +4,7 @@
  * counts as one word.
  */
 import type ts from 'typescript';
+import { must } from '../lib/must.ts';
 
 export interface AppText {
   text: string;
@@ -79,7 +80,7 @@ export function textsOf(api: TS, name: string, source: string): AppText[] {
   /** What a tag holds. Two inline tags with nothing the page shows between them are two texts. */
   const inside = (node: ts.JsxElement | ts.JsxFragment): string => {
     const shown = node.children.filter((c) => !(api.isJsxText(c) && c.containsOnlyTriviaWhiteSpaces));
-    return shown.map((c, i) => (i > 0 && inline(c) && inline(shown[i - 1]) ? BREAK : '') + flat(c)).join('');
+    return shown.map((c, i) => (i > 0 && inline(c) && inline(must(shown[i - 1])) ? BREAK : '') + flat(c)).join('');
   };
   const visit = (node: ts.Node, inSentence?: boolean) => {
     if (api.isImportDeclaration(node) || api.isExportDeclaration(node)) return;

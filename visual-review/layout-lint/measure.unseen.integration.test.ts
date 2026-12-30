@@ -56,9 +56,9 @@ describe.skipIf(!hasBrowser)('the same words, around them and to the coverage ga
     await page.setContent(
       '<h1 style="background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent"><span>Gradient heading</span></h1><p style="color:transparent">Text layer line</p>',
     );
-    const names = ((await page.evaluate(INVENTORY)) as Entry[]).filter((e) => e.role === 'text').map((e) => e.name);
+    const names = (await page.evaluate<Entry[]>(INVENTORY)).filter((e) => e.role === 'text').map((e) => e.name);
     expect(names).toEqual(['Gradient heading']);
-    const screen = (await page.evaluate(MEASURE)) as { items: { label: string; font?: unknown }[] };
+    const screen = await page.evaluate<{ items: { label: string; font?: unknown }[] }>(MEASURE);
     expect(screen.items.filter((i) => i.font).map((i) => i.label)).toEqual(['"Gradient heading"']);
   });
 });

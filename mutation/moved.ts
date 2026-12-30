@@ -124,8 +124,10 @@ function outline(api: typeof ts, file: string, text: string, find: (to: string) 
     }
     const call = api.isExpressionStatement(statement) ? statement.expression : null;
     if (call && api.isCallExpression(call) && SUITE.test(root(api, call))) {
-      const body = call.arguments.find((arg) => api.isArrowFunction(arg) || api.isFunctionExpression(arg)) as
-        ts.ArrowFunction | ts.FunctionExpression | undefined;
+      const body = call.arguments.find(
+        (arg): arg is ts.ArrowFunction | ts.FunctionExpression =>
+          api.isArrowFunction(arg) || api.isFunctionExpression(arg),
+      );
       if (body && api.isBlock(body.body)) {
         // the head's own names are followed as something the suite runs
         const others = [call.expression, ...call.arguments.filter((arg) => arg !== body)].map(piece);

@@ -2,6 +2,8 @@
 // detection and key names. Unit tested.
 
 /** The part of the viewport recorded, in CSS pixels. */
+import { must } from '../lib/must.ts';
+
 export type Clip = {
   x: number;
   y: number;
@@ -85,7 +87,7 @@ export function timeline(
 ): Still[] {
   const runs: { file: string; hash: string; ms: number }[] = [];
   shots.forEach((shot, i) => {
-    const until = i + 1 < shots.length ? shots[i + 1].at : end;
+    const until = i + 1 < shots.length ? must(shots[i + 1]).at : end;
     let ms = until - shot.at;
     const still = ms > 2 * frame ? stillTime(ticks, shot.at, until) : undefined;
     if (still !== undefined) ms = Math.min(ms, still + frame);
@@ -164,7 +166,7 @@ export function jpegSize(jpeg: Uint8Array): { width: number; height: number } | 
   let at = 2;
   while (at + 4 <= jpeg.length) {
     if (jpeg[at] !== 0xff) return null;
-    const marker = jpeg[at + 1];
+    const marker = must(jpeg[at + 1]);
     // Fill bytes before a marker.
     if (marker === 0xff) {
       at += 1;
@@ -207,7 +209,7 @@ export function cropFilter(
 /** The even-pixel height of a `crop` frame scaled to `width`. */
 export function scaledHeight(crop: string, width: number) {
   const [w, h] = crop.replace('crop=', '').split(':').map(Number);
-  return Math.max(2, Math.round((h * width) / w / 2) * 2);
+  return Math.max(2, Math.round((must(h) * width) / must(w) / 2) * 2);
 }
 
 /** Rests outside the clip of at least `min` ms. Before its first move, the pointer doesn't count. */
@@ -217,7 +219,7 @@ export function restsOutside(moves: readonly Move[], clip: Clip, start: number, 
   const rests: Rest[] = [];
   moves.forEach((move, i) => {
     const from = Math.max(move.t, start);
-    const to = Math.min(i + 1 < moves.length ? moves[i + 1].t : end, end);
+    const to = Math.min(i + 1 < moves.length ? must(moves[i + 1]).t : end, end);
     if (to - from >= min && !inside(move)) {
       rests.push({ x: move.x, y: move.y, at: from - start, ms: to - from });
     }

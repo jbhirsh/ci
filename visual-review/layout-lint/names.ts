@@ -4,6 +4,7 @@
 
 import type { Box, Item, Screen } from './types.ts';
 import { touchesFeature } from './rules.ts';
+import { must } from '../../lib/must.ts';
 
 export type Side = 'mock' | 'build';
 
@@ -39,7 +40,7 @@ export function shorten(s: string): string {
     if ((out ? `${out} ${w}` : w).length > 40) break;
     out = out ? `${out} ${w}` : w;
   }
-  return (out || s.split(/\s+/)[0]).replace(/[,:;\s]+$/, '');
+  return must(out || s.split(/\s+/)[0]).replace(/[,:;\s]+$/, '');
 }
 const finish = (s: string) => shorten(tidy(s).replace(/^([^\s:]+(?: [^\s:]+)?) Any$/, '$1: Any')) || s;
 const quoted = (s: string) => /^"[\s\S]*"$/.test(s);
@@ -118,7 +119,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       const lv = /(.+?) (Any|\d[\d–\-.,]*)$/.exec(split);
       return lv ? `${lv[1]}: ${lv[2]}` : split;
     }
-    if (parts.length === 2 && valueLike(parts[1])) return `${parts[0]}: ${parts[1]}`;
+    if (parts.length === 2 && valueLike(must(parts[1]))) return `${parts[0]}: ${parts[1]}`;
     return parts.length > 4 ? `${parts.slice(0, 2).join(', ')} and ${parts.length - 2} others` : parts.join(' ');
   };
   /** A bare value ("4", "Any") takes its label from the control that holds it ("Players: 4"). */
@@ -236,7 +237,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
     },
     marked: !!(mock?.tops || build.tops),
     outside(id, side) {
-      const s = screens[side] as Screen | undefined;
+      const s = screens[side];
       const it = find(id, side);
       if (!s || !it) return false;
       if (!touchesFeature(s, it)) return true;
@@ -251,7 +252,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       if (it.explicit && !quoted(label)) return finish(nameOf(it, s));
       if (it.kind === 'icon') {
         const m = /^the icon in "([\s\S]*)"$/.exec(label);
-        const h = anchor(it, side) ?? (m ? finish(m[1]) : undefined) ?? beside(it, side);
+        const h = anchor(it, side) ?? (m ? finish(must(m[1])) : undefined) ?? beside(it, side);
         return h ? `icon in ${h}` : 'icon';
       }
       if (quoted(label)) {

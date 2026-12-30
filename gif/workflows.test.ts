@@ -23,7 +23,7 @@ function workflow(name: string) {
   const text = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
   return {
     text,
-    jobs: (parse(text) as { jobs: Record<string, Job> }).jobs as Record<string, Job>,
+    jobs: (parse(text) as { jobs: Record<string, Job> }).jobs,
   };
 }
 

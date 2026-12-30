@@ -26,6 +26,7 @@ import type { ImportTable, LoadLog, Profile } from './imports.ts';
 import type { Readable } from 'node:stream';
 import type { Measurement, Results } from '../results.ts';
 import type { NodeSettings } from '../settings.ts';
+import { must } from '../../lib/must.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -73,9 +74,9 @@ export function medianRows(runs: Measurement[][]): Measurement[] {
   return [...groups.values()].map((group) => {
     const [first] = group;
     const out: Measurement = {
-      name: first.name,
-      phase: first.phase,
-      start: first.start,
+      name: must(first).name,
+      phase: must(first).phase,
+      start: must(first).start,
       ms: median(group.map((m) => m.ms)),
     };
     const label = group.find((m) => m.label !== undefined)?.label;
@@ -326,6 +327,8 @@ export async function run({
     notes: [],
   };
   const problems: string[] = [];
+  // A call, so the check isn't narrowed away: each step below can add a problem.
+  const sound = () => problems.length === 0;
   try {
     const settings = loadNodeSettings(root);
     if (!settings) throw new Error(`${SETTINGS_FILE} has no ${NODE_KEY} key: nothing to probe`);
@@ -343,23 +346,23 @@ export async function run({
     // RUNS + 1 timed runs, the first discarded (cold disk cache). Profiled runs only give import
     // notes: the profiler adds about 17% to loading (on BoardGames). The `timeout` setting is only
     // a hang limit.
-    for (let i = 0; i <= RUNS && problems.length === 0; i++) {
+    for (let i = 0; i <= RUNS && sound(); i++) {
       const outcome = await timeOne(entry, settings, context);
       if ('problem' in outcome) problems.push(outcome.problem);
       else if (i > 0) runs.push(outcome.rows);
     }
-    if (problems.length === 0) {
+    if (sound()) {
       results.measurements = medianRows(runs);
       results.notes.unshift(
         `cold: the median of ${RUNS} fresh processes, each serving one ${settings.request.name} request, after 1 discarded`,
       );
       const profiled: { profile: Profile; log: LoadLog }[] = [];
-      for (let i = 0; i < PROFILED && problems.length === 0; i++) {
+      for (let i = 0; i < PROFILED && sound(); i++) {
         const outcome = await profileOne(entry, settings, context);
         if ('problem' in outcome) problems.push(outcome.problem);
         else profiled.push(outcome);
       }
-      if (problems.length === 0) {
+      if (sound()) {
         const own = (f: string) => path.dirname(f) === HERE;
         results.notes.push(...importNotes(importTable(profiled, { root, own })));
       }

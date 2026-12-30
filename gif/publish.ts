@@ -12,6 +12,7 @@ import { attachToDescription } from '../lib/attach.ts';
 import { blocksFor } from '../lib/blocks.ts';
 import { commandIn, ghIn } from '../lib/gh.ts';
 import type { Command } from '../lib/gh.ts';
+import { must } from '../lib/must.ts';
 
 /** Over this, a PR description may not show a GIF. */
 export const GIF_WARN_BYTES = 5 * 1024 * 1024;
@@ -291,10 +292,7 @@ export function isAutomatic(body: string, key: string) {
  * line: "Recorded automatically at …", after any stale note.
  */
 function automaticInner(text: string) {
-  const line = text
-    .replace(/^\r?\n/, '')
-    .split(/\r?\n/)[0]
-    .replace(STALE, '');
+  const line = must(text.replace(/^\r?\n/, '').split(/\r?\n/)[0]).replace(STALE, '');
   return /^Recorded automatically at `[0-9a-f]{7,40}`\./.test(line);
 }
 

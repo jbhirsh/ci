@@ -102,9 +102,9 @@ describe('lintState', () => {
         mockScope: '#b',
         feature: ['.f'],
         mainFeature: ['.g'],
-        steps: [{ click: 'one' } as never],
-        mockSteps: [{ click: 'two' } as never],
-        mainSteps: [{ click: 'three' } as never],
+        steps: [{ click: 'one' }],
+        mockSteps: [{ click: 'two' }],
+        mainSteps: [{ click: 'three' }],
       },
       r.grab,
     );
@@ -143,7 +143,7 @@ describe('lintState', () => {
         url: 'http://b/',
         mock: 'http://m/',
         main: 'http://k/',
-        steps: [{ click: 'q' } as never],
+        steps: [{ click: 'q' }],
       },
       s.grab,
     );
@@ -319,7 +319,7 @@ describe('lintState under the harder conditions', () => {
     }) as unknown as typeof capture;
     await lintState({ name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', scope: '.build' }, grab);
     // no steps given: an empty list, not nothing; the mock falls back to the build's scope
-    expect(calls.every((a) => Array.isArray(a[1]) && (a[1] as unknown[]).length === 0)).toBe(true);
+    expect(calls.every((a) => Array.isArray(a[1]) && a[1].length === 0)).toBe(true);
     expect(calls.every((a) => a[6] === false && a[8] === false)).toBe(true);
     expect(calls.filter((a) => a[0] === 'http://m/').every((a) => a[5] === '.build')).toBe(true);
     calls.length = 0;
@@ -339,8 +339,7 @@ describe('lintState under the harder conditions', () => {
   });
 
   it('has no mock side when the state has no mock', async () => {
-    const res = await lintState({ name: 's', out: dir(), url: 'http://b/' }, (async () =>
-      flat()) as unknown as typeof capture);
+    const res = await lintState({ name: 's', out: dir(), url: 'http://b/' }, async () => flat());
     expect(res.stress?.every((s) => s.mock === undefined)).toBe(true);
   });
 });

@@ -29,7 +29,7 @@ const harness = (width = 402) => {
   const before: Hook[] = [];
   const after: Hook[] = [];
   const test: LayoutTest = {
-    beforeEach: (h) => before.push(h as never),
+    beforeEach: (h) => before.push(h),
     afterEach: (h) => after.push(h as never),
   };
   const listeners: ((r: unknown) => void)[] = [];

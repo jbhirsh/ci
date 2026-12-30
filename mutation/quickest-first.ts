@@ -11,6 +11,7 @@ import { statSync } from 'node:fs';
 import path from 'node:path';
 import { importFromApp } from '../lib/app.ts';
 import { readText } from './report.ts';
+import { must } from '../lib/must.ts';
 
 export type Spec = { moduleId: string; project: { name: string; config: { sequence: { groupOrder: number } } } };
 export type Last = { duration: number } | undefined;
@@ -46,7 +47,7 @@ export function quickestFirst<S extends Spec>(files: S[], last: (spec: S) => Las
     }),
   );
   return [...files].sort((a, b) => {
-    const [x, y] = [ranks.get(a)!, ranks.get(b)!];
+    const [x, y] = [must(ranks.get(a)), must(ranks.get(b))];
     return x.group - y.group || x.project.localeCompare(y.project) || x.timed - y.timed || x.cost - y.cost;
   });
 }

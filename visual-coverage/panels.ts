@@ -6,6 +6,7 @@
 import { keyOf } from './keys.ts';
 import type { Offered, Open, Page, Step } from './keys.ts';
 import { beforeClick, click, rethrowHang, settle } from './settle.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * A panel is a new visible `section` or `region` with an `aria-label` (`region:<name>`); only the
@@ -226,7 +227,7 @@ export async function panelPass(
       core.skip(goneWhy(id));
       continue;
     }
-    const t = all[nth];
+    const t = must(all[nth]);
     const before = await panelsNow(page);
     let place: number;
     try {

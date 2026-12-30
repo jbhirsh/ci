@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Page, PageRequest } from './keys.ts';
 import { beforeClick, rethrowHang, settle, Unsettled, watch, click } from './settle.ts';
 
-const request = (type = 'fetch', frame: () => { parentFrame(): unknown } = () => ({ parentFrame: () => null })) =>
-  ({ url: () => 'http://app.test/x', resourceType: () => type, frame }) as PageRequest;
+const request = (type = 'fetch', frame: () => { parentFrame(): unknown } = () => ({ parentFrame: () => null })) => ({
+  url: () => 'http://app.test/x',
+  resourceType: () => type,
+  frame,
+});
 
 const turn = () => new Promise((next) => setImmediate(next));
 /** Answers as a quiet page does. */

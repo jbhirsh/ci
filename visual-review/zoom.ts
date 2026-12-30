@@ -3,6 +3,7 @@
 // draws.
 
 import type { Image } from '../lib/pixels.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * Changed pixels this close (about) are one place. A place is neighboring cells this size.
@@ -110,7 +111,7 @@ export function padded(box: Box, width: number, height: number): Box {
   const axis = (at: number, size: number, limit: number) => {
     const want = Math.min(limit, Math.max(MIN_SIDE, size + 2 * PAD));
     const start = Math.min(Math.max(0, Math.round(at + size / 2 - want / 2)), limit - want);
-    return [start, want];
+    return [start, want] as const;
   };
   const [x, w] = axis(box.x, box.w, width);
   const [y, h] = axis(box.y, box.h, height);
@@ -128,12 +129,12 @@ export const scaleFor = (box: Box) => Math.max(1, Math.floor(MAX_ZOOM / Math.max
 export function lookAt(mask: Uint8Array, width: number, height: number): Look | null {
   const found = places(mask, width, height);
   if (found.length === 0) return null;
-  const zoom = padded(found[0], width, height);
+  const zoom = padded(must(found[0]), width, height);
   return {
     places: found,
     zoom,
     scale: scaleFor(zoom),
-    large: found[0].w > LARGE || found[0].h > LARGE,
+    large: must(found[0]).w > LARGE || must(found[0]).h > LARGE,
     width,
     height,
   };

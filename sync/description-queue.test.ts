@@ -124,7 +124,7 @@ describe.each(['./callers/pr-description.yml', '../.github/workflows/pr-descript
     const wrong = all.filter(({ events, finishes }) => {
       const { ran } = play(events, finishes, read);
       const order = ran.map((r) => r.event.at);
-      return order.at(-1) !== events.length - 1 || order.some((at, i) => i > 0 && at <= order[i - 1]!);
+      return order.at(-1) !== events.length - 1 || order.some((at, i) => i > 0 && at <= order[i - 1]);
     });
     expect(wrong).toEqual([]);
   });

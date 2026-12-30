@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { overlapping, sameSize } from './rules.ts';
 import type { Item, Screen } from './types.ts';
 
-const item = (id: string, kind: Item['kind'], y: number, more: Partial<Item> = {}): Item =>
-  ({ id, label: id, kind, box: { x: 0, y, w: 100, h: 40 }, ...more }) as Item;
-const screen = (...items: Item[]): Screen => ({ width: 402, height: 874, items }) as unknown as Screen;
+const item = (id: string, kind: Item['kind'], y: number, more: Partial<Item> = {}): Item => ({
+  id,
+  label: id,
+  kind,
+  box: { x: 0, y, w: 100, h: 40 },
+  ...more,
+});
+const screen = (...items: Item[]): Screen => ({ width: 402, height: 874, items });
 
 // each pair overlaps by 20px: like with like (the first loop) and words into a control (the second)
 const PAIRS = [

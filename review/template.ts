@@ -1,3 +1,4 @@
+import { must } from '../lib/must.ts';
 // Fills each `{{name}}` in a prompt template (Markdown beside each action.yml). Values are never
 // rescanned, so app or PR text can't inject a placeholder. A missing value or stray `{{` throws: a
 // prompt goes out whole or not at all.
@@ -11,7 +12,7 @@ export function fill(template: string, values: Record<string, string>): string {
       missing.add(name);
       return '';
     }
-    return values[name];
+    return must(values[name]);
   });
   if (missing.size > 0) throw new Error(`No value for ${[...missing].join(', ')}`);
   const rest = template.replace(PLACEHOLDER, '');
@@ -24,7 +25,7 @@ export function fill(template: string, values: Record<string, string>): string {
  * The names a template asks for, in order of first use.
  */
 export function placeholders(template: string): string[] {
-  return [...new Set([...template.matchAll(PLACEHOLDER)].map((m) => m[1]))];
+  return [...new Set([...template.matchAll(PLACEHOLDER)].map((m) => must(m[1])))];
 }
 
 /**

@@ -10,6 +10,8 @@
 // the patched tree. In globs, `*` stays within a folder; `**` crosses.
 
 /** Paths no scheduled fix may touch, whatever a caller allows. */
+import { must } from '../../lib/must.ts';
+
 const ALWAYS_REFUSED = [
   '.github/**',
   '**/package.json',
@@ -23,8 +25,8 @@ const ALWAYS_REFUSED = [
 export function patchPaths(patch: string): string[] {
   const paths = new Set<string>();
   for (const m of patch.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)) {
-    paths.add(m[1]);
-    paths.add(m[2]);
+    paths.add(must(m[1]));
+    paths.add(must(m[2]));
   }
   return [...paths];
 }
@@ -59,7 +61,7 @@ export function matchesGlob(glob: string, file: string): boolean {
   const go = (gs: string[], fs: string[]): boolean => {
     if (gs.length === 0) return fs.length === 0;
     if (gs[0] === '**') return go(gs.slice(1), fs) || (fs.length > 0 && go(gs, fs.slice(1)));
-    return fs.length > 0 && segmentMatches(gs[0], fs[0]) && go(gs.slice(1), fs.slice(1));
+    return fs.length > 0 && segmentMatches(must(gs[0]), must(fs[0])) && go(gs.slice(1), fs.slice(1));
   };
   return go(glob.split('/'), file.split('/'));
 }
@@ -107,7 +109,7 @@ export function stagedFiles(raw: string): { paths: string[]; special: string[] }
   const paths: string[] = [];
   const special: string[] = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
-    const [srcMode, dstMode] = parts[i].replace(/^:/, '').split(' ');
+    const [srcMode, dstMode] = must(parts[i]).replace(/^:/, '').split(' ');
     const file = parts[i + 1];
     if (!file) continue;
     paths.push(file);

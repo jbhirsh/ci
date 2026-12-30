@@ -95,7 +95,7 @@ describe('main', () => {
       return { ok: true, status: 200, json: async () => ({ value: `${old}${calls}` }) };
     }) as unknown as typeof fetch;
     const { sdk, seen } = fakeSdk([{ type: 'assistant' }, { type: 'assistant' }, success]);
-    await main(env(), { sdk, fetchImpl: fetchImpl as never, root: '/app' });
+    await main(env(), { sdk, fetchImpl: fetchImpl, root: '/app' });
     // One at the start, one after each of the three messages.
     expect(calls).toBe(4);
     const file = String((seen.options as Loose).env.ANTHROPIC_IDENTITY_TOKEN_FILE);

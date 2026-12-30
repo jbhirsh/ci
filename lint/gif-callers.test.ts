@@ -60,8 +60,7 @@ describe('the canonical callers', () => {
       jobs: { gif: { permissions?: Record<string, string>; steps: Record<string, unknown>[] } };
     };
     const record = () => structuredClone(read('../gif/callers/pr-gif.yml')) as Recorder;
-    const found = (doc: Recorder) =>
-      lintGifCallers('f.yml', doc as unknown as Record<string, unknown>, NAMES).join('\n');
+    const found = (doc: Recorder) => lintGifCallers('f.yml', doc, NAMES).join('\n');
     const secret = record();
     secret.jobs.gif.steps[3].env = { TOKEN: '${{ secrets.BOT_PR_TOKEN }}' };
     expect(found(secret)).toMatch(/names a secret/);

@@ -35,6 +35,7 @@ import type { Companion, Resolved } from './manifest.ts';
 import type { Change, Thread } from './plan.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 export type Graphql = (query: string, variables: Record<string, unknown>) => unknown;
 export type Git = (args: string[], options?: { input?: string | Buffer; env?: Record<string, string> }) => string;
@@ -185,7 +186,7 @@ export function check(
   const runs = api(
     'GET',
     `repos/${CI_REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&branch=main&event=push&status=success&per_page=1`,
-  ) as { total_count: number };
+  ) as { total_count: number } | null;
   if (!runs || runs.total_count < 1) {
     throw new Error(
       `CI hasn't passed on ${CI_REPO}@${sha.slice(0, 7)} (its push to main): the sync runs only from ` +
@@ -315,7 +316,7 @@ function openPull(api: Api, repo: string): Pull | null {
   const ours = list.find((pull) => pull.body?.includes(MARKER));
   if (!ours) {
     throw new Error(
-      `${repo}#${list[0].number} comes from ${BRANCH} but the sync didn't open it (its description lacks ` +
+      `${repo}#${must(list[0]).number} comes from ${BRANCH} but the sync didn't open it (its description lacks ` +
         `${MARKER}): close it, or move its work to another branch, and the next run opens its own.`,
     );
   }
@@ -478,7 +479,7 @@ function tokenEnv(token: string): Record<string, string> {
 
 /** What a failed command printed to stderr, or '' when it printed nothing. */
 function stderrOf(error: unknown) {
-  return String((error as { stderr?: unknown })?.stderr ?? '');
+  return String((error as { stderr?: unknown } | null)?.stderr ?? '');
 }
 
 /**
@@ -708,7 +709,7 @@ function build({
     if (change.status === 'removed') git(['update-index', '--force-remove', change.path]);
     const files: [string, Buffer][] = change.status === 'removed' ? [] : [[change.path, change.bytes]];
     if (settings[change.path] !== undefined) {
-      files.push([SETTINGS_FILE, Buffer.from(settings[change.path])]);
+      files.push([SETTINGS_FILE, Buffer.from(must(settings[change.path]))]);
     }
     for (const [file, bytes] of files) {
       const blob = git(['hash-object', '-w', '--stdin'], { input: bytes }).trim();
@@ -843,7 +844,7 @@ export function publish(
     }
   }
   if (withSettings.length > 0) {
-    expected.set(SETTINGS_FILE, Buffer.from(prepared.settings[(withSettings.at(-1) as Change).path]));
+    expected.set(SETTINGS_FILE, Buffer.from(must(prepared.settings[(withSettings.at(-1) as Change).path])));
   }
 
   const lines: string[] = [];
@@ -880,7 +881,7 @@ export function publish(
   if (fresh) {
     if (pull?.auto_merge) autoMergeOff(graphql, pull);
     // '' when there is no branch yet: the lease then requires there still is none.
-    const oldHead = remoteHead(`refs/heads/${BRANCH}`);
+    const oldHead = must(remoteHead(`refs/heads/${BRANCH}`));
     head = build({
       git,
       base,
@@ -1137,13 +1138,13 @@ export async function main(
       return 0;
     }
     if (command === 'dry-run' && rest.length === 2) {
-      for (const line of dryRun(rest[0], path.resolve(rest[1]), ciRoot)) log(line);
+      for (const line of dryRun(must(rest[0]), path.resolve(must(rest[1])), ciRoot)) log(line);
       return 0;
     }
     log('usage: node sync/sync.ts check | prepare | publish | dry-run <app> <app dir>');
     return 2;
   } catch (error) {
-    for (const line of (error as { done?: string[] })?.done ?? []) log(line);
+    for (const line of (error as { done?: string[] } | null)?.done ?? []) log(line);
     const message = error instanceof Error ? error.message : String(error);
     for (const line of message.split('\n')) log(`::error::${line}`);
     return 1;

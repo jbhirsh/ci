@@ -16,6 +16,7 @@
       "lib/test-tmpdir.ts",
       "lib/test-webkit.ts",
       "tsconfig.json",
+      "tsconfig.code.json",
       "package.json",
       "package-lock.json",
       ".github/workflows/ci.yml",

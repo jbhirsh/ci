@@ -34,7 +34,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   });
   const walk = async (html: string, opts?: { hang: number }) => {
     await page.setContent(html);
-    return keyboardProblems(page as never, opts);
+    return keyboardProblems(page, opts);
   };
 
   it('passes a page whose controls are all reached and show where focus is', async () => {
@@ -52,7 +52,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
       );
     const short = async (html: string) => {
       await page.setContent(html);
-      return (await keyboardProblems(page as never, { fewRepeats: true })).map((p) => p.where);
+      return (await keyboardProblems(page, { fewRepeats: true })).map((p) => p.where);
     };
 
     it('stops after three cards alike, and gives the page back', async () => {
@@ -143,7 +143,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   it('starts at the top however the page was used before: a control above the last click is reached', async () => {
     await page.setContent(shell('<a href="#a">Top</a><button id="m">Middle</button><button>End</button>'));
     await page.click('#m');
-    expect(await keyboardProblems(page as never)).toEqual([]);
+    expect(await keyboardProblems(page)).toEqual([]);
   });
 
   it('does not judge contrast for a control drawn over a picture', async () => {
@@ -348,7 +348,7 @@ document.getElementById('m').addEventListener('keydown', (e) => { if (e.key === 
   ])('gives %s its time to go before calling it stuck', async (_, role, timeout) => {
     const waits = async () => {
       // the limit asked for is what is held: waiting it out would take the alert dialog's whole second
-      const spy = vi.spyOn(page, 'waitForFunction').mockResolvedValue(undefined as never);
+      const spy = vi.spyOn(page, 'waitForFunction').mockResolvedValue(undefined);
       await walk(
         shell(
           `<button id="o">Open</button><div id="m" role="${role}" aria-modal="true" aria-label="Edit"><button>Done</button></div>
@@ -529,7 +529,7 @@ describe.skipIf(!hasBrowser)('a field whose box draws the focus sign', () => {
     const page = await fresh();
     const run = async (html: string) => {
       await page.setContent(html);
-      return keyboardProblems(page as never);
+      return keyboardProblems(page);
     };
     expect(
       await run(
@@ -556,7 +556,7 @@ describe.skipIf(!hasBrowser)('a page that acts on the next frame', () => {
   const walk = async (html: string) => {
     const page = await fresh();
     await page.setContent(html);
-    return keyboardProblems(page as never);
+    return keyboardProblems(page);
   };
 
   it('finds a trap that takes focus back after the next frame, not only at once', async () => {

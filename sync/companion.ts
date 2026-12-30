@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { importFromApp, SETTINGS_FILE } from '../lib/app.ts';
 import { holds, lineDiff } from './plan.ts';
 import type { Companion } from './manifest.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * An object in the text: its closing brace, where its last member ends (null if none), members by
@@ -39,7 +40,7 @@ function readValue(text: string, at: { i: number }): ObjectAt | null {
     return null;
   }
   // A number or literal ends inside its object, so this needs no end-of-text bound.
-  while (!/[\s,\]}]/.test(text[at.i])) at.i++;
+  while (!/[\s,\]}]/.test(must(text[at.i]))) at.i++;
   return null;
 }
 
@@ -81,7 +82,7 @@ function readObject(text: string, at: { i: number }): ObjectAt {
 }
 
 function skip(text: string, at: { i: number }) {
-  while (/\s/.test(text[at.i])) at.i++;
+  while (/\s/.test(must(text[at.i]))) at.i++;
 }
 
 /**
@@ -126,7 +127,7 @@ export function addCompanions(text: string, companions: Companion[]): string {
     let object = readValue(out, { i: 0 }) as ObjectAt;
     let depth = 0;
     while (depth < key.length - 1) {
-      const found = object.members.get(key[depth]);
+      const found = object.members.get(must(key[depth]));
       if (found === undefined) break;
       if (found === null) {
         // Never written over: a key on the way holds something else.

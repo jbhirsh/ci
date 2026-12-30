@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import { blocksFor } from '../lib/blocks.ts';
+import { must, present } from '../lib/must.ts';
 
 export const blocks = blocksFor('pr-changes', {
   named: 'a change numbered',
@@ -134,8 +135,8 @@ export function shielded(body: string): { from: number; to: number }[] {
     const m = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (m && open === -1) {
       open = at;
-      fence = m[1][0];
-    } else if (m && m[1][0] === fence) {
+      fence = must(m[1]).charAt(0);
+    } else if (m && must(m[1])[0] === fence) {
       out.push({ from: open, to: at + line.length });
       open = -1;
     }
@@ -146,7 +147,7 @@ export function shielded(body: string): { from: number; to: number }[] {
     if (m[1] === 'pr-changes') continue;
     const end = `<!-- /${m[1]}:${m[2]} -->`;
     const to = body.indexOf(end, m.index);
-    if (to !== -1) out.push({ from: m.index as number, to: to + end.length });
+    if (to !== -1) out.push({ from: m.index, to: to + end.length });
   }
   return out;
 }
@@ -195,7 +196,7 @@ export function placed(body: string): number[] {
     .filter((key) => {
       const { start, end } = blocks.markers(key);
       if (body.split(start).length !== 2 || body.split(end).length !== 2) return false;
-      const at = blocks.find(body, key)!; // `keys` names only blocks that are there
+      const at = present(blocks.find(body, key)); // `keys` names only blocks that are there
       if (covered.some((r) => r.from <= at.from && at.to <= r.to)) return false;
       return !ANY_MARKER.test(body.slice(at.from + start.length, at.to - end.length));
     })
@@ -234,7 +235,7 @@ export function chooseLevel(
   const slots = placed(body);
   if (!matches(slots, commits.length)) return null;
   for (const level of LEVELS) {
-    const out = writeAll(body, slots, (n) => renderChange(commits[n - 1], { ...where, n, level, pair }));
+    const out = writeAll(body, slots, (n) => renderChange(must(commits[n - 1]), { ...where, n, level, pair }));
     if (out.length + (level === 'totals' ? 0 : reserve) <= BUDGET) return level;
   }
   return null;
@@ -271,6 +272,6 @@ export function fill(
       problem: `the description would be over ${BUDGET} characters even with plain totals only: too long to write`,
     };
   }
-  const out = writeAll(body, slots, (n) => renderChange(commits[n - 1], { ...where, n, level: chosen, pair }));
+  const out = writeAll(body, slots, (n) => renderChange(must(commits[n - 1]), { ...where, n, level: chosen, pair }));
   return { body: out, problem: null };
 }

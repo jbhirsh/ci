@@ -104,7 +104,7 @@ describe('the module, loaded inside a test', () => {
       ['trips, desktop', false, 'trips', 'desktop'],
       ['menu, mobile', true, 'menu', 'phone'],
     ]);
-    expect(t.keyOf({ side: 'after', file: 'a.png' } as Parameters<typeof t.keyOf>[0])).toBe('after:a.png');
+    expect(t.keyOf({ side: 'after', file: 'a.png' })).toBe('after:a.png');
     const links = new Map(t.pick(rows).map((p) => [t.keyOf(p), `https://u/${t.keyOf(p)}`]));
     const md = t.renderTable({ rows, links, base: BASE, repo: REPO, minor: 0.001 });
     expect(md).toContain('| Before | After | Diff |\n|---|---|---|');

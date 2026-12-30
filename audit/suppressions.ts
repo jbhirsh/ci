@@ -16,6 +16,7 @@ import { appRoot, requireFromApp } from '../lib/app.ts';
 import { parseJsonc } from './jsonc.ts';
 import type { CommentRange, Node } from 'typescript';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** The config files knip reads, in the order it looks (knip's KNIP_CONFIG_LOCATIONS). */
 export const KNIP_CONFIG_LOCATIONS = [
@@ -181,7 +182,7 @@ export function knipSuppressions(
       } else if (!OPTIONS.has(key)) {
         const plugin = pluginSuppression(value, dir, tracked);
         if (plugin) {
-          const negation = plugin[0].startsWith('project: ');
+          const negation = must(plugin[0]).startsWith('project: ');
           found.push({ path: where, values: plugin, fix: fixFor(negation ? 'project' : key) });
         }
       }

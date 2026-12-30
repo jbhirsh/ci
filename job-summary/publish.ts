@@ -16,6 +16,7 @@ import { ASSETS, repack, split } from './report.ts';
 import { isMain } from '../lib/entry.ts';
 import { noReports, runsPath, siblingsOf } from './siblings.ts';
 import type { SiblingRun } from './siblings.ts';
+import { must } from '../lib/must.ts';
 
 export type Run = (args: string[], cwd?: string, env?: Record<string, string>) => string;
 
@@ -149,7 +150,7 @@ export function shrinkSite(site: string): number {
         mkdirSync(assets, { recursive: true });
         writeFileSync(path.join(assets, name), text);
       }
-      for (const [, name] of after.matchAll(SHARED)) used.add(name);
+      for (const [, name] of after.matchAll(SHARED)) used.add(must(name));
       if (after === before) continue;
       writeFileSync(file, after);
       rewritten++;
@@ -199,7 +200,7 @@ ${rows || '<li>No reports yet.</li>'}
  */
 function realRun(args: string[], cwd?: string, env?: Record<string, string>): string {
   const [cmd, ...rest] = args;
-  return execFileSync(cmd, rest, {
+  return execFileSync(must(cmd), rest, {
     cwd,
     env: { ...process.env, ...env },
     encoding: 'utf8',

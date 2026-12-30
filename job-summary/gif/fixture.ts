@@ -7,6 +7,7 @@ import type { TestCase } from '../junit.ts';
 import type { Job, PastRun } from '../runs.ts';
 import type { Input } from '../model.ts';
 import type { StepRow } from '../trends.ts';
+import { must } from '../../lib/must.ts';
 
 /** A fixed job start, so both recordings show one model; clock and locale come from the shared runner. */
 const T0 = Date.parse('2026-11-20T10:00:00Z');
@@ -76,9 +77,9 @@ function stepsOf(start: number, seconds: number[]) {
       name,
       conclusion: 'success',
       started_at: at(t),
-      completed_at: at(t + seconds[k]),
+      completed_at: at(t + must(seconds[k])),
     };
-    t += seconds[k];
+    t += must(seconds[k]);
     return step;
   });
 }
@@ -112,7 +113,7 @@ function testCase([file, block, title, seconds]: (typeof TESTS)[number]): TestCa
 function pastRun(ago: number): PastRun {
   const id = 9000 - ago;
   const start = -ago * 86_400;
-  const seconds = STEPS.map(([, , past]) => past[ago - 1]);
+  const seconds = STEPS.map(([, , past]) => must(past[ago - 1]));
   const job: Job = {
     name: 'Check',
     conclusion: 'success',
@@ -127,11 +128,11 @@ function pastRun(ago: number): PastRun {
       run_number: 400 - ago,
       html_url: `https://github.com/jbhirsh/ci/actions/runs/${id}`,
       head_branch: 'main',
-      head_sha: SHAS[ago],
+      head_sha: must(SHAS[ago]),
       created_at: at(start),
     },
     job,
-    tests: TESTS.map((t) => ({ ...testCase(t), seconds: t[4][ago - 1] })),
+    tests: TESTS.map((t) => ({ ...testCase(t), seconds: must(t[4][ago - 1]) })),
     recorded: true,
     seconds: total(seconds),
   };
@@ -273,7 +274,7 @@ function probeRun(ago: number): PastRun {
       run_number: 300 - ago,
       html_url: `https://github.com/jbhirsh/ci/actions/runs/${id}`,
       head_branch: 'main',
-      head_sha: SHAS[1],
+      head_sha: must(SHAS[1]),
       created_at: at(start),
     },
     job: {
@@ -306,7 +307,7 @@ export function fixture(): Input {
   const steps: StepRow[] = stepsOf(0, seconds).map((s, k) => ({
     name: s.name,
     start: Date.parse(s.started_at),
-    seconds: seconds[k],
+    seconds: must(seconds[k]),
     conclusion: 'success',
   }));
   const end = total(seconds);
@@ -328,7 +329,7 @@ export function fixture(): Input {
       run_number: 400,
       html_url: 'https://github.com/jbhirsh/ci/actions/runs/9000',
       head_branch: 'gif-page',
-      head_sha: SHAS[0],
+      head_sha: must(SHAS[0]),
       created_at: at(0),
     },
     current,

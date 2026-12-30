@@ -4,8 +4,13 @@ import { failedText, unitsOf } from './page.ts';
 import type { Row } from './report.ts';
 import type { Item, Screen } from './types.ts';
 
-const item = (id: string, over: Partial<Item>): Item =>
-  ({ id, kind: 'text', label: `"${id}"`, box: { x: 0, y: 0, w: 40, h: 16 }, ...over }) as Item;
+const item = (id: string, over: Partial<Item>): Item => ({
+  id,
+  kind: 'text',
+  label: `"${id}"`,
+  box: { x: 0, y: 0, w: 40, h: 16 },
+  ...over,
+});
 const screen = (items: Item[]): Screen => ({ width: 400, height: 600, items });
 
 /** A heading over two chips, and a sort button that holds its words and an arrow. */
@@ -63,17 +68,16 @@ describe('names, as a person says them', () => {
 });
 
 describe('a group on the page', () => {
-  const row = (r: Partial<Row>): Row =>
-    ({
-      n: 1,
-      mark: 'fix',
-      kind: 'missing',
-      title: 't',
-      detail: '',
-      rule: 'matches-mock',
-      item: 'chip',
-      ...r,
-    }) as Row;
+  const row = (r: Partial<Row>): Row => ({
+    n: 1,
+    mark: 'fix',
+    kind: 'missing',
+    title: 't',
+    detail: '',
+    rule: 'matches-mock',
+    item: 'chip',
+    ...r,
+  });
   it('is called by its place, with the pieces under it, and never a comma list', () => {
     const rows = [
       row({ n: 1, name: '"Card Game"', mockAt: { x: 0, y: 0, w: 1, h: 1 } }),
@@ -99,17 +103,16 @@ describe('a group on the page', () => {
 });
 
 describe('a piece of main the mock lacks', () => {
-  const gone = (n: number, name: string): Row =>
-    ({
-      n,
-      mark: 'fix',
-      kind: 'slip',
-      title: `${name} is in main but missing from the mock`,
-      detail: '',
-      rule: 'mock-edit',
-      item: `i${n}`,
-      name,
-    }) as Row;
+  const gone = (n: number, name: string): Row => ({
+    n,
+    mark: 'fix',
+    kind: 'slip',
+    title: `${name} is in main but missing from the mock`,
+    detail: '',
+    rule: 'mock-edit',
+    item: `i${n}`,
+    name,
+  });
   it('is named by its own words, never by an id no picture holds', () => {
     const rows = [gone(1, '"Classic"'), gone(2, '"Strategy"')];
     const units = unitsOf('s', rows, undefined, undefined, namerOf(build));
@@ -120,20 +123,19 @@ describe('a piece of main the mock lacks', () => {
 });
 
 describe('pieces that say the same words', () => {
-  const r = (n: number, kind: 'control' | 'text', x: number): Row =>
-    ({
-      n,
-      mark: 'fix',
-      kind: 'differs',
-      title: 't',
-      detail: '',
-      name: 'Up to 15 min',
-      item: `i${n}`,
-      look: { kind, bold: false },
-      group: 1,
-      buildAt: { x, y: 0, w: 50, h: 20 },
-      parts: [{ dir: 'wider', label: 'Wider', amount: '1 → 2px' }],
-    }) as Row;
+  const r = (n: number, kind: 'control' | 'text', x: number): Row => ({
+    n,
+    mark: 'fix',
+    kind: 'differs',
+    title: 't',
+    detail: '',
+    name: 'Up to 15 min',
+    item: `i${n}`,
+    look: { kind, bold: false },
+    group: 1,
+    buildAt: { x, y: 0, w: 50, h: 20 },
+    parts: [{ dir: 'wider', label: 'Wider', amount: '1 → 2px' }],
+  });
   it('are told apart by what they are when they differ in kind', () => {
     const [u] = unitsOf('s', [r(1, 'control', 0), r(2, 'text', 60)]);
     expect(u.items.map((i) => i.name)).toEqual(['Up to 15 min (button)', 'Up to 15 min (text)']);
@@ -244,17 +246,16 @@ describe('names of bars, values and chips', () => {
 });
 
 describe('slips and titles in words', () => {
-  const mk = (r: Partial<Row>): Row =>
-    ({
-      n: 1,
-      mark: 'fix',
-      kind: 'slip',
-      title: 't',
-      detail: '',
-      rule: 'padded',
-      item: 'pl',
-      ...r,
-    }) as Row;
+  const mk = (r: Partial<Row>): Row => ({
+    n: 1,
+    mark: 'fix',
+    kind: 'slip',
+    title: 't',
+    detail: '',
+    rule: 'padded',
+    item: 'pl',
+    ...r,
+  });
   it("says the piece for the lint's quoted label, with no drawn marks", () => {
     const [u] = unitsOf(
       's',

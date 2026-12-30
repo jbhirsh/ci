@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseRecorded } from './measures.ts';
 import type { Job, PastRun, RecordTest, Run, RunRecord } from './runs.ts';
+import { must } from '../lib/must.ts';
 
 /** `gh` with these arguments: its answer, or a promise of it (the real one is asynchronous so calls can overlap). */
 export type Gh = (args: string[]) => string | Promise<string>;
@@ -208,7 +209,7 @@ export async function history(
     while (next < runs.length) {
       const n = next++;
       if (clock() > until) return;
-      const r = runs[n];
+      const r = must(runs[n]);
       const job = await pastJob(repo, r, name, gh);
       if (!job) continue;
       const text = await read(r.id, artifactName(name));

@@ -20,6 +20,7 @@ import { appRoot } from '../lib/app.ts';
 import { filesToRead } from './coverage.ts';
 import { reviewSettings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 // The record is kept in a per-PR Actions cache, not the summary comment, which each pass
 // rewrites. Still untrusted: parsed whole or dropped, never run.
@@ -155,7 +156,7 @@ export function nextRecord(done: Plan, head: string): ReviewRecord {
   const files: Record<string, Entry> = {};
   for (const [file, id] of Object.entries(done.patchIds)) {
     if (id === null) continue;
-    files[file] = Object.hasOwn(done.carried, file) ? done.carried[file] : { patchId: id, sha: head };
+    files[file] = must(Object.hasOwn(done.carried, file) ? done.carried[file] : { patchId: id, sha: head });
   }
   return { version: RECORD_VERSION, context: done.context, files };
 }

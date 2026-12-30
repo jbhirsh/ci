@@ -29,6 +29,7 @@ import type { Api } from '../lib/comment.ts';
 import type { Table, TimelineEvent } from './revisions.ts';
 import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** How many times the row is worked out again because the description moved under it. */
 const ATTEMPTS = 3;
@@ -126,7 +127,7 @@ export function gitHubIo({
         }[]
       ).map((c) => ({
         sha: c.sha,
-        subject: c.commit.message.split('\n')[0],
+        subject: must(c.commit.message.split('\n')[0]),
       })),
     timeline: () =>
       pages(api, `repos/${repo}/issues/${number}/timeline`, undefined, () =>
@@ -196,10 +197,10 @@ export function headingBefore(body: string, at: number) {
   // Back from the pair, past blank lines and whole comments, to the first
   // line: it is the heading or not. The template puts a comment between them.
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim();
+    const line = must(lines[i]).trim();
     if (line === '') continue;
     if (line.endsWith('-->')) {
-      while (i > 0 && !lines[i].includes('<!--')) i--;
+      while (i > 0 && !must(lines[i]).includes('<!--')) i--;
       continue;
     }
     return /^##\s+Revisions$/.test(line);
@@ -246,7 +247,7 @@ function history(io: Io, body: string, table: Table, { head, before }: { head: s
   for (const k of kept) {
     if (k.rev === 1) continue;
     try {
-      ranges.set(k.rev, io.compare(chain[k.rev - 2], k.sha));
+      ranges.set(k.rev, io.compare(must(chain[k.rev - 2]), k.sha));
     } catch (error) {
       io.log(
         `::warning::pr-changes: the commits of revision ${k.rev} couldn't be compared (${message(error)}): its row says so`,
@@ -257,7 +258,7 @@ function history(io: Io, body: string, table: Table, { head, before }: { head: s
    * A revision after the first: the head before it (its compare link), and its note.
    */
   const range = (rev: number): { prev: string | null; note: string } => {
-    const prev = chain[rev - 2];
+    const prev = must(chain[rev - 2]);
     const found = ranges.get(rev);
     if (found === undefined) return { prev, note: UNREAD };
     if (found === null) return { prev: null, note: REPLACED };

@@ -3,6 +3,8 @@
 // never a block. Used by gif/publish.ts and pictures/.
 
 /** One tool's blocks, by key. */
+import { must } from './must.ts';
+
 export type Blocks = {
   /** a key's markers; throws for a key that could end the comment (space, `<`, `>` or `--`) */
   markers: (key: string) => { start: string; end: string };
@@ -63,7 +65,7 @@ export function blocksFor(
 
   const opening = new RegExp(`<!-- ${prefix}:([^\\s<>]+) -->`, 'g');
   const keys = (body: string) => {
-    const found = [...body.matchAll(opening)].map((m) => m[1]);
+    const found = [...body.matchAll(opening)].map((m) => must(m[1]));
     return [...new Set(found)].filter((key) => {
       try {
         return find(body, key) !== null;

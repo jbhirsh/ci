@@ -17,6 +17,7 @@ import { breakThreshold, readSettings, readStrykerConfig } from './settings.ts';
 import { failedParts, TITLE } from './sweep-notify.ts';
 import { staticPart } from './sweep.ts';
 import type { Report } from './report.ts';
+import { must } from '../lib/must.ts';
 
 /** How many files a score report lists. */
 export const TOP_FILES = 20;
@@ -81,7 +82,7 @@ export function failedTests(log: string): string[] | null {
   const after = lines.slice(start + 1);
   const end = after.findIndex((l) => /\bERROR\b/.test(l));
   const block = (end < 0 ? after : after.slice(0, end)).filter((l) => l.trim() !== '');
-  return [lines[start].trim(), ...block.slice(0, MAX_LOG_LINES)];
+  return [must(lines[start]).trim(), ...block.slice(0, MAX_LOG_LINES)];
 }
 
 /** The last `n` non-blank lines of a log. */

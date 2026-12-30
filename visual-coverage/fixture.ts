@@ -10,6 +10,7 @@ import path from 'node:path';
 import { importFromApp } from '../lib/app.ts';
 
 import type { Answer } from './generate.ts';
+import { must } from '../lib/must.ts';
 
 // The part of the `graphql` package this reads (the app's own copy).
 interface Named {
@@ -66,10 +67,10 @@ export function fixtureFindings(gql: GraphQL, sdl: string, answers: readonly Ans
   ): void => {
     for (const node of selections) {
       if (node.kind === 'Field') {
-        const def = type.getFields!()[node.name!.value];
-        const key = node.alias?.value ?? node.name!.value;
+        const def = must(type.getFields).call(type)[must(node.name).value];
+        const key = node.alias?.value ?? must(node.name).value;
         if (!def) continue;
-        const field = `${type.name}.${node.name!.value}`;
+        const field = `${type.name}.${must(node.name).value}`;
         const named = gql.getNamedType(def.type);
         const value = data[key];
         selected.add(field);
@@ -84,11 +85,11 @@ export function fixtureFindings(gql: GraphQL, sdl: string, answers: readonly Ans
               walk(node.selectionSet.selections, named, item as Record<string, unknown>, fragments);
       } else if (node.kind === 'InlineFragment') {
         const on = node.typeCondition ? schema.getType(node.typeCondition.name.value) : type;
-        if (on) walk(node.selectionSet!.selections, on, data, fragments);
+        if (on) walk(must(node.selectionSet).selections, on, data, fragments);
       } else {
-        const frag = fragments.get(node.name!.value);
-        const on = frag && schema.getType(frag.typeCondition!.name.value);
-        if (frag && on) walk(frag.selectionSet!.selections, on, data, fragments);
+        const frag = fragments.get(must(node.name).value);
+        const on = frag && schema.getType(must(frag.typeCondition).name.value);
+        if (frag && on) walk(must(frag.selectionSet).selections, on, data, fragments);
       }
     }
   };
@@ -97,12 +98,12 @@ export function fixtureFindings(gql: GraphQL, sdl: string, answers: readonly Ans
     if (!data || typeof data !== 'object') continue;
     const doc = gql.parse(query);
     const fragments = new Map(
-      doc.definitions.filter((d) => d.kind === 'FragmentDefinition').map((d) => [d.name!.value, d]),
+      doc.definitions.filter((d) => d.kind === 'FragmentDefinition').map((d) => [must(d.name).value, d]),
     );
     for (const op of doc.definitions) {
       if (op.kind !== 'OperationDefinition') continue;
       const root = op.operation === 'mutation' ? schema.getMutationType() : schema.getQueryType();
-      if (root) walk(op.selectionSet!.selections, root, data as Record<string, unknown>, fragments);
+      if (root) walk(must(op.selectionSet).selections, root, data as Record<string, unknown>, fragments);
     }
   }
 
@@ -112,10 +113,12 @@ export function fixtureFindings(gql: GraphQL, sdl: string, answers: readonly Ans
       findings.push(
         `fixture: ${field} is selected by the app and empty in every answer: give a fixture row a value for it`,
       );
-  for (const name of [...enums].sort())
-    for (const v of schema.getType(name)!.getValues!())
+  for (const name of [...enums].sort()) {
+    const named = must(schema.getType(name));
+    for (const v of must(named.getValues).call(named))
       if (!seen.has(`${name}.${v.name}`))
         findings.push(`fixture: no answer holds ${name}.${v.name}: add a fixture row with that value`);
+  }
   return findings;
 }
 

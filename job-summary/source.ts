@@ -5,6 +5,7 @@
 
 import { execFileSync } from 'node:child_process';
 import type { TestCase } from './junit.ts';
+import { must } from '../lib/must.ts';
 
 export type Git = (args: string[]) => string;
 
@@ -47,7 +48,7 @@ export function testPath(test: Pick<TestCase, 'suite' | 'source'>, files: string
     const clean = candidate.replace(/^\.\//, '');
     if (known.has(clean)) return clean;
     const ending = files.filter((f) => f.endsWith(`/${clean}`));
-    if (ending.length === 1) return ending[0];
+    if (ending.length === 1) return must(ending[0]);
   }
   return '';
 }
@@ -90,7 +91,7 @@ export function snippet(lines: string[], start: number, hit: number): [number, s
   const base = indent(lines[from - 1] ?? '');
   const out: [number, string, boolean][] = [];
   for (let n = from; n <= lines.length && out.length < SNIPPET_LINES; n++) {
-    const line = lines[n - 1];
+    const line = must(lines[n - 1]);
     out.push([n, line, n === hit]);
     const closes = n > from && indent(line) <= base && /^\s*[)}\]]/.test(line);
     if (closes && (!hit || n >= hit)) break;
@@ -176,7 +177,7 @@ export function changedFiles(
   };
   const present = (sha: string) => attempt(['cat-file', '-e', `${sha}^{commit}`]);
   const before = runs.map((r, i) => {
-    for (let j = i - 1; j >= 0; j--) if (runs[j].branch === r.branch) return runs[j].sha;
+    for (let j = i - 1; j >= 0; j--) if (must(runs[j]).branch === r.branch) return must(runs[j]).sha;
     return '';
   });
   const wanted = [...new Set(runs.flatMap((r, i) => (before[i] ? [before[i], r.sha] : [])))].filter(Boolean);

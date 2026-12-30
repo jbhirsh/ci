@@ -250,9 +250,9 @@ describe('report', () => {
 
   it('draws steps that ran at once as one band with one badge, and names them all', async () => {
     const m = model();
-    const step = m.steps[1]!;
+    const step = m.steps[1];
     m.steps = [
-      m.steps[0]!,
+      m.steps[0],
       { ...step, i: 2, name: 'Lint', start: 5, seconds: 40 },
       { ...step, i: 3, name: 'Types', start: 5, seconds: 65 },
       { ...step, i: 4, name: 'Deps', start: 5, seconds: 1 },
@@ -267,7 +267,7 @@ describe('report', () => {
 
   it('starts a badge after a wide one before it, never under it', async () => {
     const m = model();
-    const step = m.steps[1]!;
+    const step = m.steps[1];
     m.seconds = 100;
     m.steps = [
       ...[10, 11, 15].map((i) => ({ ...step, i, start: 0, seconds: 4.5 })),
@@ -534,7 +534,7 @@ describe('the measurements card', () => {
     const names = [...w.document.querySelectorAll('#measures .wname')].map((n) => n.textContent);
     expect(names).toEqual(['Loading the codeloaded', 'Servertotal', 'Opening the databasedb-open']);
     // The server's bar starts where loading the code ends, not at 0.
-    const bar = (key: string) => (el(w, `#measures .wrow[data-sel*='"${key}"'] .wbar`) as HTMLElement).style;
+    const bar = (key: string) => el(w, `#measures .wrow[data-sel*='"${key}"'] .wbar`).style;
     expect(bar('loaded').left).toBe('0%');
     expect(Number.parseFloat(bar('total').left)).toBeGreaterThan(90);
   });

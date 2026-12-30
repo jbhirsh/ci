@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { prScope } from './scope.ts';
 import { parseSettings } from './settings.ts';
 import { mutant } from './test-caught.ts';
-import type { ScopeIo } from './scope.ts';
 import type { FileResult } from './report.ts';
 
 const api = createRequire(import.meta.url)('typescript') as typeof import('typescript');
@@ -15,7 +14,7 @@ describe('a PR scope with results from main', () => {
   /** The scope of a PR over three sources, where each file's test caught what `files` says. */
   const run = (
     files: Record<string, FileResult>,
-    { edited = [] as string[], removed = [] as string[], io = {} as Partial<ScopeIo>, root = '' } = {},
+    { edited = [] as string[], removed = [] as string[], io = {}, root = '' } = {},
   ) =>
     prScope({
       changed: edited,

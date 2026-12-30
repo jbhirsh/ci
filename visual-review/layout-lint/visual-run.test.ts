@@ -143,7 +143,7 @@ describe('lintVisualState', () => {
       out(),
       async () => undefined,
       async (i) => {
-        inputs.push(i as never);
+        inputs.push(i);
         return { findings: [], checked: 1 } as never;
       },
     );
@@ -160,7 +160,7 @@ describe('lintVisualState', () => {
         out(),
         async () => undefined,
         async (i) => {
-          inputs.push(i as never);
+          inputs.push(i);
           return { findings: [], checked: 1 } as never;
         },
       );
@@ -178,7 +178,7 @@ describe('lintVisualState', () => {
         out(),
         async () => undefined,
         async (i) => {
-          inputs.push(i as never);
+          inputs.push(i);
           const findings = rules.map((rule) => ({ rule, severity: 'fix', item: 'a', title: rule, measured: '' }));
           return { findings, checked: 1 } as never;
         },
@@ -250,12 +250,12 @@ describe('lintVisualState', () => {
       out(),
       async () => undefined,
       async (i) => {
-        inputs.push(i as never);
+        inputs.push(i);
         return { findings: [], checked: 0 } as never;
       },
       async (p) => {
         seen.push({ page: p, frozen: scripts.filter((x) => x === FROZEN).length });
-        return STRESSED as never;
+        return STRESSED;
       },
     );
     expect(seen).toEqual([{ page, frozen: 1 }]);

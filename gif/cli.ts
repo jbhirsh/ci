@@ -31,6 +31,7 @@ import type { GifSettings } from './settings.ts';
 import type { Clip } from './timeline.ts';
 import type { Browser, Page } from 'playwright';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 export type Side = 'before' | 'after';
 
@@ -202,7 +203,7 @@ export async function main(argv: readonly string[]) {
   const servers: ChildProcess[] = [];
   const trees: string[] = [];
   let browser: Browser | undefined;
-  let stopping = false;
+  const progress = { stopping: false };
   // Each step alone, so one failure can't stop the rest or hide the original
   // error. A second call awaits the first.
   let cleaning: Promise<void> | undefined;
@@ -221,7 +222,7 @@ export async function main(argv: readonly string[]) {
       else rmSync(work, { recursive: true, force: true });
     })());
   const interrupted = (signal: string) => {
-    stopping = true;
+    progress.stopping = true;
     void cleanUp().finally(() => process.exit(signal === 'SIGINT' ? 130 : 143));
   };
   process.once('SIGINT', interrupted);
@@ -240,7 +241,7 @@ export async function main(argv: readonly string[]) {
      * says to go on with "after" alone.
      */
     const failed = (side: Side, error: unknown) => {
-      if (stopping || side !== 'before' || !options.beforeMayFail) throw error;
+      if (progress.stopping || side !== 'before' || !options.beforeMayFail) throw error;
       console.warn(
         `pr-gif: "before" failed (${error instanceof Error ? error.message : error}); "after" alone, as for a screen main doesn't have`,
       );
@@ -334,7 +335,7 @@ export async function main(argv: readonly string[]) {
       );
       const at = (file: string) => (made.includes(file) ? `${dir}/${file}` : null);
       const table = markdownTable(
-        repo,
+        must(repo),
         sha,
         [{ name, before: at(files.before), after: at(files.after), sideBySide: at(files.side) }],
         { width: settings.cellWidth, base: options.base.replace(/^(origin|upstream)\//, '') },
@@ -344,7 +345,7 @@ export async function main(argv: readonly string[]) {
   } catch (error) {
     // What an interruption breaks on its way out (a page closed under a
     // step) is no news.
-    if (!stopping) throw error;
+    if (!progress.stopping) throw error;
   } finally {
     await cleanUp();
     process.off('SIGINT', interrupted);

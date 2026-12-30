@@ -11,7 +11,7 @@ describe('cli', () => {
     const out: string[] = [];
     vi.stubEnv('APP_ROOT', root);
     expect(cli(['--all'], {}, (l) => out.push(l))).toBe(1);
-    expect(out).toEqual([annotation(treeFindings(root)[0]!), 'waits: 1 fixed wait(s).']);
+    expect(out).toEqual([annotation(treeFindings(root)[0]), 'waits: 1 fixed wait(s).']);
     vi.unstubAllEnvs();
   });
 });

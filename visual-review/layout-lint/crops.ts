@@ -154,7 +154,7 @@ export async function measureCrops(file: string, width = 1470, open = launch): P
       colorScheme: 'dark',
     });
     await page.goto(pathToFileURL(file).href);
-    return (await page.evaluate(CROPS)) as CropReport;
+    return await page.evaluate<CropReport>(CROPS);
   } finally {
     await browser.close();
   }

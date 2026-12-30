@@ -23,6 +23,7 @@ import {
 } from './telemetry.ts';
 import type { CpuTimes } from './telemetry.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** A load average and the CPU's times at one moment. */
 type Reading = { load: number; cpu: CpuTimes };
@@ -41,7 +42,7 @@ export function reading(
       const cpu = parseProcStat(read('/proc/stat'));
       return load === null || cpu === null ? null : { load, cpu };
     }
-    return { load: os.loadavg()[0], cpu: cpusTimes(os.cpus()) };
+    return { load: must(os.loadavg()[0]), cpu: cpusTimes(os.cpus()) };
   } catch {
     return null;
   }
@@ -116,6 +117,6 @@ export function start(env: Record<string, string | undefined> = process.env, run
 }
 
 if (isMain(import.meta.url)) {
-  if (process.argv[2] === '--loop') loop(process.argv[3]);
+  if (process.argv[2] === '--loop') loop(must(process.argv[3]));
   else console.log(start());
 }

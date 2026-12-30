@@ -93,8 +93,8 @@ describe('payloads and defaults', () => {
       return args.includes('-X') ? '{"number":9}' : JSON.stringify([{ number: 2, title: TITLE }]);
     };
     expect(main({ RESULTS: '{"merge":"failure"}' }, call)).toBe('Reported on issue #2.');
-    expect(calls[0]!.args).toEqual(['api', 'repos//issues?state=open&per_page=100']);
-    expect(JSON.parse(calls[1]!.input!) as Json).toEqual({ body: bodyFor(['merge'], '', '') });
-    expect(calls[1]!.input).toContain('mutation sweep of `` failed: [the run]()');
+    expect(calls[0].args).toEqual(['api', 'repos//issues?state=open&per_page=100']);
+    expect(JSON.parse(calls[1].input!) as Json).toEqual({ body: bodyFor(['merge'], '', '') });
+    expect(calls[1].input).toContain('mutation sweep of `` failed: [the run]()');
   });
 });

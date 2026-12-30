@@ -18,6 +18,7 @@ import { RESULTS, key, placed } from './caught.ts';
 import { allMutants, counts, parseReport, readText, relativeName } from './report.ts';
 import { breakThreshold, readSettings, readStrykerConfig } from './settings.ts';
 import type { LineRange, Mutant, Report, Scope } from './report.ts';
+import { must } from '../lib/must.ts';
 
 /** Where scope.ts writes what already survived on main. */
 export const SURVIVED = 'reports/stryker-survived.json';
@@ -73,9 +74,9 @@ export function readSurvived(root: string) {
 export function main([command, out]: string[], root: string = appRoot()) {
   const config = readStrykerConfig(readSettings(root), root);
   if (command === 'config') {
-    mkdirSync(path.dirname(path.join(root, out)), { recursive: true });
+    mkdirSync(path.dirname(path.join(root, must(out))), { recursive: true });
     const open = { ...config.raw, thresholds: { ...config.thresholds, break: null } };
-    writeFileSync(path.join(root, out), `${JSON.stringify(open, null, 2)}\n`);
+    writeFileSync(path.join(root, must(out)), `${JSON.stringify(open, null, 2)}\n`);
     return 0;
   }
   const needed = breakThreshold(config);

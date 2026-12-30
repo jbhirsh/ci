@@ -24,7 +24,7 @@ const WAITING = 'Screenshots: taking them for aaaaaaa, as no screen changed sinc
 function pass(
   env: Record<string, string | undefined> = {},
   pull = {},
-  { is = true, second = HEAD, shown = '' as string | null, down = false } = {},
+  { is = true, second = HEAD, shown = '', down = false } = {},
 ) {
   const posted: unknown[] = [];
   const api: Api = (method, route, body, options) => {

@@ -74,7 +74,7 @@ describe('narrow, on a report that names no source', () => {
     const report = {
       files: { 'src/a.ts': { mutants: [at('1', 2, { status: 'Survived' })] } },
     };
-    const out = narrow(report as never, ['src/a.ts:1-3'], '/x', () => 'a\nb\nc');
+    const out = narrow(report, ['src/a.ts:1-3'], '/x', () => 'a\nb\nc');
     expect(out.files?.['src/a.ts'].mutants).toEqual([]);
   });
 });

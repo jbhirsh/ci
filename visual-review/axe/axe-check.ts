@@ -101,7 +101,7 @@ export async function axeViolations(page: Page, { restick = false } = {}): Promi
   try {
     await steady(page);
     await page.addScriptTag({ content: axe.source });
-    raw = (await page.evaluate(RUN)) as typeof raw;
+    raw = await page.evaluate<NonNullable<typeof raw>>(RUN);
   } finally {
     if (restick) await page.evaluate(RESTICK);
   }

@@ -65,6 +65,7 @@ import type { Image, Pixels } from '../lib/pixels.ts';
 import type { Look } from './zoom.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Record as RecordLine } from './record.ts';
+import { must } from '../lib/must.ts';
 
 export { BOT };
 
@@ -435,7 +436,7 @@ export function growth(section: string, count: number) {
   const files = new Set(Array.from({ length: count }, (_, i) => pictureFile(i)));
   let n = count * (SAMPLE_ID.length + 1);
   for (const [, local, file] of section.matchAll(/"(\.\/(\d+\.png))"/g)) {
-    if (files.has(file)) n += assetLink(SAMPLE_ID).length - local.length;
+    if (files.has(must(file))) n += assetLink(SAMPLE_ID).length - must(local).length;
   }
   return n;
 }
@@ -542,7 +543,7 @@ function render(
           });
     const droppable = shown.filter((r) => !left.includes(screen(r)));
     if (section.length + slack(section) <= MAX_CHARS - 20_000 || droppable.length <= 1) break;
-    const last = screen(droppable[droppable.length - 1]);
+    const last = screen(must(droppable[droppable.length - 1]));
     shown = shown.filter((r) => screen(r) !== last);
   }
   return section;
@@ -822,7 +823,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       record.layout === layout &&
       record.assets.length === pictures.length
     ) {
-      const links = new Map(pictures.map((p, i) => [keyOf(p), assetLink(record.assets[i])]));
+      const links = new Map(pictures.map((p, i) => [keyOf(p), assetLink(must(record.assets[i]))]));
       const { assets, ...rest } = record;
       delete rest.page;
       delete rest.slots;
@@ -865,7 +866,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       return;
     }
     const files = pictureBytes(io, { pictures, changes, before: mainShots, after: mine });
-    const links = new Map(pictures.map((p, i) => [keyOf(p), `./${files[i].name}`]));
+    const links = new Map(pictures.map((p, i) => [keyOf(p), `./${must(files[i]).name}`]));
     hand(
       {
         record: {

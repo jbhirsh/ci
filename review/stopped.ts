@@ -15,6 +15,7 @@ import { summary } from '../lib/actions.ts';
 import { findComment, ghApi } from '../lib/comment.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** The hidden first line of the comment. */
 export const MARKER = '<!-- claude-review:stopped -->';
@@ -184,7 +185,7 @@ const escapeData = (text: string) => text.replaceAll('%', '%25').replaceAll('\r'
  * The first line of a failure, for a warning.
  */
 const firstLine = (error: unknown) =>
-  (error instanceof Error ? error.message : String(error)).split('\n')[0].slice(0, 300);
+  must((error instanceof Error ? error.message : String(error)).split('\n')[0]).slice(0, 300);
 
 /**
  * The stopped pass (follow-up first). Limit: subscription stop if retried, else last attempt.

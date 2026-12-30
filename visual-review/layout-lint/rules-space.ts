@@ -19,6 +19,7 @@ import {
   say,
   within,
 } from './rules-shared.ts';
+import { must } from '../../lib/must.ts';
 
 /**
  * A painted box (card, row, pill) with contents far closer to one edge than the opposite, or hard
@@ -122,7 +123,7 @@ export function labelRoom(screen: Screen): Finding[] {
   const controls = screen.items.filter((i) => i.kind === 'control');
   const paintedBox = (i: Item) => !!i.style && !!(rgba(i.style.bg) || i.style.border);
   for (const c of controls) {
-    if (!c.wordsBox || c.container !== c.id || !c.font || !paintedBox(c) || c.style!.radius <= 0) continue;
+    if (!c.wordsBox || c.container !== c.id || !c.font || !paintedBox(c) || must(c.style).radius <= 0) continue;
     if (c.iconOnly || c.mixed || c.clipped || (c.lines ?? 1) > 1 || c.box.h < BADGE_HEIGHT) continue;
     // a segment of a track touches the next one by design
     const touching = controls.some(
@@ -190,16 +191,16 @@ export function headingSize(screen: Screen): Finding[] {
     // the body is the text following the heading, not the biggest thing under it (a stat's number may be larger)
     const first = lines.reduce<Item | undefined>((m, b) => (!m || b.box.y < m.box.y ? b : m), undefined);
     if (!first) continue;
-    const biggest = first.font!.size;
-    const heaviest = first.font!.weight;
-    if (h.font!.size > biggest) continue;
-    if (h.font!.weight > heaviest) continue;
+    const biggest = must(first.font).size;
+    const heaviest = must(first.font).weight;
+    if (must(h.font).size > biggest) continue;
+    if (must(h.font).weight > heaviest) continue;
     out.push(
       make(
         h,
         'text-sizes',
         `${h.label} is a heading but no larger than the text under it`,
-        `heading ${num(h.font!.size)}px (weight ${h.font!.weight}), the text under it is ${num(biggest)}px (weight ${heaviest}): a heading should be larger, or heavier at the same size`,
+        `heading ${num(must(h.font).size)}px (weight ${must(h.font).weight}), the text under it is ${num(biggest)}px (weight ${heaviest}): a heading should be larger, or heavier at the same size`,
       ),
     );
   }

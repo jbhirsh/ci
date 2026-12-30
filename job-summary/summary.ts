@@ -28,6 +28,7 @@ import type { Recorded } from './runs.ts';
 import type { Git } from './source.ts';
 import type { Sample } from './model.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** How many earlier runs are compared. */
 export const HISTORY = 9;
@@ -136,10 +137,10 @@ export function parseLoad(text: string, start: number, seconds: number): Sample[
     .split('\n')
     .map((line) => line.split(',').map(Number))
     .filter((r) => r.length >= 3 && r.every(Number.isFinite))
-    .map(([time, load, busy]) => ({
-      t: time - start / 1000,
+    .map(([time = 0, load = 0, busy = 0]) => ({
+      t: must(time) - start / 1000,
       load,
-      busy: Math.min(100, Math.max(0, busy)),
+      busy: Math.min(100, Math.max(0, must(busy))),
     }))
     .filter((p) => p.t >= -LOAD_MARGIN && p.t <= seconds + LOAD_MARGIN)
     .map((p) => ({ ...p, t: Math.max(0, p.t) }));

@@ -46,10 +46,10 @@ type Pair = {
 /** The pairs file's pairs, checked: its edge is the one place untrusted names enter. */
 function pairsOf(spec: Spec, file: string): { states: string[]; pairs: Pair[] } {
   const strings = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string');
-  if (!strings(spec.states) || (spec.states as string[]).length === 0) {
+  if (!strings(spec.states) || spec.states.length === 0) {
     throw new Error(`${file}: "states" must list every state of the plan's mockups`);
   }
-  const states = spec.states as string[];
+  const states = spec.states;
   if (!Array.isArray(spec.pairs) || spec.pairs.length === 0) {
     throw new Error(`${file}: "pairs" must list at least one state`);
   }

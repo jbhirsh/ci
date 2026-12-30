@@ -830,7 +830,7 @@ describe('fetchVerify', () => {
   const sha = hashOf('abc');
   const stub = (status: number, text: string) => {
     const real = globalThis.fetch;
-    globalThis.fetch = (async () => new Response(text, { status })) as typeof fetch;
+    globalThis.fetch = async () => new Response(text, { status });
     return () => {
       globalThis.fetch = real;
     };
@@ -845,9 +845,9 @@ describe('fetchVerify', () => {
       restore = stub(200, 'abd');
       expect(await fetchVerify('https://x/y', sha, (l) => lines.push(l))).toBe(false);
       restore();
-      globalThis.fetch = (async () => {
+      globalThis.fetch = async () => {
         throw new Error('timed out');
-      }) as typeof fetch;
+      };
       expect(await fetchVerify('https://x/y', sha, (l) => lines.push(l))).toBe(false);
     } finally {
       globalThis.fetch = real;
@@ -870,9 +870,9 @@ describe('fetchVerify', () => {
     expect(await fetchVerify('https://x/y', sha)).toBe(false);
     restore();
     const real = globalThis.fetch;
-    globalThis.fetch = (async () => {
+    globalThis.fetch = async () => {
       throw new Error('down');
-    }) as typeof fetch;
+    };
     expect(await fetchVerify('https://x/y', sha)).toBe(false);
     globalThis.fetch = real;
   });
@@ -990,10 +990,10 @@ describe('fetchVerify request', () => {
   it('follows redirects and gives up after a timeout signal', async () => {
     const real = globalThis.fetch;
     let init: RequestInit | undefined;
-    globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
+    globalThis.fetch = async (_url: unknown, options?: RequestInit) => {
       init = options;
       return new Response('abc', { status: 200 });
-    }) as typeof fetch;
+    };
     try {
       expect(await fetchVerify('https://x/y', hashOf('abc'))).toBe(true);
     } finally {
@@ -1201,7 +1201,7 @@ describe('gitHubIo defaults and writes', () => {
     expect(io.ownEdit).toBe(false);
     expect(io.upload).toBeNull();
     const real = globalThis.fetch;
-    globalThis.fetch = (async () => new Response('x', { status: 404 })) as typeof fetch;
+    globalThis.fetch = async () => new Response('x', { status: 404 });
     try {
       expect(await io.verify('https://x/y', hashOf('x'))).toBe(false);
     } finally {
@@ -1222,7 +1222,7 @@ describe('gitHubIo defaults and writes', () => {
 
   it('logs nothing when the link answers with the bytes', async () => {
     const real = globalThis.fetch;
-    globalThis.fetch = (async () => new Response('abc', { status: 200 })) as typeof fetch;
+    globalThis.fetch = async () => new Response('abc', { status: 200 });
     const lines: string[] = [];
     try {
       expect(await fetchVerify('https://x/y', hashOf('abc'), (l) => lines.push(l))).toBe(true);

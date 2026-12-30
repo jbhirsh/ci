@@ -58,8 +58,8 @@ describe('ownEdit, for any description', () => {
         expect(() =>
           ownEdit({
             action: 'edited',
-            changes: changes as never,
-            pull_request: (pr ?? {}) as never,
+            changes: changes,
+            pull_request: pr ?? {},
           }),
         ).not.toThrow();
       }),

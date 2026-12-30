@@ -10,6 +10,7 @@
 //
 
 import { readFileSync } from 'node:fs';
+import { must } from '../lib/must.ts';
 
 type Position = { line?: number; column?: number };
 
@@ -63,7 +64,7 @@ export function parseReport(text: string | null): Report | null {
   for (const key of ['files', 'testFiles']) {
     if (value[key] !== undefined && !isRecord(value[key])) return null;
   }
-  return value as Report;
+  return value;
 }
 
 /**
@@ -97,7 +98,7 @@ export function parseScope(entries: string[], cwd: string): Scope {
     const entry = raw.trim();
     if (!entry) continue;
     const lines = /^(.+):(\d+)-(\d+)$/.exec(entry);
-    const name = relativeName(lines ? lines[1] : entry, cwd);
+    const name = relativeName(must(lines ? lines[1] : entry), cwd);
     const known = byFile.get(name);
     if (!lines || known === null) byFile.set(name, null);
     else byFile.set(name, [...(known ?? []), [Number(lines[2]), Number(lines[3])]]);

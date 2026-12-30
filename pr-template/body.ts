@@ -7,6 +7,7 @@
 // ones, Dependabot's or bots').
 
 import { HEADINGS } from './structure.ts';
+import { must } from '../lib/must.ts';
 
 /** A tool's marker alone on its line: `<!-- x:y -->`, and `<!-- /x:y -->` ends its block. */
 const TOOL_START = /^ *<!-- ([a-z][a-z0-9-]*:[^\s<>]+) -->\s*$/;
@@ -108,19 +109,19 @@ function currentRevision(
   const found: { index: number; head: string; summary?: number }[] = [];
   for (const re of [CURRENT_BOLD, CURRENT_PLAIN]) {
     const m = re.exec(text);
-    if (m) found.push({ index: m.index, head: m[1] });
+    if (m) found.push({ index: m.index, head: must(m[1]) });
   }
   for (const re of [CURRENT_HTML_BOLD, CURRENT_HTML_PLAIN]) {
     const m = re.exec(text);
-    if (m) found.push({ index: m.index, head: m[2] });
+    if (m) found.push({ index: m.index, head: must(m[2]) });
   }
   for (const re of [CURRENT_SUMMARY_BOLD, CURRENT_SUMMARY_PLAIN]) {
     const m = re.exec(text);
     // The summary's own tag: the head link after it holds no `<summary>`, so it is the last one.
-    if (m) found.push({ index: m.index, head: m[2], summary: m.index + m[0].lastIndexOf('<summary>') });
+    if (m) found.push({ index: m.index, head: must(m[2]), summary: m.index + m[0].lastIndexOf('<summary>') });
   }
   const old = CURRENT_ROW_OLD.exec(text);
-  if (old) found.push({ index: old.index, head: old[1] });
+  if (old) found.push({ index: old.index, head: must(old[1]) });
   if (found.length === 0) return null;
   const first = found.reduce((a, b) => (b.index < a.index ? b : a));
   const read = first.summary === undefined ? null : revisionRows(description, back(first.summary));
@@ -158,12 +159,12 @@ function revisionRows(text: string, at: number): { rows: string[]; framed: boole
   // The summary may wrap: its rows start after the line that closes it.
   let close = 0;
   // Before the summary tag there is only `<details>`, with no `>` to close one.
-  while (!/<\/summary>/i.test(lines[close])) {
+  while (!/<\/summary>/i.test(must(lines[close]))) {
     close++;
-    if (close === lines.length || blockEnds(lines[close].trim())) return null;
+    if (close === lines.length || blockEnds(must(lines[close]).trim())) return null;
   }
   // A one-line block has no rows: the lines after it are another block's.
-  const oneLine = close === 0 && /^\s*<details\b/i.test(lines[0]) && /<\/details>\s*$/i.test(lines[0]);
+  const oneLine = close === 0 && /^\s*<details\b/i.test(must(lines[0])) && /<\/details>\s*$/i.test(must(lines[0]));
   const rows: string[] = [];
   let head = false;
   let rule = false;
@@ -286,7 +287,7 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 /** Whether `line` closes the fence `opener` opened: the same character, at least as long, nothing after. */
 function closesFence(line: string, opener: string): boolean {
-  return /^ {0,3}(`{3,}|~{3,}) *$/.exec(line)?.[1].startsWith(opener) === true;
+  return /^ {0,3}(`{3,}|~{3,}) *$/.exec(line)?.[1]?.startsWith(opener) === true;
 }
 
 /** The revisions marker pair: each marker is the whole of its line (spaces aside), a line ending allowed. */
@@ -303,9 +304,9 @@ export function maskFences(body: string) {
   const out: string[] = [];
   const blank = (line: string) => line.replace(/[^\r]/g, ' ');
   for (let i = 0; i < lines.length; i++) {
-    const fence = FENCE.exec(lines[i]);
+    const fence = FENCE.exec(must(lines[i]));
     if (!fence) {
-      out.push(lines[i]);
+      out.push(must(lines[i]));
       continue;
     }
     // The closing fence: its own character, at least as long, nothing after it. No
@@ -313,12 +314,12 @@ export function maskFences(body: string) {
     // read as part of one.
     const closes = (line: string) => {
       const m = /^ {0,3}(`{3,}|~{3,}) *\r?$/.exec(line);
-      return m !== null && m[1][0] === fence[1][0] && m[1].length >= fence[1].length;
+      return m !== null && must(m[1])[0] === must(fence[1])[0] && must(m[1]).length >= must(fence[1]).length;
     };
-    out.push(blank(lines[i]));
+    out.push(blank(must(lines[i])));
     i++;
-    while (i < lines.length && !closes(lines[i])) out.push(blank(lines[i++]));
-    if (i < lines.length) out.push(blank(lines[i]));
+    while (i < lines.length && !closes(must(lines[i]))) out.push(blank(must(lines[i++])));
+    if (i < lines.length) out.push(blank(must(lines[i])));
   }
   return out.join('\n');
 }
@@ -333,14 +334,14 @@ export function revisionsPair(body: string): {
   at: { from: number; to: number } | null;
 } {
   const masked = maskFences(body);
-  const find = (line: RegExp) => [...masked.matchAll(line)].map((m) => (m.index as number) + m[1].length);
+  const find = (line: RegExp) => [...masked.matchAll(line)].map((m) => m.index + must(m[1]).length);
   const starts = find(REVISIONS_START_LINE);
   const ends = find(REVISIONS_END_LINE);
-  const clean = starts.length === 1 && ends.length === 1 && starts[0] < ends[0];
+  const clean = starts.length === 1 && ends.length === 1 && must(starts[0]) < must(ends[0]);
   return {
     starts,
     ends,
-    at: clean ? { from: starts[0], to: ends[0] + REVISIONS_END.length } : null,
+    at: clean ? { from: must(starts[0]), to: must(ends[0]) + REVISIONS_END.length } : null,
   };
 }
 
@@ -351,13 +352,13 @@ function withoutFences(body: string | null | undefined) {
   const lines = (body ?? '').replace(/\r\n?/g, '\n').split('\n');
   const kept: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const fence = FENCE.exec(lines[i]);
+    const fence = FENCE.exec(must(lines[i]));
     if (!fence) {
-      kept.push(lines[i]);
+      kept.push(must(lines[i]));
       continue;
     }
     i++;
-    while (i < lines.length && !closesFence(lines[i], fence[1])) i++;
+    while (i < lines.length && !closesFence(must(lines[i]), must(fence[1]))) i++;
   }
   return kept.join('\n');
 }
@@ -382,20 +383,20 @@ export function renderedLines(
   const kept: string[] = [];
   let endOf: ((key: string, after: number) => number) | undefined;
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const line = must(lines[i]);
     const fence = FENCE.exec(line);
     if (fence) {
       i++;
-      while (i < lines.length && !closesFence(lines[i], fence[1])) i++;
+      while (i < lines.length && !closesFence(must(lines[i]), must(fence[1]))) i++;
       kept.push('');
       continue;
     }
     const tool = TOOL_START.exec(line);
     if (tool) {
       endOf ??= endMarkers(lines);
-      const j = endOf(tool[1], i);
+      const j = endOf(must(tool[1]), i);
       if (j < lines.length) {
-        onBlock?.(tool[1], lines.slice(i + 1, j), kept.length);
+        onBlock?.(must(tool[1]), lines.slice(i + 1, j), kept.length);
         i = j;
         kept.push(keepTools ? `@@tool:${tool[1]}@@` : '');
         continue;
@@ -403,9 +404,11 @@ export function renderedLines(
     }
     if (/^ {0,3}<!--/.test(line)) {
       let j = i;
-      while (j < lines.length && !lines[j].includes('-->', j === i ? line.indexOf('<!--') + 4 : 0)) j++;
+      while (j < lines.length && !must(lines[j]).includes('-->', j === i ? line.indexOf('<!--') + 4 : 0)) j++;
       const rest =
-        j < lines.length ? lines[j].slice(lines[j].indexOf('-->', j === i ? line.indexOf('<!--') + 4 : 0) + 3) : '';
+        j < lines.length
+          ? must(lines[j]).slice(must(lines[j]).indexOf('-->', j === i ? line.indexOf('<!--') + 4 : 0) + 3)
+          : '';
       i = j;
       kept.push(rest);
       continue;
@@ -435,7 +438,7 @@ function endMarkers(lines: string[]): (key: string, after: number) => number {
   return (key, after) => {
     const found = ends.get(end(key));
     if (!found) return lines.length;
-    while (found.at[found.next] <= after) found.next++;
+    while ((found.at[found.next] ?? Infinity) <= after) found.next++;
     return found.at[found.next] ?? lines.length;
   };
 }
@@ -449,11 +452,11 @@ function inline(lines: string[]): string[] {
   let start = 0;
   for (let i = 0; i <= lines.length; i++) {
     // A tool's marker line ends a paragraph, as the blank line it stands for does.
-    const marker = i < lines.length && lines[i].startsWith('@@tool:');
-    if (i < lines.length && lines[i].trim() !== '' && !marker) continue;
+    const marker = i < lines.length && must(lines[i]).startsWith('@@tool:');
+    if (i < lines.length && must(lines[i]).trim() !== '' && !marker) continue;
     const paragraph = lines.slice(start, i);
     out.push(...(paragraph.length ? withoutSpans(paragraph) : []));
-    if (i < lines.length) out.push(marker ? lines[i] : '');
+    if (i < lines.length) out.push(must(marker ? lines[i] : ''));
     start = i + 1;
   }
   return out;
@@ -523,7 +526,7 @@ function headingText(line: string, level: number) {
   while (line[at] === ' ') at++;
   if (at > 3 || !line.startsWith('#'.repeat(level), at) || line[at + level] !== ' ') return null;
   let end = line.length;
-  while (/\s/.test(line[end - 1])) end--;
+  while (/\s/.test(must(line[end - 1]))) end--;
   let hashes = end;
   while (line[hashes - 1] === '#') hashes--;
   if (line[hashes - 1] === ' ') end = hashes - 1;
@@ -551,10 +554,10 @@ function planTableProblems(plan: string): string[] {
   }
   const found: string[] = [];
   const bodies = [...plan.matchAll(/<tbody>([\s\S]*?)<\/tbody>/gi)].map((m) => m[1]);
-  if (bodies.some((b) => [...b.matchAll(/<tr>\s*<td/gi)].length > 1)) {
+  if (bodies.some((b) => [...must(b).matchAll(/<tr>\s*<td/gi)].length > 1)) {
     found.push("put each step in its own `<tbody>`, as the template's table does");
   }
-  if (bodies.filter((b) => /^\s*<tr>\s*<\/tr>/i.test(b)).length !== 1) {
+  if (bodies.filter((b) => /^\s*<tr>\s*<\/tr>/i.test(must(b))).length !== 1) {
     found.push("start this PR's `<tbody>`, and only that one, with an empty `<tr></tr>`: it is what shades the row");
   }
   return found;
@@ -696,11 +699,11 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
   HEADINGS.forEach((names, at) => {
     const n = found.filter((f) => f.at === at).length;
     const wanted = names.map((name) => `\`## ${name}\``).join(' or ');
-    if (n === 0 && !OPTIONAL.includes(names[0])) problems.push(`add the heading ${wanted}`);
+    if (n === 0 && !OPTIONAL.includes(must(names[0]))) problems.push(`add the heading ${wanted}`);
     if (n > 1) problems.push(`keep one ${wanted} heading, not ${n}`);
   });
   // Text after Revisions is fine: visual review's fingerprint goes at the end.
-  if (found.some((f, i) => i > 0 && f.at < found[i - 1].at)) {
+  if (found.some((f, i) => i > 0 && f.at < must(found[i - 1]).at)) {
     problems.push("put the headings in the template's order: Goal, Plan, Changes, Checklist, Revisions");
   }
   /**

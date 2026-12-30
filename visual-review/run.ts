@@ -70,6 +70,7 @@ function realGh(token: string, args: string[]): string {
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 300_000,
   });
+  // A command that couldn't start printed nothing, whatever the types say.
   process.stderr.write(result.stderr ?? '');
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -177,7 +178,7 @@ export function main(
       token,
       gh,
       api,
-      handoffDir: env.HANDOFF_DIR ?? '',
+      handoffDir: env.HANDOFF_DIR,
       handedOff: () => {
         handoff = true;
       },

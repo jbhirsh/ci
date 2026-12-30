@@ -701,7 +701,7 @@ describe('crawl, on several pages', () => {
 
   it('probes every route blank before any with saved data', async () => {
     const { fakes } = await crawlOn(1, { '/': { links: ['/b', '/c'] }, '/b': {}, '/c': {} }, { names: '["Priya"]' });
-    const { stores } = fakes[0]!.log;
+    const { stores } = fakes[0].log;
     expect(stores).toContain(true);
     expect(stores.slice(stores.indexOf(true))).not.toContain(false);
   });
@@ -894,12 +894,12 @@ describe('crawl, panels', () => {
     let switched = false;
     let readAsOwner = 0;
     f.page.goto = async (...args: Parameters<typeof goto>) => ((switched = false), goto(...args));
-    f.page.evaluate = (async (expr: string) => {
+    f.page.evaluate = async (expr: string) => {
       // Her screen as read: nothing of hers is on it.
       if (expr.includes('data-crawl')) return { open: [], controls: [], headings: [], shape: '' };
       if (switched && expr.includes('a[href]')) readAsOwner++;
       return evaluate(expr);
-    }) as typeof f.page.evaluate;
+    };
     const owner = { switch: async () => void (switched = true), settled: async () => undefined };
     const found = await crawl(f.page, 'http://app.test', { owner });
     expect(keys(found)).toContain('/h › region:Two');

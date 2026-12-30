@@ -49,7 +49,7 @@ function handoff(over: Record<string, unknown> = {}) {
     ...over,
   };
   const dir = mkdtempSync(path.join(tmpdir(), 'vr-attach-s-'));
-  for (const p of h.pictures as string[]) writeFileSync(path.join(dir, String(p)), 'png');
+  for (const p of h.pictures) writeFileSync(path.join(dir, String(p)), 'png');
   writeFileSync(path.join(dir, 'attach.json'), JSON.stringify(h));
   return { h: h as unknown as Handoff, dir };
 }

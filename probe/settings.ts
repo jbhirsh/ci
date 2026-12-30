@@ -4,6 +4,7 @@
 // The node driver has its own key, `probe-node` (node/run.ts).
 
 import { appSettings, SETTINGS_FILE } from '../lib/app.ts';
+import { must } from '../lib/must.ts';
 
 export interface RequestSpec {
   name: string;
@@ -234,7 +235,7 @@ export function parseSettings(raw: unknown): ProbeSettings {
   if (raw.coldFirst !== undefined) {
     const wanted = raw.coldFirst as string;
     if (!names.includes(wanted)) throw fail('coldFirst')('must be a name from probe.requests');
-    if (!pages[0].expect.includes(wanted)) {
+    if (!must(pages[0]).expect.includes(wanted)) {
       throw fail('coldFirst')('must be a request probe.pages[0].expect lists');
     }
     coldFirst = wanted;

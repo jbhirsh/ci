@@ -11,6 +11,7 @@ import type { Change } from './compare.ts';
 import type { Page } from './record.ts';
 import type { Column } from '../lib/baselines.ts';
 import type { Look } from './zoom.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * Text as HTML, safe in a table cell. A `|` would end the cell. GitHub reads Markdown inside HTML,
@@ -248,7 +249,7 @@ export function rank(row: Line, front: ReadonlySet<Line>) {
  */
 export function allPictures(rows: readonly Line[]): Picture[] {
   const tiers: Picture[][] = [[], [], []];
-  const add = (tier: number, file: string, side: Picture['side']) => tiers[tier].push({ file, side });
+  const add = (tier: number, file: string, side: Picture['side']) => must(tiers[tier]).push({ file, side });
   for (const row of rows) {
     const c = row.change;
     const { look } = c;
@@ -353,7 +354,7 @@ export function summary({
   // How many are new, modified and gone, when any isn't just modified (ci#225).
   const split = kinds
     ? [`${kinds.added} new`, `${kinds.modified} modified`, `${kinds.removed} removed`].filter(
-        (_, i) => [kinds.added, kinds.modified, kinds.removed][i] > 0,
+        (_, i) => must([kinds.added, kinds.modified, kinds.removed][i]) > 0,
       )
     : [];
   const what =
@@ -579,7 +580,7 @@ export function renderTable({
       const made = block(name, group);
       if (made.kind !== kind) continue;
       if (kind === 'minor') minorMade = true;
-      const state = group[0].state;
+      const state = must(group[0]).state;
       out.push('', partMarker(state !== undefined && isScreenState(name) ? `${kind}:${name}` : kind), made.text);
     }
   }

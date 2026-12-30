@@ -117,7 +117,7 @@ describe('capture waits for the page to have its data', () => {
     await capture('http://x/', [], 40, 40, open);
     expect(f.calls).toContain('measure');
     const none = fake();
-    none.page.on = undefined as never;
+    none.page.on = undefined;
     await capture('http://x/', [], 40, 40, none.open);
     expect(none.calls).toContain('measure');
   });

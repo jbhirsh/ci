@@ -3,6 +3,7 @@
 // Findings name the missed number.
 
 import type { Finding, Item, Ok, Rule, Screen } from './types.ts';
+import { must } from '../../lib/must.ts';
 
 /** What a field's border or fill, or a switch's track, needs against what is behind it (WCAG 1.4.11). */
 const EDGE_MIN = 3;
@@ -56,7 +57,7 @@ export function edgeContrast(screen: Screen): Finding[] {
         i,
         'edge-contrast',
         `${i.label} does not stand out from what is behind it`,
-        `its ${i.edge!.what} is ${i.edge!.ratio} to 1 against the background, at least ${EDGE_MIN} to 1 is needed`,
+        `its ${must(i.edge).what} is ${must(i.edge).ratio} to 1 against the background, at least ${EDGE_MIN} to 1 is needed`,
       ),
     );
 }
@@ -64,14 +65,14 @@ export function edgeContrast(screen: Screen): Finding[] {
 /** A line of prose of 66 characters or more is a warning, and over 80 a failure. Words with a citation link to their right (`upToPiece`) are not judged. */
 export function lineLength(screen: Screen): Finding[] {
   return screen.items
-    .filter((i) => i.chars! >= LINE_WARN && !i.upToPiece)
+    .filter((i) => (i.chars ?? 0) >= LINE_WARN && !i.upToPiece)
     .map((i) =>
       make(
         i,
         'line-length',
         `${i.label} runs ${i.chars} characters on a line`,
-        `${i.chars} characters on its longest line, ${i.chars! > LINE_FAIL ? `at most ${LINE_FAIL}` : `about ${LINE_WARN - 1} reads best`}`,
-        i.chars! <= LINE_FAIL,
+        `${i.chars} characters on its longest line, ${(i.chars ?? 0) > LINE_FAIL ? `at most ${LINE_FAIL}` : `about ${LINE_WARN - 1} reads best`}`,
+        (i.chars ?? 0) <= LINE_FAIL,
       ),
     );
 }
@@ -86,7 +87,7 @@ const EARLY_SLACK = 40;
  */
 function earlyWrap(screen: Screen): Finding[] {
   return screen.items
-    .filter((i) => i.slack! >= EARLY_SLACK)
+    .filter((i) => (i.slack ?? 0) >= EARLY_SLACK)
     .map((i) =>
       make(
         i,
@@ -114,7 +115,7 @@ export function bodySize(screen: Screen): Finding[] {
         i,
         'body-size',
         `${i.label} is body text set smaller than ${BODY_MIN}px`,
-        `${px(i.font!.size)} over ${i.lines} lines, body text is ${BODY_MIN}px or more`,
+        `${px(must(i.font).size)} over ${i.lines} lines, body text is ${BODY_MIN}px or more`,
       ),
     );
 }
@@ -129,7 +130,7 @@ export function fieldSize(screen: Screen): Finding[] {
         i,
         'field-size',
         `${i.label} is a field set smaller than ${FIELD_MIN}px, so iPhone zooms into it`,
-        `${px(i.typeSize!)}, a field's text on a phone is ${FIELD_MIN}px or more`,
+        `${px(must(i.typeSize))}, a field's text on a phone is ${FIELD_MIN}px or more`,
       ),
     );
 }
@@ -209,13 +210,13 @@ function gapsOf(group: readonly Item[], all: readonly Item[]): { a: Item; b: Ite
       const k = WAYS[way];
       const spread = a.spread === k.at || b?.spread === k.at;
       return (
-        b && !spread && after(a, all, way)!.box[k.at] >= b.box[k.at] - TOUCH && !all.some((o) => inGap(o, a, b, k))
+        b && !spread && must(after(a, all, way)).box[k.at] >= b.box[k.at] - TOUCH && !all.some((o) => inGap(o, a, b, k))
       );
     })
     .map(({ a, way, b }) => ({
       a,
-      b: b!,
-      gap: b!.box[WAYS[way].at] - (a.box[WAYS[way].at] + a.box[WAYS[way].size]),
+      b: must(b),
+      gap: must(b).box[WAYS[way].at] - (a.box[WAYS[way].at] + a.box[WAYS[way].size]),
       down: way === 'down',
     }));
 }
@@ -250,7 +251,7 @@ const tooClose = (n: number) => n > AT_EDGE && n < GUTTER - SLACK;
 /** Whether a measured colour paints anything: not empty, `transparent` or an alpha of 0. */
 const paints = (colour: string): boolean => {
   const m = /^rgba?\(([^)]*)\)$/.exec(colour);
-  return m !== null && (m[1]!.split(',')[3] ?? '1').trim() !== '0';
+  return m !== null && (must(m[1]).split(',')[3] ?? '1').trim() !== '0';
 };
 
 /**
@@ -400,8 +401,8 @@ export function wrappedButton(screen: Screen): Finding[] {
       make(
         c,
         'wrapped-button',
-        `${c.label} sits alone on its line and is ${px(c.box.w)} wide in a row ${px(c.line!.w)} wide`,
-        `a button that wraps onto its own line fills it (${px(c.line!.w - c.box.w)} short)`,
+        `${c.label} sits alone on its line and is ${px(c.box.w)} wide in a row ${px(must(c.line).w)} wide`,
+        `a button that wraps onto its own line fills it (${px(must(c.line).w - c.box.w)} short)`,
       ),
     );
 }

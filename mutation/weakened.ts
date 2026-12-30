@@ -9,6 +9,7 @@ import path from 'node:path';
 import type ts from 'typescript';
 import { relativeName } from './report.ts';
 import type { Report } from './report.ts';
+import { must } from '../lib/must.ts';
 
 /** A test call and its lines. */
 type Test = { text: string; first: number; last: number };
@@ -69,8 +70,10 @@ export function parts(api: typeof ts, file: string, text: string): Parts {
     }
     if (/^[fx]?describe$/.test(name)) {
       const { expression, arguments: args } = call as ts.CallExpression;
-      const body = args.find((arg) => api.isArrowFunction(arg) || api.isFunctionExpression(arg)) as
-        ts.ArrowFunction | ts.FunctionExpression | undefined;
+      const body = args.find(
+        (arg): arg is ts.ArrowFunction | ts.FunctionExpression =>
+          api.isArrowFunction(arg) || api.isFunctionExpression(arg),
+      );
       if (body && api.isBlock(body.body)) {
         const head = `${suite}${print(expression)}(${args
           .filter((arg) => arg !== body)
@@ -142,12 +145,13 @@ export function recorded(baseline: Report, file: string, cwd: string, { before, 
   const [ran, was] = [result?.source, before(file)];
   if (was === null) return null;
   if (typeof ran !== 'string' || api === null) return false;
-  const [old, mid, next] = [ran, was, now(file) ?? ''].map((text) => parts(api, file, text));
+  const read = (text: string) => parts(api, file, text);
+  const [old, mid, next] = [read(ran), read(was), read(now(file) ?? '')] as const;
   const texts = (of: Parts) => of.tests.map((test) => test.text);
-  const same = sharesSame(mid, next);
-  const touched = same ? texts(mid).filter((text) => !holds(texts(next), [text])) : texts(mid);
+  const same = sharesSame(must(mid), next);
+  const touched = same ? texts(must(mid)).filter((text) => !holds(texts(must(next)), [text])) : texts(must(mid));
   if (same && touched.length === 0) return null;
-  return sharesSame(old, mid) && holds(texts(old), touched);
+  return sharesSame(must(old), mid) && holds(texts(must(old)), touched);
 }
 
 // Where the apps keep what tests share.

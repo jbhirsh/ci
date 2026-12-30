@@ -8,15 +8,14 @@ import { lintState } from './state.ts';
 import type { capture } from './capture.ts';
 import type { Item } from './types.ts';
 
-const item = (over: Partial<Item> = {}): Item =>
-  ({
-    id: 'a',
-    key: 'a',
-    label: 'a',
-    kind: 'control',
-    box: { x: 0, y: 0, w: 100, h: 50 },
-    ...over,
-  }) as Item;
+const item = (over: Partial<Item> = {}): Item => ({
+  id: 'a',
+  key: 'a',
+  label: 'a',
+  kind: 'control',
+  box: { x: 0, y: 0, w: 100, h: 50 },
+  ...over,
+});
 const grab = (build: Item[], mock: Item[]) =>
   (async (url: string, ...rest: unknown[]) => ({
     // the harder conditions measure a screen that breaks nothing: the slips here are the plain state's

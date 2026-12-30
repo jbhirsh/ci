@@ -19,6 +19,7 @@ import type { Answer } from './generate.ts';
 import type { Report } from './compare.ts';
 import { checkPr } from './gif-check.ts';
 import { readFacts, sideOf } from './read.ts';
+import { must } from '../lib/must.ts';
 
 /** `gh api`, with room for the files of a large PR. */
 export const gh = (args: string[]): string =>
@@ -84,7 +85,10 @@ export function main(
   out(textOf(report, facts.skipped, facts.capped));
   const json = rest.indexOf('--json');
   if (json >= 0)
-    writeFileSync(rest[json + 1], JSON.stringify({ ...report, skipped: facts.skipped, capped: facts.capped }, null, 2));
+    writeFileSync(
+      must(rest[json + 1]),
+      JSON.stringify({ ...report, skipped: facts.skipped, capped: facts.capped }, null, 2),
+    );
   return report.findings.length > 0 ? 1 : 0;
 }
 

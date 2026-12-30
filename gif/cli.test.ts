@@ -8,9 +8,7 @@ import type { MockInstance } from 'vitest';
 // ffmpeg, no git. What's left is the order cli.ts does things in, and what
 // it hands each part.
 const calls = vi.hoisted(() => [] as string[]);
-const fakes = vi.hoisted(() => ({
-  playwright: undefined as unknown,
-}));
+const fakes = vi.hoisted<{ playwright: unknown }>(() => ({ playwright: undefined }));
 
 vi.mock('./build.ts', () => ({
   addBaseTree: vi.fn((_root: string, ref: string) => calls.push(`base ${ref}`)),

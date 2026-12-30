@@ -4,6 +4,7 @@
 import { inflateSync } from 'node:zlib';
 import { PIXELS } from '../../lib/pixels.ts';
 import type { Image } from '../../lib/pixels.ts';
+import { must } from '../../lib/must.ts';
 
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 
@@ -42,15 +43,15 @@ function fastRead(png: Buffer): Image | undefined {
   let spare = new Uint8Array(stride);
   for (let y = 0; y < height; y++) {
     const at = y * (stride + 1);
-    const filter = raw[at];
+    const filter = must(raw[at]);
     const row = raw.subarray(at + 1, at + 1 + stride);
     const cur = bpp === 4 ? data.subarray(y * stride, (y + 1) * stride) : spare;
     if (!unfilter(filter, row, cur, prev, bpp)) return undefined;
     if (bpp === 3)
       for (let x = 0, o = y * width * 4; x < width; x++, o += 4) {
-        data[o] = cur[x * 3];
-        data[o + 1] = cur[x * 3 + 1];
-        data[o + 2] = cur[x * 3 + 2];
+        data[o] = must(cur[x * 3]);
+        data[o + 1] = must(cur[x * 3 + 1]);
+        data[o + 2] = must(cur[x * 3 + 2]);
         data[o + 3] = 255;
       }
     [spare, prev] = [prev, cur];
@@ -63,22 +64,22 @@ function unfilter(filter: number, row: Uint8Array, cur: Uint8Array, prev: Uint8A
   const n = row.length;
   if (filter === 0) cur.set(row);
   else if (filter === 1) {
-    for (let i = 0; i < bpp; i++) cur[i] = row[i];
-    for (let i = bpp; i < n; i++) cur[i] = (row[i] + cur[i - bpp]) & 255;
-  } else if (filter === 2) for (let i = 0; i < n; i++) cur[i] = (row[i] + prev[i]) & 255;
+    for (let i = 0; i < bpp; i++) cur[i] = must(row[i]);
+    for (let i = bpp; i < n; i++) cur[i] = (must(row[i]) + must(cur[i - bpp])) & 255;
+  } else if (filter === 2) for (let i = 0; i < n; i++) cur[i] = (must(row[i]) + must(prev[i])) & 255;
   else if (filter === 3) {
-    for (let i = 0; i < bpp; i++) cur[i] = (row[i] + (prev[i] >> 1)) & 255;
-    for (let i = bpp; i < n; i++) cur[i] = (row[i] + ((cur[i - bpp] + prev[i]) >> 1)) & 255;
+    for (let i = 0; i < bpp; i++) cur[i] = (must(row[i]) + (must(prev[i]) >> 1)) & 255;
+    for (let i = bpp; i < n; i++) cur[i] = (must(row[i]) + ((must(cur[i - bpp]) + must(prev[i])) >> 1)) & 255;
   } else if (filter === 4) {
-    for (let i = 0; i < bpp; i++) cur[i] = (row[i] + prev[i]) & 255;
+    for (let i = 0; i < bpp; i++) cur[i] = (must(row[i]) + must(prev[i])) & 255;
     for (let i = bpp; i < n; i++) {
-      const a = cur[i - bpp];
-      const b = prev[i];
-      const c = prev[i - bpp];
+      const a = must(cur[i - bpp]);
+      const b = must(prev[i]);
+      const c = must(prev[i - bpp]);
       const pa = Math.abs(b - c);
       const pb = Math.abs(a - c);
       const pc = Math.abs(a + b - 2 * c);
-      cur[i] = (row[i] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+      cur[i] = (must(row[i]) + must(pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
     }
   } else return false;
   return true;

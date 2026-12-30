@@ -17,6 +17,7 @@ import { commentOnly } from '../comment-only/code.ts';
 import { typescriptFor } from '../comment-only/git.ts';
 import { gifVerdict } from './gif-need.ts';
 import type { GifFacts, Verdict } from './gif-need.ts';
+import { must } from '../lib/must.ts';
 
 /** The lines a unified patch adds, without their `+`. A file's `patch` has hunks only, never `+++` headers. */
 export function addedLines(patch: string): string[] {
@@ -37,7 +38,7 @@ export function removedLines(patch: string): string[] {
 /** The scenarios the description has a `pr-gif:<scenario>` marker for. */
 export function markersOf(body: string): string[] {
   // Markers are HTML comments, so they are read from the raw text, not the blanked one.
-  return [...new Set([...body.matchAll(/<!--\s*pr-gif:([A-Za-z0-9._-]+)\s*-->/g)].map((m) => m[1]))];
+  return [...new Set([...body.matchAll(/<!--\s*pr-gif:([A-Za-z0-9._-]+)\s*-->/g)].map((m) => must(m[1])))];
 }
 
 /** The box's line: its `[x]` is group 1, its reason group 2. */
@@ -52,13 +53,15 @@ function waiverPattern(): RegExp {
 export function waiverOf(body: string): GifFacts['waiver'] {
   const m = waiverPattern().exec(blanked(body));
   if (!m) return { state: 'absent' };
-  const reason = m[2].replace(/[*_<>]/g, '').trim();
+  const reason = must(m[2])
+    .replace(/[*_<>]/g, '')
+    .trim();
   return m[1] === ' ' ? { state: 'open', reason } : { state: 'ticked', reason };
 }
 
 /** The static start of a route pattern: `/rules/:slug` is `/rules/`. */
 function routeStart(route: string): string {
-  return route.split(':')[0];
+  return must(route.split(':')[0]);
 }
 
 /**
@@ -76,8 +79,8 @@ export function openedBy(sources: Record<string, string>, newKeys: string[]): Re
     result[name] = newKeys.filter((key) => {
       // The owner's mark (keys.ts) is no pop-up a scenario would name.
       const [route, ...pops] = key.split(' › ').filter((p) => p !== 'as:owner');
-      const start = routeStart(route);
-      const popup = pops[pops.length - 1];
+      const start = routeStart(must(route));
+      const popup = pops[pops.length - 1] ?? '';
       const named = pops.length === 0 || quoted(source, popup.slice(popup.indexOf(':') + 1));
       return named && quoted(source, start || '/');
     });

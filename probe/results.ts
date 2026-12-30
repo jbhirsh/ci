@@ -5,6 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { TimingEntry } from './server-timing.ts';
+import { must } from '../lib/must.ts';
 
 export type Start = 'cold' | 'warm';
 
@@ -120,7 +121,7 @@ export function writeResults(file: string, results: Results): void {
 export function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return sorted.length % 2 === 1 ? must(sorted[mid]) : (must(sorted[mid - 1]) + must(sorted[mid])) / 2;
 }
 
 /** One request's phase, cold and warm. */

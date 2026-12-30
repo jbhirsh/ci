@@ -8,6 +8,8 @@
 // A prompt can't be relied on for this.
 
 /** The check's pattern for a goal naming its issue (copied from pr-template/body.ts; shape.test.ts checks it). */
+import { must } from '../../lib/must.ts';
+
 const ISSUE =
   /\b(?:closes|part of)\s+\[?(?:(?:[\w.-]{1,100}\/[\w.-]{1,100})?#\d|https?:\/\/\S{1,200}\/issues\/\d)|\bno issues?\b/i;
 
@@ -59,14 +61,14 @@ export function shaped(body: string, tracking?: { number: number; closes: boolea
     const kept = lines.slice(from, end(goal)).filter((l) => !NO_ISSUE_BULLET.test(l));
     lines.splice(from, end(goal) - from, ...kept);
     let last = end(goal);
-    while (lines[last - 1].trim() === '') last--;
+    while (must(lines[last - 1]).trim() === '') last--;
     lines.splice(last, 0, `- ${tracking.closes ? 'Closes' : 'Part of'} #${tracking.number}.`);
   } else if (goal !== -1) {
     const to = end(goal);
     const said = visible(lines.slice(goal + 1, to).join('\n'));
     if (said !== '' && !ISSUE.test(said)) {
       let last = to;
-      while (lines[last - 1].trim() === '') last--;
+      while (must(lines[last - 1]).trim() === '') last--;
       lines.splice(last, 0, NO_ISSUE);
     }
   }

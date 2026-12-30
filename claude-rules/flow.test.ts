@@ -48,8 +48,8 @@ describe('approval record', () => {
     expect(isApproved('jbhirsh/ci', '321', dir)).toBe(false);
   });
   it('keeps its files under FLOW_DIR, else the home folder', () => {
-    expect(flowDir({ FLOW_DIR: '/x' } as NodeJS.ProcessEnv)).toBe('/x');
-    expect(flowDir({} as NodeJS.ProcessEnv)).toMatch(/\.claude\/flow$/);
+    expect(flowDir({ FLOW_DIR: '/x' })).toBe('/x');
+    expect(flowDir({})).toMatch(/\.claude\/flow$/);
   });
 });
 

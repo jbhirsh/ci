@@ -170,10 +170,10 @@ describe('crawl, with an owner', () => {
     const f = fake({ '/': { hers: [{ name: 'Log' }] } });
     let late = false;
     const evaluate = f.page.evaluate.bind(f.page);
-    f.page.evaluate = (async (expr: string) => {
+    f.page.evaluate = async (expr: string) => {
       if (late && expr.endsWith('!== window.__before')) return true;
       return evaluate(expr);
-    }) as typeof f.page.evaluate;
+    };
     f.page.waitForFunction = async () => void (late = true);
     const steps = [
       { scope: 'body' as const, nth: 0, name: 'owner', kind: 'switch' as const },

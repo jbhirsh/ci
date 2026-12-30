@@ -33,7 +33,7 @@ describe.skipIf(!hasBrowser)('motionProblems, in a real browser', () => {
   });
   const check = async (html: string) => {
     await page.setContent(html);
-    return motionProblems(page as never);
+    return motionProblems(page);
   };
 
   it('passes a still page', async () => {
@@ -71,7 +71,7 @@ describe.skipIf(!hasBrowser)('motionProblems, in a real browser', () => {
     await page.evaluate(
       `(() => { const b = document.querySelector('.b'); b.getBoundingClientRect(); b.style.transform = 'translateX(100px)'; })()`,
     );
-    const found = await motionProblems(page as never);
+    const found = await motionProblems(page);
     expect(found).toEqual([
       {
         what: 'still moves with reduced motion on: transition of transform',
@@ -85,7 +85,7 @@ describe.skipIf(!hasBrowser)('motionProblems, in a real browser', () => {
     await page.evaluate(
       `document.querySelector('.x').animate([{opacity:0},{opacity:1}], {duration: 4000, iterations: Infinity})`,
     );
-    const found = await motionProblems(page as never);
+    const found = await motionProblems(page);
     expect(found.map((f) => f.what)).toEqual(['still moves with reduced motion on: a scripted animation, for ever']);
   });
 

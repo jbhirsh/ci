@@ -4,6 +4,7 @@
 
 import { pairBoxes, pairOf, roomShort } from './rules.ts';
 import type { Box, Finding, Item, Part, Screen } from './types.ts';
+import { must } from '../../lib/must.ts';
 
 export type Row = {
   n: number;
@@ -134,7 +135,7 @@ function shortMeasure(f: Finding): string {
   }
   // room round the contents, in either wording: the numbers without the rule's reminder
   const room = /^(-?[\d.]+)px on the (top|bottom|left|right) side against ([\d.]+)px on the other/.exec(f.measured);
-  if (room) return roomShort(Number(room[1]), room[2], Number(room[3]));
+  if (room) return roomShort(Number(room[1]), must(room[2]), Number(room[3]));
   const out =
     /^the content sticks out ([\d.]+)px (above|below|past the box on the (left|right)) .*?\(the other side has ([\d.]+)px of room/.exec(
       f.measured,

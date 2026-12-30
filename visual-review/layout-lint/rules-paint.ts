@@ -2,13 +2,14 @@
 
 import type { Box, Finding, Item, Screen } from './types.ts';
 import { make, num, within } from './rules-shared.ts';
+import { must } from '../../lib/must.ts';
 
 /** An `rgb(…)`/`rgba(…)` text as channels and alpha; '' (no fill) and fully transparent are null. */
 export function rgba(c: string): [number, number, number, number] | null {
   const m = /^rgba?\(([^)]+)\)$/.exec(c.trim());
   if (!m) return null;
-  const [r, g, b, a = 1] = m[1].split(/[ ,/]/).filter(Boolean).map(Number);
-  return a === 0 ? null : [r, g, b, a];
+  const [r, g, b, a = 1] = must(m[1]).split(/[ ,/]/).filter(Boolean).map(Number);
+  return a === 0 ? null : [must(r), must(g), must(b), a];
 }
 
 /** A colour as the page reads it: hex, with its alpha when it isn't solid; "none" for no colour. */
@@ -125,7 +126,7 @@ const BACKDROP = 0.9;
 function laidOver(a: Item, b: Item): boolean {
   if (!!a.floating !== !!b.floating) return true;
   const inside = (p: Item, q: Item) =>
-    !!q.layers && !!p.layers && p.layers[0] !== q.layers[0] && p.layers.includes(q.layers[0]);
+    !!q.layers && !!p.layers && p.layers[0] !== q.layers[0] && p.layers.includes(must(q.layers[0]));
   return inside(a, b) || inside(b, a);
 }
 
@@ -257,7 +258,7 @@ export function colourDiffers(a: string, b: string): boolean {
   if (!x || !y) return !!x !== !!y;
   return (
     // alpha is 0 to 1, so its step never passes the channel limit: it is judged on its own below
-    x.some((n, i) => Math.abs(n - y[i]) > COLOUR_LIMIT) || Math.abs(x[3] - y[3]) > 0.08
+    x.some((n, i) => Math.abs(n - must(y[i])) > COLOUR_LIMIT) || Math.abs(x[3] - y[3]) > 0.08
   );
 }
 

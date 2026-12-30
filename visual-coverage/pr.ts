@@ -19,6 +19,7 @@ import { readFacts } from './read.ts';
 import type { Coverage } from '../visual-review/status.ts';
 import type { Api } from '../lib/comment.ts';
 import type { PrFacts } from './gif-check.ts';
+import { must } from '../lib/must.ts';
 
 /** The app's file of reasoned exceptions. */
 const EXCEPTIONS_FILE = 'visual-coverage.json';
@@ -99,7 +100,10 @@ export function prAsks(i: PrCoverageInput) {
     verdict,
     diff,
     // a name from the PR's own screens: kept to one line of plain text
-    gif: unwaived.missing.length > 0 ? `tick only if ${verdict.needs[0].replace(/[\s<>`]+/g, ' ')} needs none` : null,
+    gif:
+      unwaived.missing.length > 0
+        ? `tick only if ${must(verdict.needs[0]).replace(/[\s<>`]+/g, ' ')} needs none`
+        : null,
     exceptions: diff.exceptions.length + diff.handwritten.length > 0,
   };
 }

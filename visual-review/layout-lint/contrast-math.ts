@@ -1,12 +1,14 @@
 // The color math behind the review page's contrast picker (ci#250): WCAG ratios and fix options for
 // hard-to-read text. Pure, so a test holds the page script's copy (page-client.ts) to it.
 
+import { must } from '../../lib/must.ts';
+
 export type Rgb = [number, number, number];
 
 export const toRgb = (hex: string): Rgb => {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) throw new Error(`not a colour: ${hex}`);
-  const n = parseInt(m[1], 16);
+  const n = parseInt(must(m[1]), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
@@ -26,7 +28,7 @@ export const luminance = (hex: string): number => {
     const x = v / 255;
     return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
   });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 0.2126 * must(r) + 0.7152 * must(g) + 0.0722 * must(b);
 };
 
 /** The contrast ratio of two colours, 1 to 21, to the hundredth. */
@@ -39,7 +41,7 @@ export const ratio = (a: string, b: string): number => {
 export const mix = (from: string, to: string, t: number): string => {
   const a = toRgb(from);
   const b = toRgb(to);
-  return toHex(a.map((v, i) => v * (1 - t) + b[i] * t));
+  return toHex(a.map((v, i) => v * (1 - t) + must(b[i]) * t));
 };
 
 export type Option = { hex: string; ratio: number; opacity?: number };

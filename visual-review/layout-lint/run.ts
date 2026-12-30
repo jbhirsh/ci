@@ -15,6 +15,7 @@ import type { Manifest } from './manifest.ts';
 import { alikeOf, gateOf, stamp, writeGate } from './gate.ts';
 import { failed, printed } from './report.ts';
 import { lintState } from './state.ts';
+import { must } from '../../lib/must.ts';
 
 const isSteps = (v: unknown): v is Step[] | undefined => v === undefined || Array.isArray(v);
 const text = (v: unknown) => typeof v === 'string' && v.length > 0;
@@ -25,7 +26,7 @@ export function readManifest(file: string): Manifest {
   if (!m || !text(m.out) || !Array.isArray(m.states) || m.states.length === 0)
     throw new Error(`${file} is not a states file: it needs "out" and a list of "states"`);
   const seen = new Set<string>();
-  for (const s of m.states) {
+  for (const s of m.states as (Manifest['states'][number] | null)[]) {
     if (!s || !text(s.name) || !text(s.url) || !isSteps(s.steps) || !isSteps(s.mockSteps) || !isSteps(s.mainSteps))
       throw new Error(`${file}: every state needs a "name" and a "url"`);
     if ((s.scope !== undefined && !text(s.scope)) || (s.mockScope !== undefined && !text(s.mockScope)))
@@ -33,7 +34,8 @@ export function readManifest(file: string): Manifest {
     for (const key of ['feature', 'mainFeature'] as const)
       if (s[key] !== undefined && !(Array.isArray(s[key]) && s[key].every(text)))
         throw new Error(`${file}: "${key}" is a list of css selectors, in state "${s.name}"`);
-    if (s.scheme !== undefined && s.scheme !== 'dark' && s.scheme !== 'light')
+    const scheme: unknown = s.scheme;
+    if (scheme !== undefined && scheme !== 'dark' && scheme !== 'light')
       throw new Error(`${file}: "scheme" is "dark" or "light", in state "${s.name}"`);
     if (seen.has(s.name)) throw new Error(`${file}: the state "${s.name}" is there twice`);
     seen.add(s.name);
@@ -95,8 +97,8 @@ export async function runStates(m: Manifest, only: string[] = [], grab?: typeof 
   });
   for (const [n, { notChecked, ...s }] of picked.entries()) {
     const result = await running[n];
-    console.log(`${s.name}\n${printed(result.findings, result.checked)}`);
-    if (failed(result.findings)) code = 1;
+    console.log(`${s.name}\n${printed(must(result).findings, must(result).checked)}`);
+    if (failed(must(result).findings)) code = 1;
     const g = gateOf(m.out);
     if (notChecked && !s.mock) g.notChecked[s.name] = notChecked;
     else delete g.notChecked[s.name];

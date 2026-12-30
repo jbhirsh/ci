@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Model } from './model.ts';
+import { must } from '../lib/must.ts';
 
 /** The site's folder of the styles and scripts its reports share. */
 export const ASSETS = 'assets';
@@ -58,7 +59,7 @@ export function pack(model: Model): string {
     return row;
   });
   const columns = tests.length
-    ? Object.fromEntries(Object.keys(tests[0]).map((k) => [k, tests.map((t) => t[k as keyof typeof t])]))
+    ? Object.fromEntries(Object.keys(must(tests[0])).map((k) => [k, tests.map((t) => t[k as keyof typeof t])]))
     : model.tests;
   const packed = gzipSync(JSON.stringify({ ...model, tests: columns })).toString('base64');
   return `${UNPACK}('${packed}')`;
@@ -87,7 +88,7 @@ export function repack(page: string): string | null {
   const [whole, between, data] = found;
   let model: Model;
   try {
-    model = JSON.parse(data);
+    model = JSON.parse(must(data));
   } catch {
     return null;
   }
@@ -102,7 +103,7 @@ export function repack(page: string): string | null {
  */
 export function split(page: string): { page: string; files: Record<string, string> } | null {
   const script = /<script type="module">([\s\S]*?)<\/script>/.exec(page);
-  const packed = script && /return model;\n\}\)\('([A-Za-z0-9+/=]+)'\)/.exec(script[1]);
+  const packed = script && /return model;\n\}\)\('([A-Za-z0-9+/=]+)'\)/.exec(must(script[1]));
   if (!script || !packed) return null;
   const files: Record<string, string> = {};
   const shared = (text: string, ending: string) => {
@@ -111,7 +112,7 @@ export function split(page: string): { page: string; files: Record<string, strin
     // From runs/<run>/<job>/.
     return `../../../${ASSETS}/${name}`;
   };
-  const code = script[1].replace(`('${packed[1]}')`, () => "(document.getElementById('data').textContent)");
+  const code = must(script[1]).replace(`('${packed[1]}')`, () => "(document.getElementById('data').textContent)");
   const js = shared(code, 'js');
   const tags = `<script type="text/plain" id="data">${packed[1]}</script>\n<script type="module" src="${js}"></script>`;
   const small = page

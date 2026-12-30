@@ -314,7 +314,7 @@ describe('a report with parts missing or repeated', () => {
         now: () => '',
         format: async () => null,
         exists: () => false,
-        ranges: () => null as never,
+        ranges: () => null,
         diff: () => '',
       },
       baseline: report,

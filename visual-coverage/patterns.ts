@@ -3,6 +3,8 @@
 // guess from one shot.
 
 /** How many different values under one parent make a parameter. */
+import { must } from '../lib/must.ts';
+
 const PARAM_AT = 3;
 
 /**
@@ -12,7 +14,10 @@ const PARAM_AT = 3;
 const idLike = (seg: string): boolean =>
   /^\d+$/.test(seg) || /^[0-9a-f]{8,}$/i.test(seg) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(seg);
 
-const segments = (path: string): string[] => path.split('?')[0].split('#')[0].split('/').filter(Boolean);
+const segments = (path: string): string[] =>
+  must(must(path.split('?')[0]).split('#')[0])
+    .split('/')
+    .filter(Boolean);
 
 /**
  * The patterns of a set of concrete paths.
@@ -27,7 +32,7 @@ export function inferPatterns(paths: readonly string[]): string[] {
   for (const segs of all) {
     for (let i = 1; i < segs.length; i += 1) {
       const parent = keyOf(segs.slice(0, i));
-      siblings.set(parent, (siblings.get(parent) ?? new Set()).add(segs[i]));
+      siblings.set(parent, (siblings.get(parent) ?? new Set()).add(must(segs[i])));
     }
   }
   const patterns = all.map((segs) => {

@@ -28,6 +28,7 @@ import { mockupMayChange, settings } from '../visual-review/settings.ts';
 import type { Settings } from '../visual-review/settings.ts';
 import { isMain } from '../lib/entry.ts';
 import { linesOf, LIST } from '../visual-review/layout-lint/passed.ts';
+import { must } from '../lib/must.ts';
 
 /** The manifest's file name, beside the shots. */
 export const MANIFEST = 'visual-shots.json';
@@ -149,12 +150,12 @@ export function numstatFiles(out: string) {
   const parts = out.split('\0');
   const files: string[] = [];
   for (let i = 0; i < parts.length; i++) {
-    const m = /^(?:-|\d+)\t(?:-|\d+)\t(.*)$/s.exec(parts[i]);
+    const m = /^(?:-|\d+)\t(?:-|\d+)\t(.*)$/s.exec(must(parts[i]));
     if (!m) continue;
-    if (m[1] === '') files.push(parts[++i], parts[++i]);
-    else files.push(m[1]);
+    if (m[1] === '') files.push(parts[++i] ?? '', parts[++i] ?? '');
+    else files.push(must(m[1]));
   }
-  return files.filter((f) => f !== undefined && f !== '');
+  return files.filter((f) => f !== '');
 }
 
 /**

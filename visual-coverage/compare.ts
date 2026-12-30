@@ -10,10 +10,10 @@
 import { keyOf } from './keys.ts';
 import type { Open } from './keys.ts';
 import { patternOf } from './patterns.ts';
+import { must } from '../lib/must.ts';
 
 /** Why a handwritten scenario can't be generated: the only reasons accepted. */
-export const WHY = ['error', 'empty', 'loading', 'filled'] as const;
-export type Why = (typeof WHY)[number];
+const WHY = ['error', 'empty', 'loading', 'filled'] as const;
 
 /** One shot as the fixture records it. */
 export interface Shot {
@@ -55,7 +55,7 @@ export interface Facts {
  * an exception for neither a shot CI tried and failed nor a `missed` key. `missed`: one project's
  * crawl found it and another's passed it over (`missedKeys`).
  */
-export type Kind =
+type Kind =
   | 'unshot'
   | 'missed'
   | 'stale-exception'
@@ -69,7 +69,7 @@ export type Kind =
  * `bad-sidecar`: a claimed picture is missing or the shape wrong. The PR's code writes the sidecar,
  * so it's never proof. `missing-why` and `redundant` concern handwritten scenarios.
  */
-export interface Finding {
+interface Finding {
   kind: Kind;
   key: string;
   message: string;
@@ -86,7 +86,7 @@ export interface Report {
 
 /** A key's route and what is open there, without its `page:` entry. */
 function partsOf(key: string): { route: string; opened: string } {
-  const [route, ...rest] = key.split(' › ');
+  const [route = '', ...rest] = key.split(' › ');
   if (rest[0]?.startsWith('page:')) rest.shift();
   return { route, opened: rest.join(' › ') };
 }
@@ -134,7 +134,7 @@ function nameOf(suffix: string): string {
 }
 
 /** The route part of a key. */
-const routeOf = (key: string): string => key.split(' › ')[0];
+const routeOf = (key: string): string => must(key.split(' › ')[0]);
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

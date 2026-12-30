@@ -49,7 +49,7 @@ describe('edge contrast', () => {
   it('flags an edge under 3 to 1, and says which part of it', () => {
     const [f] = edgeContrast(screen([item('f', at(0, 0, 200, 44), { edge: edge(1.4, 'fill') })]));
     expect(f).toMatchObject({ rule: 'edge-contrast', severity: 'fix', item: 'f' });
-    expect(f!.measured).toBe('its fill is 1.4 to 1 against the background, at least 3 to 1 is needed');
+    expect(f.measured).toBe('its fill is 1.4 to 1 against the background, at least 3 to 1 is needed');
   });
   it('shows an author-approved exception as deliberate, with its reason', () => {
     const ok = [{ rule: 'edge-contrast' as const, reason: 'Jess approved' }];
@@ -66,10 +66,10 @@ describe('line length', () => {
   });
   it('warns from 66 up to 80, and fails above 80', () => {
     expect(run(LINE_WARN)[0]).toMatchObject({ rule: 'line-length', severity: 'warning' });
-    expect(run(LINE_FAIL)[0]!.severity).toBe('warning');
+    expect(run(LINE_FAIL)[0].severity).toBe('warning');
     const [bad] = run(LINE_FAIL + 1);
     expect(bad).toMatchObject({ severity: 'fix', title: '"p" runs 81 characters on a line' });
-    expect(bad!.measured).toBe('81 characters on its longest line, at most 80');
+    expect(bad.measured).toBe('81 characters on its longest line, at most 80');
   });
 });
 
@@ -87,7 +87,7 @@ describe('body text floor', () => {
   it('flags a paragraph under 14px', () => {
     const [f] = bodySize(screen([para(12)]));
     expect(f).toMatchObject({ rule: 'body-size', severity: 'fix' });
-    expect(f!.measured).toBe('12px over 3 lines, body text is 14px or more');
+    expect(f.measured).toBe('12px over 3 lines, body text is 14px or more');
   });
   it('leaves a heading, a capitals label and a control alone', () => {
     expect(bodySize(screen([para(12, { heading: true })]))).toEqual([]);
@@ -118,12 +118,12 @@ describe('the spacing scale', () => {
   it('flags a gap below one that is off the scale, naming both pieces', () => {
     const [f] = gapScale(screen(col(10)));
     expect(f).toMatchObject({ rule: 'gap-scale', item: 'b', other: 'a', severity: 'fix' });
-    expect(f!.title).toBe('"b" sits 10px below "a", which is not on the spacing scale');
-    expect(f!.measured).toBe('gap 10px, gaps are 4, 8, 12, 16, 24px, or a multiple of 8 above that');
+    expect(f.title).toBe('"b" sits 10px below "a", which is not on the spacing scale');
+    expect(f.measured).toBe('gap 10px, gaps are 4, 8, 12, 16, 24px, or a multiple of 8 above that');
   });
   it('flags a gap beside it too', () => {
     const row = [item('a', at(16, 0, 100, 40), { parent: 'p' }), item('b', at(126, 0, 100, 40), { parent: 'p' })];
-    expect(gapScale(screen(row))[0]!.title).toContain('beside');
+    expect(gapScale(screen(row))[0].title).toContain('beside');
   });
   it('judges only siblings, and leaves words inside a line of text alone', () => {
     const apart = [item('a', at(16, 0, 200, 20), { parent: 'p' }), item('b', at(16, 30, 200, 20), { parent: 'q' })];
@@ -202,7 +202,7 @@ describe('field text on a phone', () => {
   it('flags a smaller one', () => {
     const [f] = fieldSize(screen([field(14)]));
     expect(f).toMatchObject({ rule: 'field-size', severity: 'fix', item: 'f' });
-    expect(f!.measured).toBe("14px, a field's text on a phone is 16px or more");
+    expect(f.measured).toBe("14px, a field's text on a phone is 16px or more");
   });
   it('leaves a wide screen alone, where nothing zooms', () => {
     expect(fieldSize(screen([field(14)], 1470))).toEqual([]);
@@ -241,9 +241,9 @@ describe('the phone gutter', () => {
   it('flags a piece closer than 16px to the left, and to the right', () => {
     const [l] = gutter(at16(12));
     expect(l).toMatchObject({ rule: 'gutter', severity: 'fix' });
-    expect(l!.measured).toBe('12px from the left edge of the screen, the gutter is 16px');
+    expect(l.measured).toBe('12px from the left edge of the screen, the gutter is 16px');
     const [r] = gutter(at16(200, 190));
-    expect(r!.title).toBe('"t" sits 12px from the right edge, not the 16px gutter');
+    expect(r.title).toBe('"t" sits 12px from the right edge, not the 16px gutter');
   });
   it('does not judge a desktop screen, a bar pinned to an edge, a carousel or a menu', () => {
     expect(gutter(screen([item('t', at(4, 0, 200, 20))], 1470))).toEqual([]);
@@ -336,7 +336,7 @@ describe('the boundaries', () => {
     const f = gapScale(
       screen([item('a', at(16, 0, 200, 20), { parent: 'p' }), item('b', at(16, 30.26, 200, 20), { parent: 'p' })]),
     );
-    expect(f[0]!.title).toContain('sits 10.3px below');
+    expect(f[0].title).toContain('sits 10.3px below');
   });
   it('a sibling follows the one before it when it overlaps by half a pixel, not by more', () => {
     const rows = (second: number) =>
@@ -514,9 +514,9 @@ describe('row align', () => {
       item: 'go',
       other: 'field',
     });
-    expect(run({}, 0)[0]!.title).toBe('"go" sits 6px higher than "field", beside it');
-    expect(run({}, 12)[0]!.title).toBe('"go" sits 6px lower than "field", beside it');
-    expect(run({}, 0)[0]!.measured).toBe('middles are 6px apart (limit 1px)');
+    expect(run({}, 0)[0].title).toBe('"go" sits 6px higher than "field", beside it');
+    expect(run({}, 12)[0].title).toBe('"go" sits 6px lower than "field", beside it');
+    expect(run({}, 0)[0].measured).toBe('middles are 6px apart (limit 1px)');
   });
   it('judges at 1px and a little past it', () => {
     expect(run({}, 7.1)).toHaveLength(1);
@@ -533,7 +533,7 @@ describe('row align', () => {
     );
     for (const k of ['inline', 'positioned', 'floating', 'buried'] as const) {
       const flag = k === 'buried' ? 5 : true;
-      expect(run({ [k]: flag } as Partial<Item>)).toEqual([]);
+      expect(run({ [k]: flag })).toEqual([]);
     }
     expect(run({ nested: 'x' })).toEqual([]);
     expect(
@@ -544,8 +544,8 @@ describe('row align', () => {
     const word = (id: string, box: Box) => ctl(id, box, { shown: id });
     const [f] = rowAlign(screen([word('Pause', at(16, 0, 200, 64)), word('Reset', at(224, 16, 80, 32))]));
     expect(f).toMatchObject({ rule: 'row-align', severity: 'fix', item: 'Reset', other: 'Pause' });
-    expect(f!.title).toBe('"Reset" is 32px tall beside "Pause", which is 64px');
-    expect(f!.measured).toBe('heights are 32px apart (limit 2px): buttons side by side are one height');
+    expect(f.title).toBe('"Reset" is 32px tall beside "Pause", which is 64px');
+    expect(f.measured).toBe('heights are 32px apart (limit 2px): buttons side by side are one height');
     expect(rowAlign(screen([word('A', at(16, 0, 100, 44)), word('B', at(124, 0, 80, 42))]))).toEqual([]);
     expect(rowAlign(screen([word('A', at(16, 0, 100, 44)), word('B', at(124, 0, 80, 41.9))]))).toHaveLength(1);
     expect(rowAlign(screen([ctl('field', at(16, 0, 200, 44)), word('Go', at(224, 6, 60, 32))]))).toEqual([]);
@@ -570,8 +570,8 @@ describe('text column', () => {
   it('flags three lines in under 160px with a button beside them', () => {
     const [f] = textColumn(screen([words(150, 60), btn()]));
     expect(f).toMatchObject({ rule: 'text-column', severity: 'fix', item: 'words' });
-    expect(f!.title).toBe('"words" is squeezed into a column 150px wide beside a button');
-    expect(f!.measured).toBe('150px wide and 60px tall, a column is at least 160px or the button moves below');
+    expect(f.title).toBe('"words" is squeezed into a column 150px wide beside a button');
+    expect(f.measured).toBe('150px wide and 60px tall, a column is at least 160px or the button moves below');
   });
   it('passes a wide column, two lines, or no button beside', () => {
     expect(textColumn(screen([words(160, 60), btn(at(200, 0, 80, 32))]))).toEqual([]);
@@ -625,8 +625,8 @@ describe('wrapped button', () => {
   it('flags a button alone on its line that is narrower than the row, with the shortfall', () => {
     const [f] = run(at(16, 52, 100, 32));
     expect(f).toMatchObject({ rule: 'wrapped-button', severity: 'fix', item: 'try' });
-    expect(f!.title).toBe('"try" sits alone on its line and is 100px wide in a row 370px wide');
-    expect(f!.measured).toBe('a button that wraps onto its own line fills it (270px short)');
+    expect(f.title).toBe('"try" sits alone on its line and is 100px wide in a row 370px wide');
+    expect(f.measured).toBe('a button that wraps onto its own line fills it (270px short)');
   });
   it('passes one that fills the row, to a pixel', () => {
     expect(run(at(16, 52, 370, 32))).toEqual([]);
@@ -679,8 +679,8 @@ describe('wrapped text', () => {
   it('flags words left-aligned above a button on the next line', () => {
     const [f] = run();
     expect(f).toMatchObject({ rule: 'wrapped-text', severity: 'fix', item: 'words' });
-    expect(f!.title).toBe('"words" is left-aligned above a button on the next line');
-    expect(f!.measured).toBe('words with a button wrapped below them are centred over it');
+    expect(f.title).toBe('"words" is left-aligned above a button on the next line');
+    expect(f.measured).toBe('words with a button wrapped below them are centred over it');
   });
   it('passes words that are centred, by their own alignment or their box', () => {
     expect(run({ wordsCentred: true })).toEqual([]);
@@ -715,8 +715,8 @@ describe('icon text', () => {
   it('flags an icon left at the edge while its words are centred in a wide box', () => {
     const [f] = run();
     expect(f).toMatchObject({ rule: 'icon-text', severity: 'fix', item: 'icon' });
-    expect(f!.title).toBe('"icon" is 80px from "words", which is centred in a wider box');
-    expect(f!.measured).toBe('an icon sits within 16px of its words: centre them as one group');
+    expect(f.title).toBe('"icon" is 80px from "words", which is centred in a wider box');
+    expect(f.measured).toBe('an icon sits within 16px of its words: centre them as one group');
   });
   it('passes an icon next to its words, to a pixel', () => {
     expect(run({}, { wordsW: 340 })).toEqual([]);

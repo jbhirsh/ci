@@ -1726,7 +1726,7 @@ describe('a retired file, at each step', () => {
   it('passes the guard only when the branch removes it', () => {
     const problems = (status: string) =>
       guard({
-        api: (() => ({ ahead_by: 1, behind_by: 0, files: [{ filename: 'old.yml', status, sha: null }] })) as Api,
+        api: () => ({ ahead_by: 1, behind_by: 0, files: [{ filename: 'old.yml', status, sha: null }] }),
         repo: 'jbhirsh/sift',
         base: 'base',
         head: 'head',

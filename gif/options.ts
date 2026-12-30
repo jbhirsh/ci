@@ -18,6 +18,7 @@
 
 import { parseArgs } from 'node:util';
 import type { GifSettings } from './settings.ts';
+import { must } from '../lib/must.ts';
 
 export type OptionSpecs = Record<string, { type: 'boolean' | 'string'; default?: boolean | string }>;
 
@@ -120,7 +121,7 @@ export function parseOptions(
     app[name] = Array.isArray(v) ? v[0] : (v ?? spec.default);
   }
   return {
-    scenario: positionals[0],
+    scenario: must(positionals[0]),
     dir,
     push: values['no-push'] !== true,
     base: str('base') ?? 'origin/main',

@@ -29,6 +29,7 @@ import type { Settings } from './settings.ts';
 import type { Survivor } from './verdict.ts';
 import type { LineRange, Report } from './report.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * Whether the ordered `mutate` globs select `file` (a repo-relative path).
@@ -88,7 +89,7 @@ const IMPORTED =
 export function imported(test: string, text: string, exists: (file: string) => boolean) {
   const found = new Set<string>();
   for (const [, specifier] of text.replace(TYPE_ONLY, '').matchAll(IMPORTED)) {
-    const to = path.posix.join(path.posix.dirname(test), specifier);
+    const to = path.posix.join(path.posix.dirname(test), must(specifier));
     const file = named(to).find(exists);
     if (file !== undefined && !TEST_FILE.test(file)) found.add(file);
   }
@@ -114,7 +115,8 @@ export function coveredBy(
   const named = inScope(subjects(test, exists));
   if (named.length > 0) return named;
   const names = stems(test);
-  if (removed.some((f) => !TEST_FILE.test(f) && inMutateScope(f, mutate) && names.includes(stems(f)[0]))) return [];
+  if (removed.some((f) => !TEST_FILE.test(f) && inMutateScope(f, mutate) && names.includes(must(stems(f)[0]))))
+    return [];
   return inScope(imported(test, before(test) ?? '', exists));
 }
 
@@ -179,8 +181,8 @@ export function parts(file: string, text: string) {
   const [stem] = stems(file);
   return [...text.matchAll(/^export \* from ['"]\.\/([^'"/]+)['"]/gm)]
     .map(([, name]) => name)
-    .filter((name) => name.startsWith(`${stem}-`))
-    .map((name) => path.posix.join(path.posix.dirname(file), name));
+    .filter((name) => must(name).startsWith(`${stem}-`))
+    .map((name) => path.posix.join(path.posix.dirname(file), must(name)));
 }
 
 /** The files a test covers: its subjects, and the parts each of them passes on. */
@@ -284,7 +286,7 @@ export function fitted(lines: Map<string, LineRange[] | null>) {
   const entries = [...lines].flatMap(([file, ranges]) => mutateEntries(file, ranges));
   if (entries.join(',').length <= MOST_CHARACTERS) return entries;
   return [...lines].flatMap(([file, ranges]) =>
-    mutateEntries(file, ranges?.length ? [[ranges[0][0], Math.max(...ranges.map((r) => r[1]))]] : ranges),
+    mutateEntries(file, ranges?.length ? [[must(ranges[0])[0], Math.max(...ranges.map((r) => r[1]))]] : ranges),
   );
 }
 
@@ -327,31 +329,36 @@ export async function prScope({
     { api: null, ...io },
     (file) => inMutateScope(file, mutate),
   );
-  const [edited, gone] = [changed, removed].map((files) => files.filter((file) => !kept.has(file)));
+  const unkept = (files: string[]) => files.filter((file) => !kept.has(file));
+  const [edited, gone] = [unkept(changed), unkept(removed)] as const;
   // The smoke run shows a broken Stryker setup. Otherwise Stryker's steps are skipped and the
   // required check still reports. A smoke run on every PR held up bots' PRs.
   const { ids, files: tests } =
     baseline && settings.testSubjects
-      ? weakened(baseline, [...edited, ...gone], root, { api: null, ...io }, (file) =>
+      ? weakened(baseline, [...must(edited), ...gone], root, { api: null, ...io }, (file) =>
           imported(file, io.now(file) ?? '', io.exists),
         )
       : { ids: new Set<string>(), files: [] };
   const diff = io.diff ?? (() => null);
   const named = [
-    ...edited.filter((file) => TEST_FILE.test(file)).flatMap((test) => subjects(test, io.exists)),
-    ...gone.filter((file) => TEST_FILE.test(file)).flatMap((test) => coveredBy(test, mutate, io, gone)),
+    ...must(edited)
+      .filter((file) => TEST_FILE.test(file))
+      .flatMap((test) => subjects(test, io.exists)),
+    ...must(gone)
+      .filter((file) => TEST_FILE.test(file))
+      .flatMap((test) => coveredBy(test, mutate, io, must(gone))),
   ];
   const own = new Set(tested(named, io.now));
   const all = baseline ? caughtBy(baseline, ids, root, diff, own).filter((c) => inMutateScope(c.file, mutate)) : [];
   // What the tests' own files hold is all run, as when they are mutated whole.
   const [near, far] = [true, false].map((mine) => all.filter((c) => own.has(c.file) === mine));
-  const sample = budgeted(far, root);
-  if (sample.length < far.length) {
+  const sample = budgeted(must(far), root);
+  if (sample.length < must(far).length) {
     console.log(
-      `::warning::The changed tests caught ${far.length} mutants on main in other files: too many for one job, so ${sample.length} are checked.`,
+      `::warning::The changed tests caught ${must(far).length} mutants on main in other files: too many for one job, so ${sample.length} are checked.`,
     );
   }
-  const caught = [...near, ...sample];
+  const caught = [...must(near), ...sample];
   const ran = new Map(
     Object.entries(baseline?.files ?? {}).map(([name, file]) => [relativeName(name, root), file.source]),
   );
@@ -364,7 +371,7 @@ export async function prScope({
     },
   };
   const recheck = tests.length > 0 ? { recheck: { tests, caught } } : {};
-  const entries = await scopeEntries(edited, { ...settings, mutate }, io, gone, caught, known);
+  const entries = await scopeEntries(must(edited), { ...settings, mutate }, io, gone, caught, known);
   const survived = baseline
     ? survivorsIn(baseline, parseScope(entries, root), root, diff, (file) =>
         changed.includes(file) ? io.ranges(file) : [],

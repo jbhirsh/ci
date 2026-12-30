@@ -17,6 +17,7 @@ import { isMain } from '../lib/entry.ts';
 import { trackedFiles } from './files.ts';
 import { paragraphsOf } from './markdown.ts';
 import { findings, lineOf, quoted, wordsIn, type Finding } from './rules.ts';
+import { must } from '../lib/must.ts';
 
 export const MAX_HEADER = 80;
 export const MAX_COMMENT = 40;
@@ -150,7 +151,7 @@ function hashComments(text: string): Comment[] {
   let top = true;
   for (const [at, line] of text.split('\n').entries()) {
     const comment = /^\s*#(?!!)[ \t]?(.*)/.exec(line);
-    if (comment) add(runs, { line: at + 1, end: at + 1, lines: [comment[1]], open: true, top });
+    if (comment) add(runs, { line: at + 1, end: at + 1, lines: [must(comment[1])], open: true, top });
     else if (!/^(?:#!.*|name:.*|description:.*|---|\s*)$/.test(line)) top = false;
   }
   return comments(runs);

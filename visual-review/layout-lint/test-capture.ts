@@ -19,7 +19,7 @@ import type { Item, Screen } from './types.ts';
  * leaves both open, and a "new" page is that one page at the size and scheme asked for.
  */
 export function sharedLaunch(): typeof launch {
-  return sharedBrowser(1) as unknown as typeof launch;
+  return sharedBrowser(1);
 }
 
 /**

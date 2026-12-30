@@ -1,4 +1,5 @@
 import type { Model, ModelTest } from './model.ts';
+import { must } from '../lib/must.ts';
 
 // The job summary's Markdown (summary.ts): verdict, attention items and a link
 // to the full report. GitHub's run page can't show more than Markdown well.
@@ -88,7 +89,7 @@ export function verdict(model: Model) {
   if (failed.length) parts.push(`❌ ${failed.length} of ${count(ran.length, model.noun)} failed`);
   else if (failedSteps.length) {
     // A step can fail after every test passed (a coverage threshold).
-    parts.push(`❌ ${cell(failedSteps[0].name)} failed`);
+    parts.push(`❌ ${cell(must(failedSteps[0]).name)} failed`);
     if (model.tests) parts.push(passed);
   } else if (model.tests && !ran.length && tests.length) {
     parts.push(`⚪ all ${count(tests.length, model.noun)} skipped`);

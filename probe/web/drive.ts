@@ -13,6 +13,7 @@ import type { Seen } from '../match.ts';
 import type { Measurement, Start } from '../results.ts';
 import type { PageSpec, ProbeSettings, RequestSpec } from '../settings.ts';
 import type { Browser, BrowserContext, Page, Request, Response, Route } from 'playwright';
+import { must } from '../../lib/must.ts';
 
 /** The requests a page's script sends: what `coldFirst` holds. */
 const SCRIPT_TYPES = new Set(['fetch', 'xhr', 'eventsource']);
@@ -102,7 +103,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
   let untimed = 0;
   let leftOut = 0;
   let held = 0;
-  let coldFirstWarm = false;
+  const coldFirst = { warm: false };
   const limit = settings.timeout * 1000;
   const requests = new Map(settings.requests.map((spec) => [spec.name, spec]));
   const unlisted = environment === 'preview' ? 'not a read or preview-safe' : 'not a read';
@@ -318,7 +319,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
           (error: unknown) => ({ spec, response: null, error }),
         );
       });
-      if (named) void waits[page.expect.indexOf(named.name)].then(release);
+      if (named) void must(waits[page.expect.indexOf(named.name)]).then(release);
       try {
         await tab.goto(url.href, { waitUntil: 'load', timeout: limit });
       } catch (error) {
@@ -331,7 +332,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
         if (response && wasHeld(response.request())) continue;
         if (response && spec === named) {
           const headers = await response.allHeaders();
-          coldFirstWarm = !hasEntry(parseServerTiming(headers['server-timing'] ?? ''), settings.cold);
+          coldFirst.warm = !hasEntry(parseServerTiming(headers['server-timing'] ?? ''), settings.cold);
         }
         if (response) await measure(spec, response, first);
         else if (error instanceof Error && error.message.startsWith(`${spec.name}: failed: `)) {
@@ -360,7 +361,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
       ? `cold carried by: ${[...coldBy].join(', ')}`
       : `cold not seen this run: no response carried the cold flag (${settings.cold})`,
   ];
-  if (coldFirstWarm) notes.push(`${settings.coldFirst} carried no cold flag on the first load`);
+  if (coldFirst.warm) notes.push(`${settings.coldFirst} carried no cold flag on the first load`);
   if (held > 0) notes.push(`${held} held until ${settings.coldFirst}'s wait ended, left out`);
   for (const [key, n] of notSent) notes.push(`${count(n, 'request')} not sent: ${key}, ${unlisted}`);
   if (cached > 0) {

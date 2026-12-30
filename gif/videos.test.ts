@@ -9,17 +9,25 @@ import type { MockInstance } from 'vitest';
 
 // gh, git, unzip, ffprobe, ffmpeg and curl are stand-ins; we check what
 // videos.ts asks and makes.
+// Typed here, as a `{}` or an empty set says nothing about what it will hold.
+const holds = vi.hoisted(() => {
+  const api: Record<string, unknown> = {};
+  const videos: Record<string, string[]> = {};
+  const failing = new Set<string>();
+  const notFound: Record<string, number> = {};
+  return { api, videos, failing, notFound };
+});
 const world = vi.hoisted(() => ({
   asked: [] as string[][],
-  api: {} as Record<string, unknown>,
+  api: holds.api,
   dispatchError: null as string | null,
-  videos: {} as Record<string, string[]>,
+  videos: holds.videos,
   frames: [] as Buffer[],
   decodeCode: 0,
   drawtext: true,
   curl: '200',
-  failing: new Set() as Set<string>,
-  notFound: {} as Record<string, number>,
+  failing: holds.failing,
+  notFound: holds.notFound,
   /** the options each command was started with, beside `asked` */
   opts: [] as unknown[],
   /** answers a command itself, ahead of the stand-ins below */

@@ -5,13 +5,15 @@
 // Each finding has a key for the autofix recheck (ci#291). It names the file,
 // never the line, since fixes move lines. Keys can repeat, so compare counts.
 
+import { must } from '../lib/must.ts';
+
 export type Findings = { count: number; markdown: string; keys: string[] };
 
 const isRecord = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? (value as Record<string, unknown>) : {});
 
-const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []);
+const list = (value: unknown) => (Array.isArray(value) ? value : []);
 
 // --- Dead code (knip) ------------------------------------------------------
 
@@ -87,7 +89,7 @@ export function knipFindings(report: unknown, config: string): Findings {
       for (const item of knipItems(value)) {
         const named = namedItems(item);
         if (named.length === 0) continue;
-        const where = named[0].line ? `${file}:${named[0].line}` : file;
+        const where = must(named[0]).line ? `${file}:${must(named[0]).line}` : file;
         const names = named.map((n) => n.name);
         add(type, `${names.map((n) => `\`${n}\``).join(', ')} in \`${where}\``, `${file} ${names.join(',')}`);
       }

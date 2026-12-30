@@ -29,7 +29,7 @@ describe('places', () => {
   });
 
   it('outlines at most five places', () => {
-    const set = Array.from({ length: 9 }, (_, i) => [i * 30, 5]) as [number, number][];
+    const set = Array.from<unknown, [number, number]>({ length: 9 }, (_, i) => [i * 30, 5]);
     expect(places(mask(300, 20, set), 300, 20)).toHaveLength(5);
   });
 

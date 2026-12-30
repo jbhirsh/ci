@@ -6,6 +6,7 @@
 // - Lanczos for crisp text, one palette.
 
 import { PALETTE } from './ffmpeg.ts';
+import { must } from '../lib/must.ts';
 
 export const LEAD_S = 0.5;
 export const TAIL_S = 1;
@@ -54,8 +55,8 @@ export function activeWindow(
   // The first kept frame is the opening still, not a change.
   const changes = times.slice(1);
   if (changes.length === 0) return null;
-  const start = Math.max(0, changes[0] - lead);
-  const end = Math.min(duration, changes[changes.length - 1] + tail);
+  const start = Math.max(0, must(changes[0]) - lead);
+  const end = Math.min(duration, must(changes[changes.length - 1]) + tail);
   return end > start ? { start: round3(start), end: round3(end) } : null;
 }
 
@@ -69,7 +70,7 @@ export function finalDelayCs(lastChange: number, end: number) {
  */
 export function lastChangeIn(times: readonly number[], window: Window) {
   const inside = times.slice(1).filter((t) => t >= window.start && t <= window.end);
-  return round3((inside.length > 0 ? inside[inside.length - 1] : window.start) - window.start);
+  return round3(must(inside.length > 0 ? inside[inside.length - 1] : window.start) - window.start);
 }
 
 /**
@@ -78,7 +79,7 @@ export function lastChangeIn(times: readonly number[], window: Window) {
 export function parseColor(hex: string): [number, number, number] {
   const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!match) throw new Error(`not a #rrggbb colour: ${hex}`);
-  return [parseInt(match[1], 16), parseInt(match[2], 16), parseInt(match[3], 16)];
+  return [parseInt(must(match[1]), 16), parseInt(must(match[2]), 16), parseInt(must(match[3]), 16)];
 }
 
 /**
@@ -94,9 +95,9 @@ export function ringPixels(
   const limit = tolerance * tolerance;
   let count = 0;
   for (let i = 0; i + 2 < rgb.length; i += 3) {
-    const dr = rgb[i] - r;
-    const dg = rgb[i + 1] - g;
-    const db = rgb[i + 2] - b;
+    const dr = must(rgb[i]) - r;
+    const dg = must(rgb[i + 1]) - g;
+    const db = must(rgb[i + 2]) - b;
     if (dr * dr + dg * dg + db * db < limit) count += 1;
   }
   return count;
@@ -112,7 +113,7 @@ export function touchSpans(
 ): Window[] {
   const spans: Window[] = [];
   times.forEach((t, i) => {
-    if (counts[i] < minPixels) return;
+    if (must(counts[i]) < minPixels) return;
     const last = spans[spans.length - 1];
     if (last && t - last.end <= TOUCH_JOIN_S) last.end = t;
     else spans.push({ start: t, end: t });

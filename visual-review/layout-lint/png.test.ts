@@ -27,7 +27,7 @@ const encoded = (
     bitDepth: 8 | 16;
     inputHasAlpha: boolean;
   }>,
-) => PNG.sync.write(png, options as Parameters<typeof PNG.sync.write>[1]);
+) => PNG.sync.write(png, options);
 
 describe('readPng', () => {
   for (const colorType of [2, 6] as const)

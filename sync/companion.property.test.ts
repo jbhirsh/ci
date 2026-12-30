@@ -23,7 +23,7 @@ const settings: fc.Arbitrary<Record<string, unknown>> = fc
       maxKeys: 4,
     }),
   }))
-  .node.map((value) => value as Record<string, unknown>);
+  .node.map((value) => value);
 const companions = fc.array(fc.record({ key: fc.array(keyName, { minLength: 1, maxLength: 3 }), value: fc.string() }), {
   maxLength: 3,
 });
@@ -61,7 +61,7 @@ function intoEmpty(value: Record<string, unknown>, list: { key: string[] }[]) {
     for (const segment of ['', ...key.slice(0, -1)].entries()) {
       if (segment[0] > 0) {
         if (typeof at !== 'object' || at === null || !Object.hasOwn(at, segment[1])) return false;
-        at = Reflect.get(at as object, segment[1]) as unknown;
+        at = Reflect.get(at, segment[1]) as unknown;
       }
       if (typeof at === 'object' && at !== null && Object.keys(at).length === 0) return true;
     }

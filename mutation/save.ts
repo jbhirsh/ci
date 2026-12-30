@@ -15,6 +15,7 @@ import { appRoot } from '../lib/app.ts';
 import { isMain } from '../lib/entry.ts';
 import { RESULTS } from './caught.ts';
 import { allMutants, parseReport, readText } from './report.ts';
+import { must } from '../lib/must.ts';
 
 /** When `file` was last written, 0 without one. */
 function written(file: string) {
@@ -26,7 +27,7 @@ function written(file: string) {
  */
 export function main([before]: string[], root: string = appRoot()) {
   const file = path.join(root, RESULTS);
-  const results = written(file) > written(path.join(root, before)) ? parseReport(readText(file)) : null;
+  const results = written(file) > written(path.join(root, must(before))) ? parseReport(readText(file)) : null;
   console.log(
     results === null
       ? 'This run left no results to save.'

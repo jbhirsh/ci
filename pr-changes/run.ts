@@ -18,6 +18,7 @@ import type { Command } from '../lib/gh.ts';
 import type { Commit, Level } from './changes.ts';
 import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** How many times a write is worked out again because the description moved under it. */
 const ATTEMPTS = 3;
@@ -130,7 +131,7 @@ export function gitHubIo({
         .filter((c) => c.parents.length < 2 && (own || !isBot(c)))
         .map((c) => ({
           sha: c.sha,
-          subject: c.commit.message.split('\n')[0],
+          subject: must(c.commit.message.split('\n')[0]),
           files: (
             pages(api, `repos/${repo}/commits/${c.sha}`, 'files') as {
               filename: string;

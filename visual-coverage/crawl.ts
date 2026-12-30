@@ -13,6 +13,7 @@ import { look, ownerPass, ownerSwitch, press } from './owner.ts';
 import type { Lead, Owner } from './owner.ts';
 import { inferPatterns, patternOf } from './patterns.ts';
 import { CLICK_LIMIT_MS, HANDLED_LIMIT_MS, beforeClick, click, rethrowHang, settle, watch } from './settle.ts';
+import { must } from '../lib/must.ts';
 
 const MAX_PAGES = 120;
 const MAX_TRIGGERS = 60;
@@ -93,7 +94,7 @@ export async function onPages<P, T, R>(
       while (!failure && next < items.length) {
         const i = next++;
         try {
-          out[i] = await task(page, items[i]);
+          out[i] = await task(page, must(items[i]));
         } catch (error) {
           failure ??= { error };
         }
@@ -137,7 +138,7 @@ export function otherPageClicks(
   const again: string[] = [];
   const added: string[] = [];
   for (const [i, id] of idsOf(here).entries()) {
-    const t = here[i];
+    const t = must(here[i]);
     if (first.openers.has(id)) again.push(id);
     else if (!known.has(id) && !t.inAlert && !UNSAFE.test(t.name)) {
       const same = taken.get(t.sig) ?? 0;
@@ -333,7 +334,7 @@ async function load(page: Page, origin: string, path: string, seams: Seams, save
     // And an app still loading can write over the entries.
     await seams.ready?.(page);
     // Nothing to change: the page stands, and only has to settle.
-    if (!((await page.evaluate(storeExpression(seams.saved!, saved))) as boolean)) return settle(page);
+    if (!((await page.evaluate(storeExpression(must(seams.saved), saved))) as boolean)) return settle(page);
     await goto(page, url);
   }
   await seams.ready?.(page);
@@ -360,9 +361,9 @@ export async function replay(
 ): Promise<void> {
   await load(page, origin, path, seams, saved);
   for (const step of steps) {
-    if (step.kind === 'switch') await ownerSwitch(page, path, seams.owner!);
+    if (step.kind === 'switch') await ownerSwitch(page, path, must(seams.owner));
     else if (step.kind === 'owner') {
-      if (!(await press(page, step, seams.owner!, true))) throw new Error(`"${step.name}" opened nothing`);
+      if (!(await press(page, step, must(seams.owner), true))) throw new Error(`"${step.name}" opened nothing`);
     } else if (step.kind) await panelStep(page, step, HANDLED_LIMIT_MS);
     // A replayed control was clicked before, so a slow page isn't taken for a covered control.
     else {
@@ -406,7 +407,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
     return { links: await linksOf(on, origin) };
   };
   while (queue.length > 0) {
-    const path = queue.shift()!;
+    const path = must(queue.shift());
     if (seen.has(path)) continue;
     if (seen.size >= MAX_PAGES) {
       capped.push(`pages: stopped at ${MAX_PAGES}, ${path} and ${queue.length} more were not loaded`);
@@ -417,13 +418,13 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
       const next = [...new Set([path, ...queue])].filter((p) => !seen.has(p) && !ahead.has(p));
       const wave = next.slice(0, Math.min(pages.length, MAX_PAGES - seen.size));
       const results = await onPages(pages, wave, tryLoad);
-      wave.forEach((p, i) => ahead.set(p, results[i]));
+      wave.forEach((p, i) => ahead.set(p, must(results[i])));
     }
-    const result = ahead.get(path)!;
+    const result = must(ahead.get(path));
     ahead.delete(path);
     if ('error' in result) {
       // A link to a download, or a page that will not load: noted, and the crawl goes on.
-      const why = String(result.error instanceof Error ? result.error.message : result.error).split('\n')[0];
+      const why = String(result.error instanceof Error ? result.error.message : result.error).split('\n', 1)[0] ?? '';
       skipped.push(`${path}: ${/Download is starting/.test(why) ? 'a download' : why}`);
       continue;
     }
@@ -442,7 +443,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
   /** the body triggers of a page that the pop-up pass saw open nothing */
   const inertAt = (path: string): Set<string> => {
     if (!inert.has(path)) inert.set(path, new Set());
-    return inert.get(path)!;
+    return must(inert.get(path));
   };
   const leads: Lead[] = [];
   const noteOn = async (on: Page, at: Offered, into: Part): Promise<boolean> => {
@@ -493,7 +494,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
       if (after) part.after = after;
       return part;
     });
-    commit(parts.filter((part, i) => !hold?.(items[i], part)));
+    commit(parts.filter((part, i) => !hold?.(must(items[i]), part)));
   };
   const routes: { route: string; path: string }[] = [];
   const inside = new Set<string>();
@@ -557,16 +558,16 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
       found.clear();
       const loads = await onPages(pages, linked, tryLoad);
       // A link that is not a page is left out, as in pass 1.
-      linked.forEach((path, i) => void ('links' in loads[i] && seen.add(path)));
+      linked.forEach((path, i) => void ('links' in must(loads[i]) && seen.add(path)));
       patterns = inferPatterns([...seen]);
       // Folding the new pages changed a route's name: the page already visited is not visited again.
       const fresh = patterns.filter((route) => {
-        const first = [...seen].find((p) => patternOf(p, patterns) === route)!;
+        const first = must([...seen].find((p) => patternOf(p, patterns) === route));
         return !routes.some((r) => r.path === first);
       });
       await pass(fresh, async (on, route, sink) => {
         const visited = await visit(on, route, sink);
-        const path = [...seen].find((p) => patternOf(p, patterns) === route)!;
+        const path = must([...seen].find((p) => patternOf(p, patterns) === route));
         const looked = await pass4(on, sink, route, path, [], inertAt(path));
         return () => {
           visited();
@@ -576,7 +577,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
       // A route with a panel (with `everyPage`, every route) is visited on its other pages, keyed by its
       // parameters.
       for (const route of seams.everyPage ? routes.map((r) => r.route) : withPanels) {
-        const first = routes.find((r) => r.route === route)!.path;
+        const first = must(routes.find((r) => r.route === route)).path;
         const now = patternOf(first, patterns);
         const others = [...seen].filter((p) => patternOf(p, patterns) === now && p !== first);
         const limit = seams.everyPage ? others.length : MAX_PAGES_PER_ROUTE - 1;
@@ -586,7 +587,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
           const base = [{ role: 'page', name: pageName(now, path) }];
           if (seams.everyPage) sink.add({ key: keyOf(route, base), route, path, open: base, steps: [] });
           await replay(on, origin, path, [], seams);
-          const { again, added } = otherPageClicks(firsts.get(route)!, await triggersOf(on, 'body'));
+          const { again, added } = otherPageClicks(must(firsts.get(route)), await triggersOf(on, 'body'));
           // The added controls are probed as a first page's are, so pass 4 clicks only those that open no pop-up.
           // Their pop-ups are offered only with `everyPage`.
           const at = { ...startOf(route, path), open: base, saved: false };
@@ -603,7 +604,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
       }
     }
     for (const route of seams.everyPage ? [] : withPanels) {
-      const first = routes.find((r) => r.route === route)!.path;
+      const first = must(routes.find((r) => r.route === route)).path;
       const now = patternOf(first, patterns);
       const pages = [...seen].filter((p) => patternOf(p, patterns) === now).length;
       if (pages > MAX_PAGES_PER_ROUTE) capped.push(`${route}: only ${MAX_PAGES_PER_ROUTE} of ${pages} pages visited`);
@@ -711,7 +712,7 @@ async function probe(
   const probed = new Map<string, number>();
   let looked = 0;
   for (const [nth, t] of all.entries()) {
-    if (only && !only.controls.has(ids[nth])) continue;
+    if (only && !only.controls.has(must(ids[nth]))) continue;
     if (t.inAlert || UNSAFE.test(t.name)) {
       sink.skipped.push(`${at.route}: "${t.name}" (${t.inAlert ? 'inside an alert dialog' : 'a destructive name'})`);
       continue;
@@ -739,7 +740,7 @@ async function probe(
     const now = await openNow(page);
     const opened = now.length > before.length;
     if (!opened) {
-      if (at.depth === 0) sink.inertAt(at.path).add(ids[nth]);
+      if (at.depth === 0) sink.inertAt(at.path).add(must(ids[nth]));
       // A control that opens nothing may still have changed the page (a toggle, a link): start again if it did.
       const left = await triggersOf(page, at.scope);
       if (left.map((n) => n.name).join('|') !== names) await replay(page, origin, at.path, at.steps, seams, at.saved);

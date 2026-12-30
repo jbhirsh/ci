@@ -30,7 +30,7 @@ const shot = (columns: number) =>
     .record({
       state: fc.stringMatching(/^[a-z][a-z0-9]{0,6}(-(dark|light))?$/),
       pattern: fc.nat({ max: 2 }),
-      kind: fc.constantFrom('changed', 'added', 'removed') as fc.Arbitrary<Change['kind']>,
+      kind: fc.constantFrom<Change['kind'][]>('changed', 'added', 'removed'),
       ratio: fc.double({ min: 0, max: 1, noNaN: true }),
       resized: fc.boolean(),
       minor: fc.option(fc.boolean(), { nil: undefined }),

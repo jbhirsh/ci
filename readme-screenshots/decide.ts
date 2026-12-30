@@ -14,6 +14,7 @@ import { pick } from '../lib/match.ts';
 import { settings } from './settings.ts';
 import type { Settings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * The workflow file a run belongs to, from GITHUB_WORKFLOW_REF
@@ -80,7 +81,7 @@ export function main(env: Record<string, string | undefined>, run: Run, root: st
         '--repo',
         env.GITHUB_REPOSITORY ?? '',
         '--workflow',
-        workflowFile(env.GITHUB_WORKFLOW_REF),
+        must(workflowFile(env.GITHUB_WORKFLOW_REF)),
         '--branch',
         'main',
         '--status',
