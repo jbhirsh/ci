@@ -22,6 +22,8 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
   const y0 = Math.max(0, Math.floor(region.y + inset));
   const w = Math.max(0, Math.min(image.width, Math.ceil(region.x + region.w - inset)) - x0);
   const h = Math.max(0, Math.min(image.height, Math.ceil(region.y + region.h - inset)) - y0);
+  // An element with no area in the picture has no pixel to take a background from.
+  if (!w || !h) return null;
   const at = (x: number, y: number) => (y * image.width + x) * 4;
   const edge = edgeKeys(w, h);
   // background is the edge's commonest color, since round fill corners show a photo behind. With an

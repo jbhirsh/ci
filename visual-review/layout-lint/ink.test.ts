@@ -98,6 +98,17 @@ const dot = (img: Image, x: number, y: number, rgb: [number, number, number]) =>
   img.data.set([...rgb, 255], (y * img.width + x) * 4);
 
 describe('inkBox, at its edges', () => {
+  it('finds no ink in a region with no pixels in the picture, inset or not', () => {
+    const img = image(20, 20, [[5, 5, 4, 4]]);
+    for (const region of [
+      { x: 30, y: 2, w: 8, h: 8 }, // past the right edge
+      { x: 2, y: 30, w: 8, h: 8 }, // past the bottom
+      { x: 2, y: 2, w: 0, h: 8 },
+      { x: 2, y: 2, w: 8, h: 0 },
+    ])
+      for (const inset of [0, 2]) expect(inkBox(img, region, inset)).toBeNull();
+  });
+
   it('counts a pixel as ink only past the threshold, summed over the three channels', () => {
     const img = image(10, 10, []);
     dot(img, 2, 2, [215, 215, 215]); // 120 off: not ink
