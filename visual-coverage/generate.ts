@@ -16,6 +16,7 @@ import { shotName } from './keys.ts';
 import type { Owner } from './owner.ts';
 import type { Crawl, Offered, Page, Seams } from './crawl.ts';
 import { SIDE, SHOTS, isOwn, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
+import { crashLine } from './progress.ts';
 import { must } from '../lib/must.ts';
 
 /** One GraphQL answer the visual run's stubs gave: the operation as sent and the `data` it returned (fixture.ts reads them). */
@@ -314,6 +315,8 @@ async function check<P extends Page>(
     try {
       found.push(await c.find(page, name));
     } catch (error) {
+      const crash = crashLine(name, error);
+      if (crash) console.log(crash);
       found.push(`a check did not run: ${String(error instanceof Error ? error.message : error).slice(0, 300)}`);
     }
   }

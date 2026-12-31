@@ -584,8 +584,9 @@ describe('generate, a screen that breaks', () => {
       },
       { worker: 0, suffix: '', base: mkdtempSync(path.join(tmpdir(), 'generate-')), checks },
     );
+    const lines = log.mock.calls.map(String);
     log.mockRestore();
-    return out;
+    return { ...out, lines };
   }
 
   it('reports a shot that failed, its error kept to 300 characters', async () => {
@@ -647,15 +648,22 @@ describe('generate, a screen that breaks', () => {
             return Promise.reject(new Error(`page gone${'.'.repeat(400)}`));
           },
         },
+        { everyTheme: true, find: () => Promise.reject(new Error('Target crashed')) },
       ],
     );
     expect(shot).toBe('route-home-light');
     expect(out.broken).toEqual({
-      'route-home-dark': `contrast in route-home-dark\na check did not run: page gone${'.'.repeat(291)}`,
-      'route-home-light': 'contrast in route-home-light',
+      'route-home-dark': `contrast in route-home-dark\na check did not run: page gone${'.'.repeat(291)}\na check did not run: Target crashed`,
+      'route-home-light': 'contrast in route-home-light\na check did not run: Target crashed',
     });
     // A broken page is still shot, so it is not a key the run could not shoot.
     expect(out.failed).toEqual({});
+    // A check that crashed says so for the run to stop (progress.ts); what a check found does not.
+    expect(out.lines.filter((line) => line.startsWith('screenshot check crashed'))).toEqual([
+      `screenshot check crashed: route-home-dark: page gone${'.'.repeat(291)}`,
+    ]);
+    // A page that crashed under a check says nothing.
+    expect(out.lines).not.toContain('');
   });
 });
 

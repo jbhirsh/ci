@@ -544,6 +544,12 @@ app does.
   - `ROW_TOKEN` is the Actions token, with `statuses: write`, on a PR's run only.
   - The row goes on the run's own commit. So only a run `visual-shots/start` started shows it.
   - Give it only after the branch rule takes the row from the CI app, as above.
+- **A crashed screenshot check stops the run**, as it can't pass. The same reporter does it.
+  - A crash is an error a check or the layout lint throws. A screen's findings are not.
+  - Its own job stops at once and the row turns red. The other jobs stop at their next count.
+  - A job yet to start stops as it begins. A search job runs to its end, as it takes no token.
+  - Without `ROW_TOKEN` (main, a mockup), only the job that crashed stops.
+  - "Re-run failed jobs" runs the crashed and stopped jobs again.
 
 - **No comment** (ci#144): its attach job uploads a result's pictures in one edit, with
   `BOT_PR_TOKEN`. The edit is of the PR's description, or a mockup issue's. The job then writes

@@ -10,6 +10,7 @@ import { liveStress } from './live.ts';
 import type { LivePage } from './live.ts';
 import { lintState } from './state.ts';
 import { present } from '../../lib/must.ts';
+import { crashLine } from '../../visual-coverage/progress.ts';
 
 /** What this needs of Playwright's page: scripts run in it, its size, and a picture of it (live.ts). */
 export type VisualPage = LivePage;
@@ -112,11 +113,7 @@ const PHONE_MAX = 500;
  */
 export const MARK_UNSTUCK = `document.querySelectorAll('[style]').forEach((e) => { if (e.style.position === 'static') e.setAttribute('data-lint-unstuck', ''); })`;
 
-/**
- * Lints a visual test's final screen, writing page, pictures and result to `out`. Returns the
- * printed findings, else null. A screen main already passed is not linted again (passed.ts).
- */
-export async function lintVisualState(
+async function lintScreen(
   page: VisualPage,
   title: string,
   out: string,
@@ -165,4 +162,18 @@ export async function lintVisualState(
   if (failed(findings)) return printed(findings, result.checked);
   if (key) present(known).record('passed', key);
   return null;
+}
+
+/**
+ * Lints a visual test's final screen into `out`. Returns the printed findings, else null. A screen
+ * main passed is skipped (passed.ts). A crash is said, to stop the run (progress.ts).
+ */
+export async function lintVisualState(...args: Parameters<typeof lintScreen>): Promise<string | null> {
+  try {
+    return await lintScreen(...args);
+  } catch (error) {
+    const crash = crashLine(args[1], error);
+    if (crash) console.log(crash);
+    throw error;
+  }
 }
