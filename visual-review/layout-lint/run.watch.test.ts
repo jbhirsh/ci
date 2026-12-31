@@ -59,23 +59,25 @@ describe('watchStates', () => {
       await new Promise<void>((r) => (release = r));
       return { screen, png: Buffer.from('p') };
     }) as unknown as typeof capture;
+    // Polled often: at the default 50 ms, two waits alone pass a unit test's 100 ms.
+    const soon = { interval: 1 };
     watchStates(m, grab);
     expect(watchers).toHaveLength(1);
     watchers[0].fire();
     // a change while it runs does not start another
-    await vi.waitFor(() => expect(urls).toHaveLength(1));
+    await vi.waitFor(() => expect(urls).toHaveLength(1), soon);
     watchers[0].fire();
     expect(urls).toHaveLength(1);
     release();
     // the run ends in an error, as this screen has no items
-    await vi.waitFor(() => expect(err).toHaveBeenCalled());
+    await vi.waitFor(() => expect(err).toHaveBeenCalled(), soon);
     expect(urls.map((u) => path.basename(u))).toEqual(['a.html']);
     // only the state whose file changed ran, and it is free again afterwards
     broken = true;
     watchers[0].fire();
-    await vi.waitFor(() => expect(err).toHaveBeenCalledWith('a: page went away'));
+    await vi.waitFor(() => expect(err).toHaveBeenCalledWith('a: page went away'), soon);
     expect(urls).toHaveLength(2);
     watchers[0].fire();
-    await vi.waitFor(() => expect(urls).toHaveLength(3));
+    await vi.waitFor(() => expect(urls).toHaveLength(3), soon);
   });
 });
