@@ -1,0 +1,12 @@
+{
+  "id": 52222891329,
+  "number": 1486,
+  "workflow": "CI",
+  "branch": "claude/lint-score-keys",
+  "sha": "76bb73fe08cc8e2cab52ed11bbf6f53e076ac712",
+  "created": "2026-12-28T04:16:18Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52222891329",
+  "jobs": [
+    "check"
+  ]
+}

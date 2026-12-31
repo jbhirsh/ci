@@ -1,0 +1,12 @@
+{
+  "id": 52603114049,
+  "number": 1727,
+  "workflow": "CI",
+  "branch": "claude/mutation-scope-memory",
+  "sha": "12c74ac29db95b17636cbb64e0849c682580abe5",
+  "created": "2026-12-29T20:05:27Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52603114049",
+  "jobs": [
+    "check"
+  ]
+}

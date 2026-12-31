@@ -1,0 +1,12 @@
+{
+  "id": 50425112430,
+  "number": 897,
+  "workflow": "CI",
+  "branch": "claude/project-thread-9dz9oa-motion",
+  "sha": "c35fef44acf4b77853f24cfa988d6429a9ff7875",
+  "created": "2026-12-19T01:25:31Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50425112430",
+  "jobs": [
+    "check"
+  ]
+}

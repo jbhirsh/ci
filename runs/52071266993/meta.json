@@ -1,0 +1,12 @@
+{
+  "id": 52071266993,
+  "number": 1356,
+  "workflow": "CI",
+  "branch": "claude/unit-test-speed-rest",
+  "sha": "d7e6aabae2aeb0f2be95093ca1571d6d171bdfd1",
+  "created": "2026-12-27T06:50:52Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52071266993",
+  "jobs": [
+    "check"
+  ]
+}

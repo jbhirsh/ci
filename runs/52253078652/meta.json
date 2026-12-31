@@ -1,0 +1,12 @@
+{
+  "id": 52253078652,
+  "number": 1516,
+  "workflow": "CI",
+  "branch": "claude/tests-under-100ms-3",
+  "sha": "6bfc42be71397e62e3b5b8b7b8d761ccc2cfbb10",
+  "created": "2026-12-28T08:03:35Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52253078652",
+  "jobs": [
+    "check"
+  ]
+}

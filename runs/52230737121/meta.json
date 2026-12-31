@@ -1,0 +1,12 @@
+{
+  "id": 52230737121,
+  "number": 1492,
+  "workflow": "CI",
+  "branch": "claude/project-thread-l6lg9m-walk",
+  "sha": "bcce05fd41a345ba39d48ad2595931f52d1e5867",
+  "created": "2026-12-28T05:20:16Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52230737121",
+  "jobs": [
+    "check"
+  ]
+}

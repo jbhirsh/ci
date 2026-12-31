@@ -1,0 +1,12 @@
+{
+  "id": 47710547852,
+  "number": 637,
+  "workflow": "CI",
+  "branch": "claude/sweep-failure-issue",
+  "sha": "756fc917d4792c9511d3ebe47e50cb6941311908",
+  "created": "2026-12-06T22:30:51Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47710547852",
+  "jobs": [
+    "check"
+  ]
+}

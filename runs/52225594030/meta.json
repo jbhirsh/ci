@@ -1,0 +1,12 @@
+{
+  "id": 52225594030,
+  "number": 1488,
+  "workflow": "CI",
+  "branch": "claude/test-limits-whole-files-483",
+  "sha": "1d2ecefd7199a84007b939bc36b643d5dcf818ad",
+  "created": "2026-12-28T04:38:12Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52225594030",
+  "jobs": [
+    "check"
+  ]
+}

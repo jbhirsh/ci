@@ -1,0 +1,12 @@
+{
+  "id": 51406812835,
+  "number": 1026,
+  "workflow": "CI",
+  "branch": "claude/fix-browser-install",
+  "sha": "969b647e94a32979ccaa93dafdd01edd495a28a4",
+  "created": "2026-12-23T18:27:50Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51406812835",
+  "jobs": [
+    "check"
+  ]
+}

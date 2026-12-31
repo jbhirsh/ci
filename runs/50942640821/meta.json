@@ -1,0 +1,12 @@
+{
+  "id": 50942640821,
+  "number": 948,
+  "workflow": "CI",
+  "branch": "claude/project-thread-kzmrya",
+  "sha": "7185a9e0c10d00af280e006751358ace7924fc2a",
+  "created": "2026-12-22T01:14:05Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50942640821",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 52480273095,
+  "number": 1714,
+  "workflow": "CI",
+  "branch": "claude/project-thread-4vv17f-lint-frames",
+  "sha": "d7af15bcc965f23cf6b9a3c8809b770361a4c2b0",
+  "created": "2026-12-29T08:18:14Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52480273095",
+  "jobs": [
+    "check"
+  ]
+}

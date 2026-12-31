@@ -1,0 +1,12 @@
+{
+  "id": 52076549387,
+  "number": 1363,
+  "workflow": "CI",
+  "branch": "claude/gif-scenario-limit",
+  "sha": "7720d49b2517f5f9017f2a90b9a6786dd487e928",
+  "created": "2026-12-27T07:41:57Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52076549387",
+  "jobs": [
+    "check"
+  ]
+}

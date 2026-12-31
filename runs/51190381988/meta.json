@@ -1,0 +1,12 @@
+{
+  "id": 51190381988,
+  "number": 983,
+  "workflow": "CI",
+  "branch": "claude/lint-input-text-kzmrya",
+  "sha": "a50460e7cafc6522b5be3444bb2f37a70c0c2d2d",
+  "created": "2026-12-22T22:48:25Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51190381988",
+  "jobs": [
+    "check"
+  ]
+}

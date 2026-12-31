@@ -1,0 +1,12 @@
+{
+  "id": 52041881045,
+  "number": 1310,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-one-check",
+  "sha": "3378c834139332aac3a3d2bc71d4d7d2b184ed26",
+  "created": "2026-12-27T02:04:22Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52041881045",
+  "jobs": [
+    "check"
+  ]
+}

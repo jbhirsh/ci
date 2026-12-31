@@ -1,0 +1,12 @@
+{
+  "id": 52170216181,
+  "number": 1434,
+  "workflow": "CI",
+  "branch": "claude/unopened-screen-p95psj",
+  "sha": "980cfa1b59f0c8f6c0c0d157ad4d335be3aba1ea",
+  "created": "2026-12-27T20:55:46Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52170216181",
+  "jobs": [
+    "check"
+  ]
+}

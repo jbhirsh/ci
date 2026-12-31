@@ -1,0 +1,12 @@
+{
+  "id": 52015035927,
+  "number": 1247,
+  "workflow": "CI",
+  "branch": "claude/project-thread-dkb83k",
+  "sha": "3cb515b622cdce9696e77a4a1af2057f45bc5040",
+  "created": "2026-12-26T22:01:20Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52015035927",
+  "jobs": [
+    "check"
+  ]
+}

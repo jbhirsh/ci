@@ -1,0 +1,12 @@
+{
+  "id": 47698081431,
+  "number": 636,
+  "workflow": "CI",
+  "branch": "claude/project-thread-btegr2",
+  "sha": "f944c8deee99912ce66d845ec347100b34106fb1",
+  "created": "2026-12-06T20:30:45Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47698081431",
+  "jobs": [
+    "check"
+  ]
+}

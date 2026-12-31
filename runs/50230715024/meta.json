@@ -1,0 +1,12 @@
+{
+  "id": 50230715024,
+  "number": 825,
+  "workflow": "CI",
+  "branch": "claude/lint-axe-step3",
+  "sha": "e63fa282f17b88e27b3b7d3da7f5c97b55918c3b",
+  "created": "2026-12-18T05:14:36Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50230715024",
+  "jobs": [
+    "check"
+  ]
+}

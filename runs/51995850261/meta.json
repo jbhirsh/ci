@@ -1,0 +1,12 @@
+{
+  "id": 51995850261,
+  "number": 1221,
+  "workflow": "CI",
+  "branch": "claude/sync-jsdoc",
+  "sha": "6216290e17fd4a4954404f9ba0f421299ef775d9",
+  "created": "2026-12-26T19:17:43Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51995850261",
+  "jobs": [
+    "check"
+  ]
+}

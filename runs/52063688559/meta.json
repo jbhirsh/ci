@@ -1,0 +1,12 @@
+{
+  "id": 52063688559,
+  "number": 1344,
+  "workflow": "CI",
+  "branch": "claude/unit-test-speed-git",
+  "sha": "b66cb39bfcadad528a610356858e9453c456d7ee",
+  "created": "2026-12-27T05:36:28Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52063688559",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 52398056045,
+  "number": 1588,
+  "workflow": "CI",
+  "branch": "claude/reuse-unfinished-main-shots",
+  "sha": "01a698ee91c8221f0b23b0ac09ca153a1c9d6ee6",
+  "created": "2026-12-28T22:21:13Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52398056045",
+  "jobs": [
+    "check"
+  ]
+}

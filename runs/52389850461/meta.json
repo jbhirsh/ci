@@ -1,0 +1,12 @@
+{
+  "id": 52389850461,
+  "number": 1575,
+  "workflow": "CI",
+  "branch": "claude/split-tests-3-integration",
+  "sha": "420cc4b6a478621ebb48b2ddc1d4ec920e8174f7",
+  "created": "2026-12-28T21:31:28Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52389850461",
+  "jobs": [
+    "check"
+  ]
+}

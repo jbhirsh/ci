@@ -1,0 +1,12 @@
+{
+  "id": 52014789142,
+  "number": 1246,
+  "workflow": "CI",
+  "branch": "claude/project-thread-7gplro",
+  "sha": "8533e1cdf2d7789c226fbb563c9b63d65190ae31",
+  "created": "2026-12-26T21:59:22Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52014789142",
+  "jobs": [
+    "check"
+  ]
+}

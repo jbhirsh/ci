@@ -1,0 +1,12 @@
+{
+  "id": 49725655283,
+  "number": 776,
+  "workflow": "CI",
+  "branch": "claude/playwright-install-ms-apt",
+  "sha": "536b7294e2be7c58d468da3b0ae7224ff0b3ec19",
+  "created": "2026-12-16T05:20:45Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/49725655283",
+  "jobs": [
+    "check"
+  ]
+}

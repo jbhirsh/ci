@@ -1,0 +1,12 @@
+{
+  "id": 51443182702,
+  "number": 1038,
+  "workflow": "CI",
+  "branch": "claude/project-thread-ouwcad",
+  "sha": "534c13121108928d541325ce07ff860e1ad79a47",
+  "created": "2026-12-23T21:33:14Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51443182702",
+  "jobs": [
+    "check"
+  ]
+}

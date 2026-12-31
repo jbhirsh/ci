@@ -1,0 +1,12 @@
+{
+  "id": 50527109128,
+  "number": 902,
+  "workflow": "CI",
+  "branch": "claude/project-thread-qb30x2-tools",
+  "sha": "72eefd4e751cb1825c99674ae2cab20eb6fd1868",
+  "created": "2026-12-19T19:01:31Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50527109128",
+  "jobs": [
+    "check"
+  ]
+}

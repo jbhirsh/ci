@@ -1,0 +1,12 @@
+{
+  "id": 52438983957,
+  "number": 1688,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-review-on-demand",
+  "sha": "265408e03b57fdb1b52fab66de7812053b3e4c1f",
+  "created": "2026-12-29T03:11:28Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52438983957",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 52377211851,
+  "number": 1559,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-fast-check5",
+  "sha": "22d4f45ea4532e9a7f0f271687701e8923b89a5e",
+  "created": "2026-12-28T20:16:56Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52377211851",
+  "jobs": [
+    "check"
+  ]
+}

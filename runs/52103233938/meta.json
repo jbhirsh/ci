@@ -1,0 +1,12 @@
+{
+  "id": 52103233938,
+  "number": 1404,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-sync-wait",
+  "sha": "8d1b64bc148bce3503d3ccb0c3da86567a95c5c9",
+  "created": "2026-12-27T11:42:13Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52103233938",
+  "jobs": [
+    "check"
+  ]
+}

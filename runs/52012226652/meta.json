@@ -1,0 +1,12 @@
+{
+  "id": 52012226652,
+  "number": 1238,
+  "workflow": "CI",
+  "branch": "claude/gif-tap-in-view",
+  "sha": "ca07b27d229dce06a09a44875d9d791b58a46344",
+  "created": "2026-12-26T21:36:43Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52012226652",
+  "jobs": [
+    "check"
+  ]
+}

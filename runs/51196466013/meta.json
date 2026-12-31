@@ -1,0 +1,12 @@
+{
+  "id": 51196466013,
+  "number": 992,
+  "workflow": "CI",
+  "branch": "claude/lint-faded-out-kzmrya",
+  "sha": "265fa68425ee58c92f90fb03cd4fdd51f30dee62",
+  "created": "2026-12-22T23:20:56Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51196466013",
+  "jobs": [
+    "check"
+  ]
+}

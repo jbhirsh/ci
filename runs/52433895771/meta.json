@@ -1,0 +1,12 @@
+{
+  "id": 52433895771,
+  "number": 1683,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-canceled-helpers",
+  "sha": "05927b50df35b7a41d302909107750596774b0b9",
+  "created": "2026-12-29T02:32:45Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52433895771",
+  "jobs": [
+    "check"
+  ]
+}

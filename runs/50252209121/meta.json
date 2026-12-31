@@ -1,0 +1,12 @@
+{
+  "id": 50252209121,
+  "number": 833,
+  "workflow": "CI",
+  "branch": "claude/lint-keys-step5",
+  "sha": "87b340b0748b53304598c60a3e9bd8b7ec6a3651",
+  "created": "2026-12-18T07:55:53Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50252209121",
+  "jobs": [
+    "check"
+  ]
+}

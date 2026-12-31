@@ -1,0 +1,12 @@
+{
+  "id": 50424372857,
+  "number": 892,
+  "workflow": "CI",
+  "branch": "dependabot/npm_and_yarn/tools-9079264018",
+  "sha": "2997f7eff0f8ed9823e5a53a018f26834141d130",
+  "created": "2026-12-19T01:19:02Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50424372857",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 50373153248,
+  "number": 860,
+  "workflow": "CI",
+  "branch": "claude/enable-keys-317",
+  "sha": "439b5bb10a0503782fc053732579c7b6c456f560",
+  "created": "2026-12-18T19:36:36Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50373153248",
+  "jobs": [
+    "check"
+  ]
+}

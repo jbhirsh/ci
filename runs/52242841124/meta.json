@@ -1,0 +1,12 @@
+{
+  "id": 52242841124,
+  "number": 1506,
+  "workflow": "CI",
+  "branch": "claude/icon-contrast-colors",
+  "sha": "39e3c17cdb0d36c68dd26e69131b19f9a6cedce7",
+  "created": "2026-12-28T06:51:25Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52242841124",
+  "jobs": [
+    "check"
+  ]
+}

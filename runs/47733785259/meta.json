@@ -1,0 +1,12 @@
+{
+  "id": 47733785259,
+  "number": 641,
+  "workflow": "CI",
+  "branch": "claude/sweep-shards",
+  "sha": "6cc0caf6c9612bbe6d3ba5014964e9bfea650ba5",
+  "created": "2026-12-07T02:10:28Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47733785259",
+  "jobs": [
+    "check"
+  ]
+}

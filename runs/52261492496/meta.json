@@ -1,0 +1,12 @@
+{
+  "id": 52261492496,
+  "number": 1520,
+  "workflow": "CI",
+  "branch": "claude/test-limits-100ms-483",
+  "sha": "afdf1e60c587aba12d4d705f7848cb9181929921",
+  "created": "2026-12-28T08:59:00Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52261492496",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 52312950371,
+  "number": 1535,
+  "workflow": "CI",
+  "branch": "claude/project-thread-r2nejk-stack-base",
+  "sha": "ab2a40ce5e81437d56c807d2ef24948d490e7b11",
+  "created": "2026-12-28T14:15:06Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52312950371",
+  "jobs": [
+    "check"
+  ]
+}

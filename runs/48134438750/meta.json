@@ -1,0 +1,12 @@
+{
+  "id": 48134438750,
+  "number": 692,
+  "workflow": "CI",
+  "branch": "claude/quiet-vitest-summary",
+  "sha": "3a7251ff4cff70c9380182afc292e9165e305305",
+  "created": "2026-12-08T18:47:38Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/48134438750",
+  "jobs": [
+    "check"
+  ]
+}

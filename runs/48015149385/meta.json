@@ -1,0 +1,12 @@
+{
+  "id": 48015149385,
+  "number": 680,
+  "workflow": "CI",
+  "branch": "claude/project-thread-xbnvks",
+  "sha": "594c5a314ca16eb362f847b76b6cfea161beaf94",
+  "created": "2026-12-08T07:57:43Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/48015149385",
+  "jobs": [
+    "check"
+  ]
+}

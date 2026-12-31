@@ -1,0 +1,12 @@
+{
+  "id": 50174352365,
+  "number": 809,
+  "workflow": "CI",
+  "branch": "claude/project-thread-q9lfoe-hooks",
+  "sha": "a52e70a8e779df6c7c224393d6367275540dbfa9",
+  "created": "2026-12-17T22:35:22Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50174352365",
+  "jobs": [
+    "check"
+  ]
+}

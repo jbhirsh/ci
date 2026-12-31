@@ -1,0 +1,12 @@
+{
+  "id": 50424350032,
+  "number": 891,
+  "workflow": "CI",
+  "branch": "claude/lint-light-step6",
+  "sha": "0da037b7e015fa1f10440c40d87511e6ef39c311",
+  "created": "2026-12-19T01:18:49Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50424350032",
+  "jobs": [
+    "check"
+  ]
+}

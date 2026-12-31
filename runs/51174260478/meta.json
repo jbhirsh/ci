@@ -1,0 +1,12 @@
+{
+  "id": 51174260478,
+  "number": 974,
+  "workflow": "CI",
+  "branch": "claude/project-thread-km8mht",
+  "sha": "d651b7d2ae302f08e284034003fcea7c72cba5d7",
+  "created": "2026-12-22T21:27:20Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51174260478",
+  "jobs": [
+    "check"
+  ]
+}

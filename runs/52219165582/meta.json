@@ -1,0 +1,12 @@
+{
+  "id": 52219165582,
+  "number": 1480,
+  "workflow": "CI",
+  "branch": "claude/replay-click-limit-p95psj",
+  "sha": "3dedfa1bb14e041ec6946e9306f57e05faef14fd",
+  "created": "2026-12-28T03:45:17Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52219165582",
+  "jobs": [
+    "check"
+  ]
+}

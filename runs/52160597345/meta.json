@@ -1,0 +1,12 @@
+{
+  "id": 52160597345,
+  "number": 1425,
+  "workflow": "CI",
+  "branch": "claude/project-thread-itk8jj",
+  "sha": "bcdf881b5598a7c8dd261af789dcd421fec79afa",
+  "created": "2026-12-27T19:35:05Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52160597345",
+  "jobs": [
+    "check"
+  ]
+}

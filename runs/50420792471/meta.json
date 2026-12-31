@@ -1,0 +1,12 @@
+{
+  "id": 50420792471,
+  "number": 889,
+  "workflow": "CI",
+  "branch": "claude/project-thread-i6ytsa-rule-proofs",
+  "sha": "70b64206f5f38032a76449f9af90f024281c8a0a",
+  "created": "2026-12-19T00:48:39Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50420792471",
+  "jobs": [
+    "check"
+  ]
+}

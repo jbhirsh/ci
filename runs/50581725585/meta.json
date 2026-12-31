@@ -1,0 +1,12 @@
+{
+  "id": 50581725585,
+  "number": 908,
+  "workflow": "CI",
+  "branch": "claude/project-thread-i15j90-layout-ci",
+  "sha": "2bc497c34c6de7bb69025dab405167cd7572fe77",
+  "created": "2026-12-20T04:37:49Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50581725585",
+  "jobs": [
+    "check"
+  ]
+}

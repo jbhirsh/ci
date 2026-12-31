@@ -1,0 +1,12 @@
+{
+  "id": 52047146070,
+  "number": 1313,
+  "workflow": "CI",
+  "branch": "claude/unit-test-speed-panels",
+  "sha": "ca2990683645a7b3af34d11e550b86c465f84b33",
+  "created": "2026-12-27T02:54:20Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52047146070",
+  "jobs": [
+    "check"
+  ]
+}

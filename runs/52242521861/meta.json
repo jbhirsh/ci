@@ -1,0 +1,12 @@
+{
+  "id": 52242521861,
+  "number": 1505,
+  "workflow": "CI",
+  "branch": "claude/fix-comment-only-flake",
+  "sha": "60fae77b78c2dfd232703c60ac5f55f5a5e33d44",
+  "created": "2026-12-28T06:49:07Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52242521861",
+  "jobs": [
+    "check"
+  ]
+}

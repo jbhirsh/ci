@@ -1,0 +1,12 @@
+{
+  "id": 50213549403,
+  "number": 818,
+  "workflow": "CI",
+  "branch": "claude/table-property-ties-1797562671",
+  "sha": "2628f27f2f1cb58d4d0c883214f686690fa09941",
+  "created": "2026-12-18T02:58:47Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50213549403",
+  "jobs": [
+    "check"
+  ]
+}

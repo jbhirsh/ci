@@ -1,0 +1,12 @@
+{
+  "id": 52083230363,
+  "number": 1374,
+  "workflow": "CI",
+  "branch": "claude/waits-check",
+  "sha": "2bed8933499c661a62e54be53873bfbd1d7ea70e",
+  "created": "2026-12-27T08:44:22Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52083230363",
+  "jobs": [
+    "check"
+  ]
+}

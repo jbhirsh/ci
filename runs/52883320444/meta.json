@@ -1,0 +1,12 @@
+{
+  "id": 52883320444,
+  "number": 1769,
+  "workflow": "CI",
+  "branch": "claude/crash-stops-run",
+  "sha": "126bf3ad0dc0c1af433f5106eea4ae17c64fbc40",
+  "created": "2026-12-31T02:03:30Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52883320444",
+  "jobs": [
+    "check"
+  ]
+}

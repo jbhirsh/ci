@@ -1,0 +1,12 @@
+{
+  "id": 49620758281,
+  "number": 767,
+  "workflow": "CI",
+  "branch": "claude/autofix-description-shape",
+  "sha": "4b4d5c9493811f7799bb20cdfb1f4caf3caf4b67",
+  "created": "2026-12-15T18:55:08Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/49620758281",
+  "jobs": [
+    "check"
+  ]
+}

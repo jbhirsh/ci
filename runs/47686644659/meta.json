@@ -1,0 +1,12 @@
+{
+  "id": 47686644659,
+  "number": 619,
+  "workflow": "CI",
+  "branch": "claude/project-thread-kg15vb",
+  "sha": "a4058be37db06434f7b7ba6e15b7441ef4c24995",
+  "created": "2026-12-06T18:39:54Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47686644659",
+  "jobs": [
+    "check"
+  ]
+}

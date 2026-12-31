@@ -1,0 +1,12 @@
+{
+  "id": 51272271341,
+  "number": 1015,
+  "workflow": "CI",
+  "branch": "claude/lint-phone-first-kzmrya",
+  "sha": "4fa12d3dd9408eb65f4f470fcda0a07ec1ad7480",
+  "created": "2026-12-23T07:05:18Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51272271341",
+  "jobs": [
+    "check"
+  ]
+}

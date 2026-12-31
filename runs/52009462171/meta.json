@@ -1,0 +1,12 @@
+{
+  "id": 52009462171,
+  "number": 1230,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-queue",
+  "sha": "9c9e01b2430a17b56d2940862784cd101a0f8ee1",
+  "created": "2026-12-26T21:13:05Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52009462171",
+  "jobs": [
+    "check"
+  ]
+}

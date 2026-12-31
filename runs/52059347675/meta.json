@@ -1,0 +1,12 @@
+{
+  "id": 52059347675,
+  "number": 1335,
+  "workflow": "CI",
+  "branch": "claude/lint-cut-ink",
+  "sha": "0c55feb531905dbf958de4974049254b66c14333",
+  "created": "2026-12-27T04:53:38Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52059347675",
+  "jobs": [
+    "check"
+  ]
+}

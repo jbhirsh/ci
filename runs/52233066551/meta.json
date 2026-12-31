@@ -1,0 +1,12 @@
+{
+  "id": 52233066551,
+  "number": 1496,
+  "workflow": "CI",
+  "branch": "claude/test-limits-best-of-483",
+  "sha": "1167f9a5dac0a018c8ad80bcb5e6f244f050d9f5",
+  "created": "2026-12-28T05:37:54Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52233066551",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 52650600367,
+  "number": 1750,
+  "workflow": "CI",
+  "branch": "claude/slow-is-not-covered",
+  "sha": "bc64c082bdede71b9d32b142289e21e1190635b1",
+  "created": "2026-12-30T00:59:34Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52650600367",
+  "jobs": [
+    "check"
+  ]
+}

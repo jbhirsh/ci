@@ -1,0 +1,12 @@
+{
+  "id": 51654467892,
+  "number": 1142,
+  "workflow": "CI",
+  "branch": "claude/ci-435-app-status",
+  "sha": "91b91352a48f62db4c1fcd6801c26cce299420f8",
+  "created": "2026-12-24T19:38:50Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51654467892",
+  "jobs": [
+    "check"
+  ]
+}

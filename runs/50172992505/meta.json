@@ -1,0 +1,12 @@
+{
+  "id": 50172992505,
+  "number": 804,
+  "workflow": "CI",
+  "branch": "claude/project-thread-q9lfoe-flow",
+  "sha": "32c7b89b4d2f0ff03da87d60b16d4b89ed396979",
+  "created": "2026-12-17T22:27:49Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50172992505",
+  "jobs": [
+    "check"
+  ]
+}

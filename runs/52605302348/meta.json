@@ -1,0 +1,12 @@
+{
+  "id": 52605302348,
+  "number": 1728,
+  "workflow": "CI",
+  "branch": "claude/visual-shots-keep",
+  "sha": "ab7d62e54705bba0cee6e2fd98adaf0a88c08b0b",
+  "created": "2026-12-29T20:17:41Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52605302348",
+  "jobs": [
+    "check"
+  ]
+}

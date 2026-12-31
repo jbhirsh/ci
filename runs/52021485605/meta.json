@@ -1,0 +1,12 @@
+{
+  "id": 52021485605,
+  "number": 1268,
+  "workflow": "CI",
+  "branch": "claude/gif-hold-own",
+  "sha": "475dfdf89add92b0b5fddb7ce29e9fa6e7f2d867",
+  "created": "2026-12-26T22:57:53Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52021485605",
+  "jobs": [
+    "check"
+  ]
+}

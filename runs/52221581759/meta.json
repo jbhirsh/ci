@@ -1,0 +1,12 @@
+{
+  "id": 52221581759,
+  "number": 1484,
+  "workflow": "CI",
+  "branch": "claude/project-thread-yf0fod-followups",
+  "sha": "b3fc240057ff5967c65a8d148ec9dc620ca7010a",
+  "created": "2026-12-28T04:05:49Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52221581759",
+  "jobs": [
+    "check"
+  ]
+}

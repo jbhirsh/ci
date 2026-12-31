@@ -1,0 +1,12 @@
+{
+  "id": 50918760892,
+  "number": 939,
+  "workflow": "CI",
+  "branch": "main",
+  "sha": "59533a3c871c132cddda460fb2b681dcbc7d4bf3",
+  "created": "2026-12-21T22:51:19Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50918760892",
+  "jobs": [
+    "check"
+  ]
+}

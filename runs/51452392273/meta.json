@@ -1,0 +1,12 @@
+{
+  "id": 51452392273,
+  "number": 1044,
+  "workflow": "CI",
+  "branch": "claude/project-thread-l6lg9m-checks",
+  "sha": "dfc48b8bc6ab38ba76f51e4b89b19506c15051bb",
+  "created": "2026-12-23T22:22:57Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51452392273",
+  "jobs": [
+    "check"
+  ]
+}

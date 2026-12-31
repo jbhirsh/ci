@@ -1,0 +1,12 @@
+{
+  "id": 46753933862,
+  "number": 515,
+  "workflow": "CI",
+  "branch": "claude/project-thread-iwtkms",
+  "sha": "4c21f4c1728f0b049a64abf620baf6fed3aa4ff3",
+  "created": "2026-12-01T21:54:01Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46753933862",
+  "jobs": [
+    "check"
+  ]
+}

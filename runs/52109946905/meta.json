@@ -1,0 +1,12 @@
+{
+  "id": 52109946905,
+  "number": 1407,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-sync-prettier",
+  "sha": "ecfbc975773dc48a7dae0db6316b7de9094e0564",
+  "created": "2026-12-27T12:40:18Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52109946905",
+  "jobs": [
+    "check"
+  ]
+}

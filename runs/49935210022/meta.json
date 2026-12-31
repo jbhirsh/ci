@@ -1,0 +1,12 @@
+{
+  "id": 49935210022,
+  "number": 782,
+  "workflow": "CI",
+  "branch": "claude/lint-followups-1797464785",
+  "sha": "4691329645bda70ebb065da23eed6a6184308a1a",
+  "created": "2026-12-16T23:48:40Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/49935210022",
+  "jobs": [
+    "check"
+  ]
+}

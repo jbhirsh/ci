@@ -1,0 +1,12 @@
+{
+  "id": 52418124635,
+  "number": 1646,
+  "workflow": "CI",
+  "branch": "claude/split-tests-5-programs",
+  "sha": "2fdbd5deda4c9577bafc9318348de62ca289a327",
+  "created": "2026-12-29T00:35:33Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52418124635",
+  "jobs": [
+    "check"
+  ]
+}

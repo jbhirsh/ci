@@ -1,0 +1,12 @@
+{
+  "id": 52597501760,
+  "number": 1721,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-cancel-shots",
+  "sha": "346e22290b94f543f4acd2d200272e53b1a9c1ba",
+  "created": "2026-12-29T19:33:19Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52597501760",
+  "jobs": [
+    "check"
+  ]
+}

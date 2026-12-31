@@ -1,0 +1,12 @@
+{
+  "id": 52064407632,
+  "number": 1345,
+  "workflow": "CI",
+  "branch": "claude/faster-crawl-p95psj",
+  "sha": "5e392501fee137b70d09e487d3fca301b0a7648b",
+  "created": "2026-12-27T05:43:49Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52064407632",
+  "jobs": [
+    "check"
+  ]
+}

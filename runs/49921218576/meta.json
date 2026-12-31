@@ -1,0 +1,12 @@
+{
+  "id": 49921218576,
+  "number": 779,
+  "workflow": "CI",
+  "branch": "claude/project-thread-vpvszr",
+  "sha": "b505a7793af1c1867588b9c262ecf4ae870011cc",
+  "created": "2026-12-16T22:29:33Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/49921218576",
+  "jobs": [
+    "check"
+  ]
+}

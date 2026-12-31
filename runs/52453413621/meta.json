@@ -1,0 +1,12 @@
+{
+  "id": 52453413621,
+  "number": 1698,
+  "workflow": "CI",
+  "branch": "claude/mutation-recheck-caught",
+  "sha": "757b05f03ddc352d59df43a7366c1043b6f7dc14",
+  "created": "2026-12-29T05:03:17Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52453413621",
+  "jobs": [
+    "check"
+  ]
+}

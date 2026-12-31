@@ -1,0 +1,12 @@
+{
+  "id": 51263814194,
+  "number": 1012,
+  "workflow": "CI",
+  "branch": "claude/lint-scrolled-bar-kzmrya",
+  "sha": "bda21cfb81e1ce2ba3b44530be643cb0ff2a4bb6",
+  "created": "2026-12-23T06:14:34Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51263814194",
+  "jobs": [
+    "check"
+  ]
+}

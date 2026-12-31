@@ -1,0 +1,12 @@
+{
+  "id": 52614688754,
+  "number": 1734,
+  "workflow": "CI",
+  "branch": "claude/crawl-moved-controls",
+  "sha": "12aec8975061d3b5e13b6c4bd5b5b99e3c987b9b",
+  "created": "2026-12-29T21:11:22Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52614688754",
+  "jobs": [
+    "check"
+  ]
+}

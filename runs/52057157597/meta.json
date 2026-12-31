@@ -1,0 +1,12 @@
+{
+  "id": 52057157597,
+  "number": 1326,
+  "workflow": "CI",
+  "branch": "claude/lint-timeouts-fail",
+  "sha": "fb153d0399d36a2b717b06f791b13f248512b083",
+  "created": "2026-12-27T04:31:35Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52057157597",
+  "jobs": [
+    "check"
+  ]
+}

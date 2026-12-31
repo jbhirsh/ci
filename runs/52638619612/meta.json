@@ -1,0 +1,12 @@
+{
+  "id": 52638619612,
+  "number": 1740,
+  "workflow": "CI",
+  "branch": "claude/project-thread-zrgenn",
+  "sha": "bb1a11466cf29138575578e6c234255da909a437",
+  "created": "2026-12-29T23:39:26Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52638619612",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 51522608769,
+  "number": 1109,
+  "workflow": "CI",
+  "branch": "claude/lint-hook-time-kzmrya",
+  "sha": "02497ca56f8cf967b7ae2c1784fbe155002f5e61",
+  "created": "2026-12-24T06:00:34Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51522608769",
+  "jobs": [
+    "check"
+  ]
+}

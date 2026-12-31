@@ -1,0 +1,12 @@
+{
+  "id": 51433564973,
+  "number": 1028,
+  "workflow": "CI",
+  "branch": "claude/playwright-install-twice-kzmrya",
+  "sha": "d86640b5f1f19fd56b25a3aa506abe5bcf2ce2c6",
+  "created": "2026-12-23T20:42:22Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51433564973",
+  "jobs": [
+    "check"
+  ]
+}

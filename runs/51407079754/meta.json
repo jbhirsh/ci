@@ -1,0 +1,12 @@
+{
+  "id": 51407079754,
+  "number": 1027,
+  "workflow": "CI",
+  "branch": "claude/lint-nested-words-kzmrya",
+  "sha": "2bd1afb8eeb5072249b803d90fd5df88036ed7a9",
+  "created": "2026-12-23T18:29:09Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51407079754",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 52009492790,
+  "number": 1231,
+  "workflow": "CI",
+  "branch": "claude/try-one-row-uc5gnt",
+  "sha": "356392e15453707e0f8d4083546bec9a22bb3eca",
+  "created": "2026-12-26T21:13:21Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52009492790",
+  "jobs": [
+    "check"
+  ]
+}

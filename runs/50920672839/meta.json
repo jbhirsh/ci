@@ -1,0 +1,12 @@
+{
+  "id": 50920672839,
+  "number": 943,
+  "workflow": "CI",
+  "branch": "claude/gif-helper-skip",
+  "sha": "5c8b3b9fe305b9b0da380385eb2a6e168384aae4",
+  "created": "2026-12-21T23:02:15Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50920672839",
+  "jobs": [
+    "check"
+  ]
+}

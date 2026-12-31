@@ -1,0 +1,12 @@
+{
+  "id": 52274185813,
+  "number": 1522,
+  "workflow": "CI",
+  "branch": "claude/project-thread-a7r0dq-leftovers",
+  "sha": "f80837f827b1bf58ee8871e97508bd6d3808392e",
+  "created": "2026-12-28T10:17:22Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52274185813",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 51701062272,
+  "number": 1152,
+  "workflow": "CI",
+  "branch": "claude/project-thread-p95psj-keys",
+  "sha": "e8ae6a703281ff9fb498c8087bafd63b8b0f143b",
+  "created": "2026-12-25T01:22:03Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51701062272",
+  "jobs": [
+    "check"
+  ]
+}

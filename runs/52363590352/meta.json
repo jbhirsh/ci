@@ -1,0 +1,12 @@
+{
+  "id": 52363590352,
+  "number": 1546,
+  "workflow": "CI",
+  "branch": "claude/test-git-tidying",
+  "sha": "9b0cc857758fe965343083149f311b618e5a7e5a",
+  "created": "2026-12-28T18:59:04Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52363590352",
+  "jobs": [
+    "check"
+  ]
+}

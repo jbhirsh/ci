@@ -1,0 +1,12 @@
+{
+  "id": 51705823157,
+  "number": 1156,
+  "workflow": "CI",
+  "branch": "claude/project-thread-p95psj-stress",
+  "sha": "24ddcd3478f4896530182833be38b827db3cea58",
+  "created": "2026-12-25T01:59:45Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51705823157",
+  "jobs": [
+    "check"
+  ]
+}

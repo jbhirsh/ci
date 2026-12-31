@@ -1,0 +1,12 @@
+{
+  "id": 52012878705,
+  "number": 1242,
+  "workflow": "CI",
+  "branch": "claude/escape-wait-p95psj",
+  "sha": "84ef3395f842a59a50ff69029e1c356e7c6e63d6",
+  "created": "2026-12-26T21:42:25Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52012878705",
+  "jobs": [
+    "check"
+  ]
+}

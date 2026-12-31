@@ -1,0 +1,12 @@
+{
+  "id": 51279142557,
+  "number": 1021,
+  "workflow": "CI",
+  "branch": "claude/lint-scrolled-body-kzmrya",
+  "sha": "b7e305bd420eb07174fb702e98af55dc0565ff9f",
+  "created": "2026-12-23T07:45:32Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51279142557",
+  "jobs": [
+    "check"
+  ]
+}

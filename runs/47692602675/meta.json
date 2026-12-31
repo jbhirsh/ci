@@ -1,0 +1,12 @@
+{
+  "id": 47692602675,
+  "number": 631,
+  "workflow": "CI",
+  "branch": "claude/project-thread-jc5dic",
+  "sha": "555461a463661e3103981deb1e923fa3321f8f4b",
+  "created": "2026-12-06T19:37:37Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47692602675",
+  "jobs": [
+    "check"
+  ]
+}

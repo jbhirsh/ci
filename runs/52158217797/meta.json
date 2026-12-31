@@ -1,0 +1,12 @@
+{
+  "id": 52158217797,
+  "number": 1422,
+  "workflow": "CI",
+  "branch": "claude/project-thread-yf0fod-triggers",
+  "sha": "d2fdea52f56056f51099c0da7350b8fbb5b061f9",
+  "created": "2026-12-27T19:15:19Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52158217797",
+  "jobs": [
+    "check"
+  ]
+}

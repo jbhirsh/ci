@@ -1,0 +1,12 @@
+{
+  "id": 52466330999,
+  "number": 1706,
+  "workflow": "CI",
+  "branch": "claude/mutation-save-canceled",
+  "sha": "079c0d5ae0a6d62166a34e2989b2e4cc3ac433c3",
+  "created": "2026-12-29T06:40:52Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52466330999",
+  "jobs": [
+    "check"
+  ]
+}

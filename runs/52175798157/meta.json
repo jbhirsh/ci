@@ -1,0 +1,12 @@
+{
+  "id": 52175798157,
+  "number": 1446,
+  "workflow": "CI",
+  "branch": "claude/no-screens-pass-p95psj",
+  "sha": "506e19b634070aaa5d72d4d456360276699f6935",
+  "created": "2026-12-27T21:42:19Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52175798157",
+  "jobs": [
+    "check"
+  ]
+}

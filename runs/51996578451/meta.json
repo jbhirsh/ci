@@ -1,0 +1,12 @@
+{
+  "id": 51996578451,
+  "number": 1222,
+  "workflow": "CI",
+  "branch": "claude/visual-speedups-p95psj",
+  "sha": "6cf8cc2e22d2d15cba3aa20323b15081b6ef5830",
+  "created": "2026-12-26T19:23:40Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51996578451",
+  "jobs": [
+    "check"
+  ]
+}

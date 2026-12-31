@@ -1,0 +1,12 @@
+{
+  "id": 52038254613,
+  "number": 1303,
+  "workflow": "CI",
+  "branch": "claude/review-note-check",
+  "sha": "9a0e853c507bb6b2177fb514b4d50c22629ccb32",
+  "created": "2026-12-27T01:29:53Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52038254613",
+  "jobs": [
+    "check"
+  ]
+}

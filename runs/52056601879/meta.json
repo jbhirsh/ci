@@ -1,0 +1,12 @@
+{
+  "id": 52056601879,
+  "number": 1324,
+  "workflow": "CI",
+  "branch": "claude/project-thread-vzp5o7-shell",
+  "sha": "86e1bc134754d4d6727ea9a759a314fd1f0d6adf",
+  "created": "2026-12-27T04:26:10Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52056601879",
+  "jobs": [
+    "check"
+  ]
+}

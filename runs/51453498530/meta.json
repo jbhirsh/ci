@@ -1,0 +1,12 @@
+{
+  "id": 51453498530,
+  "number": 1045,
+  "workflow": "CI",
+  "branch": "claude/lint-icon-beside-words-kzmrya",
+  "sha": "f6d04c42b403d3b5c557ece872edf89ff03615f3",
+  "created": "2026-12-23T22:29:08Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51453498530",
+  "jobs": [
+    "check"
+  ]
+}

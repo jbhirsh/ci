@@ -1,0 +1,12 @@
+{
+  "id": 52191438445,
+  "number": 1465,
+  "workflow": "CI",
+  "branch": "claude/replay-waits-p95psj",
+  "sha": "ffacfc503ab44b0c0a3f914faa50d30c3ab8b919",
+  "created": "2026-12-27T23:57:48Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52191438445",
+  "jobs": [
+    "check"
+  ]
+}

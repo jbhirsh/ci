@@ -1,0 +1,12 @@
+{
+  "id": 52056349776,
+  "number": 1322,
+  "workflow": "CI",
+  "branch": "claude/project-thread-yf0fod-baseline",
+  "sha": "76a5282ae1cab41511096e9ab7965a634a4586fb",
+  "created": "2026-12-27T04:23:44Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52056349776",
+  "jobs": [
+    "check"
+  ]
+}

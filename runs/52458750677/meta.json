@@ -1,0 +1,12 @@
+{
+  "id": 52458750677,
+  "number": 1703,
+  "workflow": "CI",
+  "branch": "claude/drive-test-under-500",
+  "sha": "2dd5c9e0b21e791d573661fabe46b437c492d142",
+  "created": "2026-12-29T05:44:19Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/52458750677",
+  "jobs": [
+    "check"
+  ]
+}
