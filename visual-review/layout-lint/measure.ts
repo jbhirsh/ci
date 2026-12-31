@@ -27,11 +27,14 @@ const SETUP = String.raw`(() => {
   const fitsContent = (el) => {
     // the style attribute is put back as it was written, so a live page (live.ts) ends exactly as it began
     const back = scrollBack(el), h0 = el.getBoundingClientRect().height, st = el.style, was = el.getAttribute('style');
+    // a scroller inside grows with the box, and so loses its place: each is put back too
+    const inner = [...el.querySelectorAll('*')].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollLeft, e.scrollTop]);
     st.height = 'max-content'; st.minHeight = '0'; st.alignSelf = 'flex-start'; st.flex = 'none';
     const h1 = el.getBoundingClientRect().height;
     if (was === null) el.removeAttribute('style'); else el.setAttribute('style', was);
     // a page, or a list in it, moves when it is shorter for a moment: put each one back, so every piece is measured at the scroll the picture is taken at
     back();
+    for (const [e, l, t] of inner) { e.scrollLeft = l; e.scrollTop = t; }
     return Math.abs(h0 - h1) <= 0.5;
   };
   const capsCanvas = document.createElement('canvas');
@@ -444,10 +447,23 @@ const SETUP = String.raw`(() => {
     if (!clipped && over1(el, e, cx, cy)) { lastCover = e; return 5; }
     return 0;
   };
+  const TAP_ROOM = 44;
   const tapOf = (el) => {
     // where the control sits before it is scrolled into view: the answer is its reach around this box, whatever an inner scroller moves while probing
     const at = el.getBoundingClientRect(), atX = at.left + win.scrollX, atY = at.top + win.scrollY;
     const back = scrollBack(el);
+    // a tap on a label's words ticks its checkbox or radio, unless it lands on a control of its own inside the label
+    const byLabel = (e) => el.matches('input[type=checkbox],input[type=radio]') && Array.from(el.labels).some((l) => l.contains(e) && e.closest(CONTROL) === l);
+    const hit = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e) || (e.contains(el) && e.matches('label,a,button')) || byLabel(e)); };
+    // the reach where the page now has the control
+    const probe = () => {
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      // probes sit half a pixel inside each next pixel, so an edge at an exact pixel counts whole
+      const reach = (dx, dy) => { let n = 0; while (n < 40 && hit(cx + dx * (r.width / 2 + n + 0.5), cy + dy * (r.height / 2 + n + 0.5))) n++; return n; };
+      const l = reach(-1, 0), rt = reach(1, 0), u = reach(0, -1), d = reach(0, 1);
+      return { x: atX - l, y: atY - u, w: r.width + l + rt, h: r.height + u + d };
+    };
     // elementFromPoint answers only on screen, so bring the control into view, and put it back
     el.scrollIntoView({ block: 'center', inline: 'center' });
     // an open popover or menu is there only until it closes (a scroll closes most), so a tap is judged without it
@@ -457,15 +473,16 @@ const SETUP = String.raw`(() => {
       .flatMap((p) => [p, ...p.querySelectorAll('*')])
       .map((e) => [e, e.getAttribute('style')]);
     for (const [e] of open) e.style.setProperty('pointer-events', 'none', 'important');
-    const r = el.getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    // a tap on a label's words ticks its checkbox or radio, unless it lands on a control of its own inside the label
-    const byLabel = (e) => el.matches('input[type=checkbox],input[type=radio]') && Array.from(el.labels).some((l) => l.contains(e) && e.closest(CONTROL) === l);
-    const hit = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e) || (e.contains(el) && e.matches('label,a,button')) || byLabel(e)); };
-    // probes sit half a pixel inside each next pixel, so an edge at an exact pixel counts whole
-    const reach = (dx, dy) => { let n = 0; while (n < 40 && hit(cx + dx * (r.width / 2 + n + 0.5), cy + dy * (r.height / 2 + n + 0.5))) n++; return n; };
-    const l = reach(-1, 0), rt = reach(1, 0), u = reach(0, -1), d = reach(0, 1);
-    const out = { x: atX - l, y: atY - u, w: r.width + l + rt, h: r.height + u + d };
+    let out = probe();
+    // A bar can lie over the middle of the screen (a dock at the bottom), with no room to scroll the control past it.
+    // A reader scrolls it elsewhere, so it is asked again a quarter and three quarters of the way down.
+    for (const part of [0.25, 0.75]) {
+      if (out.w >= TAP_ROOM && out.h >= TAP_ROOM) break;
+      const r = el.getBoundingClientRect();
+      win.scrollBy({ top: r.top + r.height / 2 - win.innerHeight * part, behavior: 'instant' });
+      const next = probe();
+      if (Math.min(next.w, TAP_ROOM) * Math.min(next.h, TAP_ROOM) > Math.min(out.w, TAP_ROOM) * Math.min(out.h, TAP_ROOM)) out = next;
+    }
     back();
     for (const [e, was] of open) if (was === null) e.removeAttribute('style'); else e.setAttribute('style', was);
     return out;

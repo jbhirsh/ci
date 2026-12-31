@@ -166,6 +166,16 @@ export const MEASURE_SCREEN = String.raw`  // an open dialog is measured alone: 
       content.push({ x: r.left + sx, y: r.top + sy, w: r.width, h: r.height, ...(draw ? { draw: true } : {}) });
     };
     const root = openDialog || document.body;
+    // a panel pinned over the page, such as a dock of tabs, hides what lies under it
+    const panels = [...document.querySelectorAll('body *')].filter((e) => {
+      const cs = getComputedStyle(e);
+      return cs.position === 'fixed' && cs.visibility !== 'hidden' && !clear(cs.backgroundColor) && e.getBoundingClientRect().width >= vw * 0.8;
+    });
+    const under = (el, r) => panels.some((p) => {
+      const b = p.getBoundingClientRect();
+      if (p.contains(el) || r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) return false;
+      return p.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
     // a table's rows below the part of it in view are not drawn, whatever is drawn where they would be
     const clips = [...root.querySelectorAll('*')].filter((e) => /auto|scroll|hidden/.test(getComputedStyle(e).overflowY));
     // a piece placed on the screen, or on something outside the box, is not cut by it
@@ -187,6 +197,7 @@ export const MEASURE_SCREEN = String.raw`  // an open dialog is measured alone: 
       if (clips.some((b) => b !== el && b.contains(el) && !meets(r, b.getBoundingClientRect()) && cuts(b, el))) continue;
       // confetti and the like: laid over the page, hidden from assistive tech, taking no taps
       if (cs.pointerEvents === 'none' && /^(absolute|fixed)$/.test(cs.position) && el.closest('[aria-hidden="true"]')) continue;
+      if (under(el, r)) continue;
       for (const n of el.childNodes) {
         if (n.nodeType !== 3 || !n.textContent.trim()) continue;
         const rg = document.createRange();

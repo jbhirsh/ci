@@ -74,6 +74,20 @@ describe.skipIf(!hasBrowser)('a big empty gap on a phone', () => {
     expect(await gaps(body)).toEqual([]);
   });
 
+  it('is filled by a picture that runs on past the box', async () => {
+    const card =
+      '<div style="position:relative;height:200px;background:#222"><p>Top</p><canvas style="position:absolute;left:0;top:30px;width:200px;height:400px"></canvas><p style="position:absolute;left:0;top:170px">Low</p></div>';
+    expect(await gaps(card)).toEqual([]);
+  });
+
+  it('is not made by what a panel pinned over the page hides', async () => {
+    // As a PDF's text layer is: words with no ink of their own, far apart, under the panel.
+    const unseen = (words: string) => `<p style="color:transparent">${words}</p>`;
+    const page = `${gap(480)}${unseen('Under one')}${gap(80)}${unseen('Under two')}`;
+    const panel = '<div style="position:fixed;left:0;right:0;bottom:0;height:200px;background:#222"><p>Panel</p></div>';
+    expect(await found(page + panel, rule)).toEqual([]);
+  });
+
   it('is not made by a list’s row scrolled out of view, over whatever is drawn below the list', async () => {
     const list = (overflow: string) =>
       `<div style="height:100px;overflow:${overflow}"><p>First</p>${gap(85)}<p>Row</p></div><div class="card" style="padding:80px 16px"><p>Middle</p></div>`;

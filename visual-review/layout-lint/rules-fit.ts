@@ -501,7 +501,17 @@ export function deadBand(screen: Screen, items: readonly Item[] = screen.items):
   // A box that a picture fills has no room of its own to judge.
   // Examples: a page of a PDF, a photo under its crop buttons.
   const boxes = view.content.filter((box) => !view.content.some((d) => d.draw && within(box, d)));
-  const inside = boxes.map((box) => view.content.filter((b) => b !== box && within(b, box) && !within(box, b)));
+  // A picture that runs on past a box still fills the part of it that it covers.
+  const over = (box: Box) =>
+    view.content.flatMap((d) => {
+      if (!d.draw || within(d, box) || within(box, d) || overlapShare(d, box) <= 0) return [];
+      const y = Math.max(d.y, box.y);
+      return [{ ...d, y, h: Math.min(d.y + d.h, box.y + box.h) - y }];
+    });
+  const inside = boxes.map((box) => [
+    ...view.content.filter((b) => b !== box && within(b, box) && !within(box, b)),
+    ...over(box),
+  ]);
   const found = new Map([view.content, ...inside].flatMap(bands).map((b) => [b.join(), b]));
   return [...found.values()].flatMap(([from, to]) => {
     const below = [...items].sort((a, b) => Math.abs(a.box.y - to) - Math.abs(b.box.y - to))[0];

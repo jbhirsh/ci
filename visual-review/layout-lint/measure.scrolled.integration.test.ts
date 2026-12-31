@@ -16,10 +16,10 @@ const hasBrowser = (() => {
   }
 })();
 
-async function screenOf(body: string, run = '') {
+async function screenOf(body: string, run = '', ink = false) {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'scrolled-')), 'index.html');
   writeFileSync(f, `<!doctype html><meta charset="utf-8"><body style="margin:0;font:16px/24px system-ui">${body}`);
-  return (await read(`file://${f}`, { steps: run ? [{ run }] : [], height: 400 })).screen;
+  return (await read(`file://${f}`, { steps: run ? [{ run }] : [], height: 400, ink })).screen;
 }
 
 describe.skipIf(!hasBrowser)('a page scrolled past the height of its body, in a real browser', () => {
@@ -77,6 +77,17 @@ describe.skipIf(!hasBrowser)('what is scrolled past, in a real browser', () => {
       (name) => screen.items.find((i) => i.kind === 'control' && i.label === `"${name}"`)!.box,
     );
     expect(two.y - (one.y + one.h)).toBe(8);
+  });
+
+  it('leaves a list inside a pinned panel as far down as it was, though the panel is sized to see what it holds', async () => {
+    const screen = await screenOf(
+      `<section style="position:fixed;bottom:0;height:200px;display:flex;flex-direction:column;border:1px solid;background:#eee"><p style="margin:0">Head</p><div style="display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden"><div id="list" style="overflow:auto;flex:1;min-height:0"><div style="height:600px"></div><button style="display:block;width:200px;height:44px">One</button><div style="height:600px"></div></div></div></section>`,
+      'list.scrollTop = 580',
+      true,
+    );
+    // The picture the ink is read from shows the button where it was measured, not the list's blank top.
+    const one = screen.items.find((i) => i.label === '"One"' && i.kind === 'control');
+    expect(one?.ink?.w ?? 0).toBeGreaterThan(15);
   });
 
   it('adds no box for an ancestor that is up there', async () => {
