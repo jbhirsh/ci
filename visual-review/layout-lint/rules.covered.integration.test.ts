@@ -46,6 +46,23 @@ describe.skipIf(!hasBrowser)('a control under an open pop-up', () => {
   });
 });
 
+describe.skipIf(!hasBrowser)('a control behind a panel over the lower screen', () => {
+  // A dock over the lower half, and a button just above it, where no centring can move it clear.
+  const dock = '<div style="position:fixed;left:0;right:0;bottom:0;height:400px;background:#fff;z-index:5"></div>';
+  const row = (cls: string) =>
+    `<button ${cls} aria-label="Play" style="position:absolute;top:270px;left:40px;width:32px;height:24px">&#8594;</button>`;
+
+  it('is judged where scrolling moves it clear', async () => {
+    expect(await found('tap-area', dock + row('class="hit"'))).toEqual([]);
+  });
+
+  it('is still too small when it is small', async () => {
+    expect(await found('tap-area', dock + row(''))).toEqual([
+      expect.stringContaining('"Play" is too small to tap easily'),
+    ]);
+  });
+});
+
 describe.skipIf(!hasBrowser)('a value beside a label', () => {
   const label = '<span style="position:absolute;top:310px;left:20px;font-size:12px">Keywords</span>';
   const value = '<span style="font-size:14px">Arriving soon</span>';
