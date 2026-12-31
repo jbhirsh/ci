@@ -27,8 +27,8 @@ const SETUP = String.raw`(() => {
   const fitsContent = (el) => {
     // the style attribute is put back as it was written, so a live page (live.ts) ends exactly as it began
     const back = scrollBack(el), h0 = el.getBoundingClientRect().height, st = el.style, was = el.getAttribute('style');
-    // a scroller inside grows with the box, and so loses its place: each is put back too
-    const inner = [...el.querySelectorAll('*')].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollLeft, e.scrollTop]);
+    // the box, or a scroller inside, grows and so loses its place: each is put back too
+    const inner = [el, ...el.querySelectorAll('*')].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollLeft, e.scrollTop]);
     st.height = 'max-content'; st.minHeight = '0'; st.alignSelf = 'flex-start'; st.flex = 'none';
     const h1 = el.getBoundingClientRect().height;
     if (was === null) el.removeAttribute('style'); else el.setAttribute('style', was);
