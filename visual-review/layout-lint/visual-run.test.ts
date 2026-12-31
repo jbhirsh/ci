@@ -4,7 +4,7 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Finding } from './types.ts';
 import {
   FROZEN,
@@ -228,6 +228,22 @@ describe('lintVisualState', () => {
       () => Promise.resolve({ findings: [], checked: 0 } as never),
     );
     expect(existsSync(path.join(dir, 't.html'))).toBe(true);
+  });
+
+  it('says a lint that crashed, for the run to stop, and still fails', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const crashing = (why: string) =>
+      lint(
+        fakePage().page,
+        'home',
+        out(),
+        () => Promise.resolve(undefined),
+        () => Promise.reject(new Error(why)),
+      );
+    await expect(crashing('missing value')).rejects.toThrow('missing value');
+    await expect(crashing('Target page, context or browser has been closed')).rejects.toThrow('closed');
+    expect(log.mock.calls).toEqual([['screenshot check crashed: home: missing value']]);
+    log.mockRestore();
   });
 
   it('marks the sticky bars the axe scan unstuck, before the page is frozen', async () => {

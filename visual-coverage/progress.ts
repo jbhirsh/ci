@@ -1,8 +1,9 @@
 // A Playwright reporter that says how far a screenshot job is (ci#435). Synced to the apps.
-// - It logs tests done out of all, and reads the crawl's own lines (generate.ts, crawl.ts).
+// - It logs tests done out of all, reading the crawl's lines too.
 // - With ROW_TOKEN, it writes this job's count in the PR's row: "Screenshots: P1 63/140 · P2 done".
-// - The code under test can read that token. So the branch rule takes the row's result only
-//   from the CI app (lib/status-source.ts) before a job gets it.
+// - A crashed check (`crashLine`) stops its job, then through the row the others. Findings don't.
+// - The code under test can read that token. So the branch rule takes the row only from the CI
+//   app (lib/status-source.ts).
 
 import type { FullResult, Reporter, Suite, TestCase } from '@playwright/test/reporter';
 
@@ -13,13 +14,30 @@ const EVERY_MS = 60_000;
  * fewer left than this, only a job's last count is written.
  */
 const SPARE_CALLS = 300;
+/** How the line starts that a job prints when a screenshot check itself crashes. */
+const CRASHED = 'screenshot check crashed: ';
+/** A part's count once a check crashed in it, which turns the row red and stops the other parts. */
+const CRASH = 'crashed';
+
+/** The line to print for what a check threw, or '' when the page or browser went, not the check. */
+export function crashLine(name: string, error: unknown): string {
+  const [why = ''] = String(error instanceof Error ? error.message : error).split('\n');
+  return /has been closed|crashed/i.test(why) ? '' : `${CRASHED}${name}: ${why.slice(0, 300)}`;
+}
+
 /** How the row begins: a screenshot run's state (visual-review/status.ts). */
 const PREFIX = 'Screenshots: ';
 /** One part's count in the row. */
 const SEGMENT = /^P(\d+) (\S+)$/;
 
 type Env = Record<string, string | undefined>;
-type Options = { out?: (line: string) => void; env?: Env; fetch?: typeof fetch; now?: () => number };
+type Options = {
+  out?: (line: string) => void;
+  env?: Env;
+  fetch?: typeof fetch;
+  now?: () => number;
+  stop?: () => void;
+};
 type Status = {
   context: string;
   description: string | null;
@@ -37,16 +55,23 @@ export default class Progress implements Reporter {
   private sending: Promise<void> = Promise.resolve();
   private failed = false;
   private left = Infinity;
+  /** whether a check crashed here, and whether this run is stopping for a crash, here or elsewhere */
+  private crashed = false;
+  private stopped = false;
+  private ended = false;
   private readonly out: (line: string) => void;
   private readonly env: Env;
   private readonly send: typeof fetch;
   private readonly now: () => number;
+  private readonly stop: () => void;
 
   constructor(options: Options = {}) {
     this.out = options.out ?? ((line) => process.stdout.write(`${line}\n`));
     this.env = options.env ?? process.env;
     this.send = options.fetch ?? fetch;
     this.now = options.now ?? Date.now;
+    // As Ctrl-C: Playwright ends its workers, then writes its reports.
+    this.stop = options.stop ?? (() => process.kill(process.pid, 'SIGINT'));
   }
 
   printsToStdio(): boolean {
@@ -55,9 +80,20 @@ export default class Progress implements Reporter {
 
   onBegin(_config: unknown, suite: Suite): void {
     this.total = suite.allTests().length;
+    // A job that starts after another's crash stops before it shoots.
+    if (this.posts()) this.queue(async () => this.heed(await this.read()));
   }
 
   onStdOut(chunk: string | Buffer): void {
+    const crash = String(chunk)
+      .split('\n')
+      .find((line) => line.startsWith(CRASHED));
+    if (crash && !this.stopped) {
+      this.crashed = true;
+      this.out(`::error::This run is stopping, as a ${crash}`);
+      this.row(CRASH, true);
+      this.halt();
+    }
     const lines = [...String(chunk).matchAll(/^(?:shot (\d+) of (\d+)|(finding) routes: )/gm)];
     const last = lines.at(-1);
     if (!last) return;
@@ -74,28 +110,54 @@ export default class Progress implements Reporter {
   }
 
   async onEnd(result: Pick<FullResult, 'status'>): Promise<void> {
-    const count = result.status === 'passed' ? 'done' : 'failed';
-    this.row(count, true);
+    this.ended = true;
+    const count = result.status === 'passed' ? 'done' : this.stopped ? 'stopped' : 'failed';
+    this.row(this.crashed ? CRASH : count, true);
     await this.sending;
   }
 
   /** Posts `count` as this job's part of the row, at most once in EVERY_MS until the last. */
   private row(count: string, last = false): void {
-    const { ROW_TOKEN, ROW_CONTEXT, ROW_PART } = this.env;
-    if (!ROW_TOKEN || !ROW_CONTEXT || !ROW_PART) return;
+    if (!this.posts()) return;
+    // A crashed part's count stays "crashed".
+    if (this.crashed && count !== CRASH) return;
     if (!last && (this.left < SPARE_CALLS || this.now() - this.posted < EVERY_MS)) return;
     this.posted = this.now();
+    const part = Number(this.env.ROW_PART);
+    this.queue(async () => {
+      await this.write(part, count);
+      // Another part may have written over the last count: write it back once.
+      if (last && (await this.read()).get(part) !== count) await this.write(part, count);
+    });
+  }
+
+  private posts(): boolean {
+    const { ROW_TOKEN, ROW_CONTEXT, ROW_PART } = this.env;
+    return Boolean(ROW_TOKEN && ROW_CONTEXT && ROW_PART);
+  }
+
+  private queue(work: () => Promise<void>): void {
     this.sending = this.sending.then(async () => {
       try {
-        await this.write(Number(ROW_PART), count);
-        // Another part may have written over the last count: write it back once.
-        if (last && (await this.read()).get(Number(ROW_PART)) !== count) await this.write(Number(ROW_PART), count);
+        await work();
       } catch (error) {
         // The row is a courtesy: the shots carry on.
         if (!this.failed) this.out(`progress: couldn't update the PR's row: ${String(error)}`);
         this.failed = true;
       }
     });
+  }
+
+  /** Stops this job's run once the row says another part's check crashed. */
+  private heed(parts: Map<number, string>): void {
+    if (this.stopped || this.ended || ![...parts.values()].includes(CRASH)) return;
+    this.out("::error::Stopping: another job's screenshot check crashed. Re-run failed jobs once it's fixed.");
+    this.halt();
+  }
+
+  private halt(): void {
+    this.stopped = true;
+    this.stop();
   }
 
   private async call(route: string, body?: Record<string, unknown>): Promise<unknown> {
@@ -128,16 +190,19 @@ export default class Progress implements Reporter {
   }
 
   private runUrl(): string {
-    const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = this.env;
-    return `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`;
+    const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT = '1' } = this.env;
+    // A re-run's own address, so it doesn't stop for the crash the attempt before it left.
+    const attempt = GITHUB_RUN_ATTEMPT === '1' ? '' : `/attempts/${GITHUB_RUN_ATTEMPT}`;
+    return `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}${attempt}`;
   }
 
   private async write(part: number, count: string): Promise<void> {
     const parts = await this.read();
+    this.heed(parts);
     parts.set(part, count);
     const { GITHUB_SHA, ROW_CONTEXT } = this.env;
     await this.call(`statuses/${GITHUB_SHA}`, {
-      state: 'pending',
+      state: [...parts.values()].includes(CRASH) ? 'failure' : 'pending',
       context: ROW_CONTEXT,
       description: `${PREFIX}${[...parts]
         .toSorted(([a], [b]) => a - b)
