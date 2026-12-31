@@ -90,6 +90,15 @@ describe.skipIf(!hasBrowser)('what is scrolled past, in a real browser', () => {
     expect(one?.ink?.w ?? 0).toBeGreaterThan(15);
   });
 
+  it('leaves a painted list as far down as it was, though it is sized to see what it holds', async () => {
+    const row = (name: string) => `<button style="display:block;width:200px;height:44px">${name}</button>`;
+    const found = await labels(
+      `<p style="margin:0">Head</p><div id="list" style="overflow:auto;height:60px;width:300px;background:#eee;border-radius:8px"><div style="height:600px"></div>${row('One')}${row('Two')}<div style="height:600px"></div></div>`,
+      'list.scrollTop = 600',
+    );
+    expect(found).toContain('"One"');
+  });
+
   it('adds no box for an ancestor that is up there', async () => {
     const screen = await tall(
       '<div style="height:400px;border:1px solid"><div style="height:600px"></div><button>One</button><button>Two</button></div>',
