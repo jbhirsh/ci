@@ -80,6 +80,28 @@ describe.skipIf(!hasBrowser)('a big empty gap on a phone', () => {
     expect(await gaps(card)).toEqual([]);
   });
 
+  /** A card 300px tall, 100px down the page, holding `inside`. */
+  const card = (inside: string) =>
+    `${gap(84)}<div style="position:relative;height:300px;background:#222">${inside}</div>`;
+  const at = (top: number, words: string) => `<p style="position:absolute;left:0;top:${top}px">${words}</p>`;
+  const canvas = (top: number, height: number) =>
+    `<canvas style="position:absolute;left:0;top:${top}px;width:200px;height:${height}px"></canvas>`;
+
+  it.each([
+    ['above a picture that starts inside the box and runs past it', at(0, 'Top') + canvas(150, 300)],
+    ['under a picture that starts above the box and ends inside it', canvas(-50, 100) + at(200, 'Low')],
+    [
+      'though a tinted block runs on past the box',
+      `${at(0, 'Top')}<div style="position:absolute;left:0;top:30px;width:200px;height:400px;background:#333"></div>${at(170, 'Low')}`,
+    ],
+  ])('is still flagged %s', async (_, inside) => {
+    expect(await found(card(inside), rule)).toEqual(['fix']);
+  });
+
+  it('takes nothing from a picture that only touches the box', async () => {
+    expect(await found(card(canvas(-60, 60) + at(80, 'Low')), rule)).toEqual([]);
+  });
+
   it('is not made by what a panel pinned over the page hides', async () => {
     // As a PDF's text layer is: words with no ink of their own, far apart, under the panel.
     const unseen = (words: string) => `<p style="color:transparent">${words}</p>`;
