@@ -102,6 +102,10 @@ jobs:
     runs-on: ubuntu-latest
     # Covers the worst case: edited tests that main's results don't hold yet.
     timeout-minutes: 90
+    permissions:
+      contents: read
+      # For what a stopped run found (mutation/survivors.ts).
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
       - uses: ./mutation
