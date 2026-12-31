@@ -2,11 +2,12 @@
 //
 // A changed test brings in the lines it caught on main (caught.ts). Those lines can also hold mutants
 // that already survived there, which the PR didn't cause. In so few lines they alone could fail it.
-// So Stryker runs with no break threshold, and this scores the rest.
+// So Stryker runs with no break threshold, and this scores the rest. The config also gets limit.ts,
+// which skips a run with too much to test.
 //
 // Usage (in the app's checkout, or APP_ROOT):
 //
-//     node verdict.ts config <out>   writes the Stryker config without its break threshold
+//     node verdict.ts config <out>   writes the PR run's Stryker config
 //     node verdict.ts                exits 1 under the threshold, or without results
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ import { summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { isMain } from '../lib/entry.ts';
 import { RESULTS, key, placed } from './caught.ts';
+import { REPORTER } from './limit.ts';
 import { allMutants, counts, parseReport, readText, relativeName } from './report.ts';
 import { breakThreshold, readSettings, readStrykerConfig } from './settings.ts';
 import type { LineRange, Mutant, Report, Scope } from './report.ts';
@@ -75,7 +77,14 @@ export function main([command, out]: string[], root: string = appRoot()) {
   const config = readStrykerConfig(readSettings(root), root);
   if (command === 'config') {
     mkdirSync(path.dirname(path.join(root, must(out))), { recursive: true });
-    const open = { ...config.raw, thresholds: { ...config.thresholds, break: null } };
+    // Each list replaces Stryker's default, so the default stays where the app sets none.
+    const list = (value: unknown, fallback: string[]) => (Array.isArray(value) ? (value as string[]) : fallback);
+    const open = {
+      ...config.raw,
+      thresholds: { ...config.thresholds, break: null },
+      plugins: [...list(config.raw.plugins, ['@stryker-mutator/*']), path.join(import.meta.dirname, 'limit.ts')],
+      reporters: [...list(config.raw.reporters, ['clear-text', 'progress', 'html']), REPORTER],
+    };
     writeFileSync(path.join(root, must(out)), `${JSON.stringify(open, null, 2)}\n`);
     return 0;
   }

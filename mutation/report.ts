@@ -23,6 +23,8 @@ export type Mutant = {
   coveredBy?: string[];
   killedBy?: string[];
   static?: boolean;
+  mutatorName?: string;
+  replacement?: string;
   [key: string]: unknown;
 };
 

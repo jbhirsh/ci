@@ -26,7 +26,10 @@ description: >-
   from the PR's last results, or main's baseline (cache.ts), narrowed to
   this run's scope first (narrow.ts), so a later push re-tests only what it changed,
   plus what changed tests had caught. A run that is canceled or out of time saves
-  what it tested. The score covers the changed code and
+  what it tested. A run with over 4,000 mutants left to test is skipped, and one still going 30
+  minutes into the job is stopped (limit.ts). Either way the job passes with a warning. A stopped
+  run posts what no test had caught as a PR comment (survivors.ts), which needs
+  `pull-requests: write` on the job. The score covers the changed code and
   the lines those tests caught on main, without what no test caught there
   either (verdict.ts). Stryker's `thresholds.break` gates the run, and with
   `perFileThreshold` set so does each file (gate.ts).
@@ -43,9 +46,16 @@ description: >-
 runs:
   using: composite
   steps:
+    # limit.ts counts its time limit from here.
+    - name: Note the start
+      shell: bash
+      run: echo "MUTATION_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
+    # The token isn't left in git's settings, where the PR's tests could read it.
     - uses: actions/checkout@v7
       with:
         fetch-depth: 0
+        persist-credentials: false
 
     # No npm cache yet: the first scope needs only Node, and setup-node's
     # cache expects an install to fill it.
@@ -177,19 +187,32 @@ runs:
         path: reports/stryker-incremental.json
         key: ${{ steps.keys.outputs.key }}
 
+    - name: Post what a stopped run found
+      if: "!cancelled() && steps.results.outputs.stopped == 'true'"
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+        COMMIT: ${{ github.event.pull_request.head.sha }}
+      run: node "$GITHUB_ACTION_PATH/survivors.ts" "$PR" "$COMMIT"
+
     - name: Report what the changed tests stopped catching
-      if: "!cancelled() && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure')"
+      if: >-
+        !cancelled() && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure')
+        && steps.results.outputs.skipped != 'true'
       shell: bash
       run: node "$GITHUB_ACTION_PATH/caught.ts"
 
     - name: Enforce the score
-      if: steps.stryker.outcome == 'success'
+      if: steps.stryker.outcome == 'success' && steps.results.outputs.skipped != 'true'
       shell: bash
       run: node "$GITHUB_ACTION_PATH/verdict.ts"
 
     # Beside a failed score too, as each says something of its own.
     - name: Enforce the per-file threshold
-      if: "!cancelled() && steps.stryker.outcome == 'success' && steps.settings.outputs.per-file-threshold != ''"
+      if: >-
+        !cancelled() && steps.stryker.outcome == 'success' && steps.results.outputs.skipped != 'true'
+        && steps.settings.outputs.per-file-threshold != ''
       shell: bash
       env:
         MUTATE_SCOPE: ${{ steps.scope.outputs.mutate }}

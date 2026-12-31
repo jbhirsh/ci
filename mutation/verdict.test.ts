@@ -185,13 +185,23 @@ describe('the command line', () => {
     () => [],
   );
 
-  it('writes the config without its break threshold', () => {
+  it('writes the config without its break threshold, with the size limit', () => {
     const root = app({});
     expect(main(['config', 'reports/x.json'], root)).toBe(0);
     expect(JSON.parse(readFileSync(path.join(root, 'reports/x.json'), 'utf8'))).toEqual({
       mutate: ['src/*'],
       thresholds: { high: 99, break: null },
-      reporters: ['json'],
+      plugins: ['@stryker-mutator/*', fileURLToPath(new URL('./limit.ts', import.meta.url))],
+      reporters: ['json', 'size-limit'],
+    });
+  });
+
+  it("adds to the app's own plugins, and to Stryker's default reporters where it names none", () => {
+    const root = app({ 'stryker.config.json': { mutate: ['src/*'], plugins: ['mine'] } });
+    main(['config', 'reports/x.json'], root);
+    expect(JSON.parse(readFileSync(path.join(root, 'reports/x.json'), 'utf8'))).toMatchObject({
+      plugins: ['mine', fileURLToPath(new URL('./limit.ts', import.meta.url))],
+      reporters: ['clear-text', 'progress', 'html', 'size-limit'],
     });
   });
 

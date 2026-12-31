@@ -72,7 +72,8 @@ To time them here: `node test-limits/run.ts`.
   row filled. `.github/workflows/pr-description.yml` and `pr-template/body.ts`'s header say
   how.
 - `Mutation Tests (Stryker)`: this repo's own `mutation/` tool on a PR's scope, as
-  `mutation/scope.ts` sets it. `mutation/verdict.ts` fails it under
+  `mutation/scope.ts` sets it. `mutation/limit.ts`
+  skips a run with over 4,000 mutants to test, and stops one at 30 minutes. `mutation/verdict.ts` fails it under
   `stryker.config.json`'s `thresholds.break`. Ruleset
   `main` requires it (ci#157). Nothing runs after a merge. The weekly
   sweep, `.github/workflows/self-mutation-sweep.yml`, refreshes main's baseline.
